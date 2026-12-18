@@ -1,0 +1,39 @@
+{
+  "name": "scarab",
+  "cellW": 144,
+  "cellH": 108,
+  "cols": 11,
+  "rows": 10,
+  "frameCount": 110,
+  "sheetW": 1584,
+  "sheetH": 1080,
+  "anchorX": 71.93,
+  "anchorY": 93.9,
+  "bodyHeight": 47.23,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 40,
+      "fps": 28,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 40,
+      "count": 32,
+      "fps": 30,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 72,
+      "count": 14,
+      "fps": 36,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 86,
+      "count": 24,
+      "fps": 24,
+      "loop": "loop"
+    }
+  }
+}

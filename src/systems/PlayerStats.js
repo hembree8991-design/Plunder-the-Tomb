@@ -1,0 +1,73 @@
+export class PlayerStats {
+  constructor(gearData) {
+    this.gearData = gearData;
+  }
+
+  compute({ ownedUpgrades = {}, pedestals = [], inTomb = false } = {}) {
+    let moveSpeedPct = 0;
+    let tombMoveSpeedPct = 0;
+    let jumpVelocityPct = 0;
+    let extraJumps = 0;
+    let pickaxeDigPower = 1;
+    let pickaxeKnockbackPct = 0;
+    let flareStunRadiusPct = 0;
+    let cleanSpeedPct = 0;
+    let saleTipChancePct = 0;
+    let theftReductionPct = 0;
+
+    for (const upgradeDef of this.gearData.upgrades) {
+      const tierNum = ownedUpgrades[upgradeDef.id] || 0;
+      if (tierNum <= 0) continue;
+      const tierDef = upgradeDef.tiers.find((t) => t.tier === tierNum);
+      if (!tierDef || !tierDef.effect) continue;
+
+      const fx = tierDef.effect;
+      if (fx.moveSpeedPct) moveSpeedPct += fx.moveSpeedPct;
+      if (fx.jumpVelocityPct) jumpVelocityPct += fx.jumpVelocityPct;
+      if (fx.extraJumps) extraJumps += fx.extraJumps;
+      if (fx.pickaxeDigPower) pickaxeDigPower += fx.pickaxeDigPower;
+      if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
+    }
+
+    for (const relic of pedestals) {
+      if (!relic || !relic.effect) continue;
+      const fx = relic.effect;
+      if (fx.flareStunRadiusPct) flareStunRadiusPct += fx.flareStunRadiusPct;
+      if (fx.cleanSpeedPct) cleanSpeedPct += fx.cleanSpeedPct;
+      if (fx.tombMoveSpeedPct) tombMoveSpeedPct += fx.tombMoveSpeedPct;
+      if (fx.saleTipChancePct) saleTipChancePct += fx.saleTipChancePct;
+      if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
+      if (fx.theftReductionPct) theftReductionPct += fx.theftReductionPct;
+    }
+
+    const totalMoveMult = 1 + moveSpeedPct + (inTomb ? tombMoveSpeedPct : 0);
+
+    return {
+      moveSpeed: Math.round(260 * totalMoveMult),
+      moveSpeedPct,
+      tombMoveSpeedPct,
+      jumpVelocity: Math.round(-520 * (1 + jumpVelocityPct)),
+      jumpVelocityPct,
+      extraJumps,
+      gravity: 1350,
+      maxFallSpeed: 780,
+      maxHp: 5,
+      pickaxeDamage: 1,
+      pickaxeDigPower,
+      pickaxeKnockback: Math.round(350 * (1 + pickaxeKnockbackPct)),
+      pickaxeKnockbackPct,
+      flareStunRadius: Math.round(155 * (1 + flareStunRadiusPct)),
+      flareStunRadiusPct,
+      flareStunDuration: 3.2,
+      rollSpeed: Math.round(500 * (1 + moveSpeedPct * 0.4)),
+      rollDuration: 0.24,
+      rollCooldown: 0.65,
+      grappleRange: 350,
+      grappleSpeed: 780,
+      cleanSpeedMult: 1 + cleanSpeedPct,
+      cleanSpeedPct,
+      saleTipChance: saleTipChancePct,
+      theftReduction: theftReductionPct,
+    };
+  }
+}

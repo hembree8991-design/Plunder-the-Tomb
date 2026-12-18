@@ -1,0 +1,54 @@
+{
+  "strata": [
+    {
+      "id": "outer_sand",
+      "index": 1,
+      "name": "Stratum 1: Outer Sand",
+      "curseChance": 0,
+      "playable": true,
+      "description": "Sun-baked upper corridors. All recovered relics are curse-free.",
+      "hiddenTimer": {
+        "baseSeconds": 135,
+        "perDiveDelta": -5,
+        "perUpgradeDelta": -12,
+        "perPedestalDelta": -5,
+        "minSeconds": 75,
+        "warn1Ratio": 0.55,
+        "warn2Ratio": 0.78,
+        "secondStalkerExtraSeconds": 30
+      }
+    },
+    {
+      "id": "flooded_vaults",
+      "index": 2,
+      "name": "Stratum 2: Flooded Vaults",
+      "curseChance": 0.05,
+      "playable": false,
+      "description": "Submerged masonry with 5% minor curse risk on eligible relics."
+    },
+    {
+      "id": "noble_tombs",
+      "index": 3,
+      "name": "Stratum 3: Noble Tombs",
+      "curseChance": 0.15,
+      "playable": false,
+      "description": "Gilded burial galleries with 15% curse risk on eligible relics."
+    },
+    {
+      "id": "deep_catacombs",
+      "index": 4,
+      "name": "Stratum 4: Deep Catacombs",
+      "curseChance": 0.3,
+      "playable": false,
+      "description": "Tight stone ossuaries with 30% moderate/lethal curse risk."
+    },
+    {
+      "id": "royal_necropolis",
+      "index": 5,
+      "name": "Stratum 5: Royal Necropolis",
+      "curseChance": 0.5,
+      "playable": false,
+      "description": "Deepest royal sanctum with 50%+ lethal curse risk."
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "consumables": {
+    "flare": {
+      "id": "flare",
+      "name": "Magnesium Flare",
+      "cost": 15,
+      "max": 6,
+      "start": 3,
+      "description": "Tossable arc flare that stuns Scarabs and halts Curse Stalkers."
+    },
+    "grapple": {
+      "id": "grapple",
+      "name": "Grapple Charge",
+      "cost": 25,
+      "max": 5,
+      "start": 3,
+      "description": "Launches a grappling hook to zip across shafts or yank distant relics."
+    }
+  },
+  "upgrades": [
+    {
+      "id": "speed_shoes",
+      "name": "Speed Shoes",
+      "slot": "boots_speed",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Canvas Runner's Shoes",
+          "cost": 80,
+          "effect": { "moveSpeedPct": 0.25 },
+          "description": "+25% move speed (Surface & Tomb)"
+        },
+        {
+          "tier": 2,
+          "name": "Desert Courier Boots",
+          "cost": 180,
+          "effect": { "moveSpeedPct": 0.45 },
+          "description": "+45% move speed (Surface & Tomb)"
+        }
+      ]
+    },
+    {
+      "id": "jump_boots",
+      "name": "Boosted Jump Boots",
+      "slot": "boots_jump",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Spring-Heel Jump Boots",
+          "cost": 100,
+          "effect": { "jumpVelocityPct": 0.16, "extraJumps": 1 },
+          "description": "+16% jump height & +1 mid-air boost jump"
+        },
+        {
+          "tier": 2,
+          "name": "Wind-Coiled Striders",
+          "cost": 220,
+          "effect": { "jumpVelocityPct": 0.26, "extraJumps": 1 },
+          "description": "+26% jump height & stronger mid-air boost jump"
+        }
+      ]
+    },
+    {
+      "id": "pickaxe",
+      "name": "Excavation Pickaxe",
+      "slot": "tool",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Tempered Steel Pickaxe",
+          "cost": 120,
+          "effect": { "pickaxeDigPower": 1, "pickaxeKnockbackPct": 0.25 },
+          "description": "Breaks cracked limestone in 1 hit & +25% knockback"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "name": "main_character",
+  "cellW": 192,
+  "cellH": 144,
+  "cols": 10,
+  "rows": 9,
+  "frameCount": 89,
+  "sheetW": 1920,
+  "sheetH": 1296,
+  "anchorX": 90.48,
+  "anchorY": 118.05,
+  "bodyHeight": 89.07,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 7,
+      "fps": 10,
+      "loop": "pingpong"
+    },
+    "run": {
+      "start": 7,
+      "count": 48,
+      "fps": 30,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 55,
+      "count": 16,
+      "fps": 56,
+      "loop": "once"
+    },
+    "roll": {
+      "start": 71,
+      "count": 12,
+      "fps": 44,
+      "loop": "once"
+    },
+    "throw": {
+      "start": 83,
+      "count": 6,
+      "fps": 26,
+      "loop": "once"
+    },
+    "jump": {
+      "start": 15,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "fall": {
+      "start": 19,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

@@ -1,0 +1,479 @@
+import { PALETTE } from "../world/Constants.js";
+
+export class EntityRenderer {
+  constructor(atlas = null) {
+    this.atlas = atlas;
+  }
+
+  renderLootPickups(ctx, pickups, time) {
+    for (const item of pickups) {
+      if (item.collected) continue;
+      const isGilded = item.relic.rarity === "gilded";
+      const bob = Math.sin(item.bobOffset) * 3.5;
+      const x = item.x;
+      const y = item.y - 12 + bob;
+
+      // Subtle loot gleam
+      ctx.fillStyle = isGilded
+        ? "rgba(242, 201, 76, 0.30)"
+        : "rgba(77, 182, 172, 0.22)";
+      ctx.beginPath();
+      ctx.arc(x, y, isGilded ? 19 : 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dusty relic bundle
+      ctx.fillStyle = isGilded ? "#d4a438" : "#9c8260";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x - 10, y - 10, 20, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Wrap ribbon
+      ctx.strokeStyle = isGilded ? PALETTE.crimsonVelvetBright : "#5c4934";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y);
+      ctx.lineTo(x + 9, y);
+      ctx.stroke();
+
+      // Sparkle glint
+      const glint = Math.sin(time * 6 + item.bobOffset);
+      if (glint > 0.3) {
+        ctx.fillStyle = isGilded ? PALETTE.gold : PALETTE.verdigris;
+        ctx.beginPath();
+        ctx.arc(x + 6, y - 7, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  renderScarabs(ctx, scarabs, time) {
+    for (const s of scarabs) {
+      if (s.dead) continue;
+      if (this.atlas?.isSheetReady("scarab")) {
+        if (s.hurtFlash > 0) {
+          ctx.save();
+          ctx.filter = "brightness(2.1)";
+          this.atlas.drawAnim(
+            ctx,
+            "scarab",
+            s.animState,
+            s.animTime,
+            s.x,
+            s.y,
+            34,
+            s.facing === -1,
+          );
+          ctx.restore();
+        } else {
+          this.atlas.drawAnim(
+            ctx,
+            "scarab",
+            s.animState,
+            s.animTime,
+            s.x,
+            s.y,
+            34,
+            s.facing === -1,
+          );
+        }
+      } else {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.scale(s.facing, 1);
+
+        const scuttle = s.stunTimer > 0 ? 0 : Math.sin(s.animTimer * 18) * 2.5;
+
+        // Legs
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        for (const lx of [-8, 0, 8]) {
+          ctx.beginPath();
+          ctx.moveTo(lx, -4);
+          ctx.lineTo(lx - 3, 1 + (lx === 0 ? -scuttle : scuttle) * 0.5);
+          ctx.stroke();
+        }
+
+        // Armored carapace
+        ctx.fillStyle = s.hurtFlash > 0 ? "#ffffff" : "#2f7a73";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -10, 14, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Gold wing seam & eye
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-10, -10);
+        ctx.lineTo(9, -10);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ff6b4a";
+        ctx.beginPath();
+        ctx.arc(10, -12, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Damage pips if injured
+      if (s.hp < s.maxHp) {
+        ctx.fillStyle = "#1e1610";
+        ctx.fillRect(s.x - 10, s.y - 34, 20, 4);
+        ctx.fillStyle = "#e74c3c";
+        ctx.fillRect(s.x - 9, s.y - 33, 18 * (s.hp / s.maxHp), 2);
+      }
+
+      // Stun stars
+      if (s.stunTimer > 0) {
+        ctx.fillStyle = PALETTE.tombAmberBright;
+        for (let i = 0; i < 3; i++) {
+          const a = time * 6 + (i * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(s.x + Math.cos(a) * 14, s.y - 32 + Math.sin(a) * 4, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  renderCurseStalkers(ctx, stalkers, time) {
+    for (const st of stalkers) {
+      const hover = Math.sin(time * 4 + st.id) * 4;
+      const x = st.x;
+      const y = st.y - 26 + hover;
+      const stunned = st.stunTimer > 0;
+
+      // Dread aura (sickly violet / emerald)
+      const aura = ctx.createRadialGradient(x, y, 6, x, y, 36);
+      aura.addColorStop(
+        0,
+        stunned ? "rgba(243, 193, 105, 0.55)" : "rgba(46, 204, 113, 0.45)",
+      );
+      aura.addColorStop(0.55, "rgba(142, 68, 173, 0.4)");
+      aura.addColorStop(1, "rgba(142, 68, 173, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y, 36, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tattered Anubis-wraith silhouette
+      ctx.fillStyle = stunned ? "#5c3d75" : "#3a1b4d";
+      ctx.strokeStyle = stunned ? PALETTE.tombAmberBright : PALETTE.curseEmerald;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y + 22);
+      ctx.lineTo(x - 16, y - 6);
+      // Jackal ears
+      ctx.lineTo(x - 12, y - 28);
+      ctx.lineTo(x - 4, y - 16);
+      ctx.lineTo(x + 4, y - 16);
+      ctx.lineTo(x + 12, y - 28);
+      ctx.lineTo(x + 16, y - 6);
+      ctx.lineTo(x + 14, y + 22);
+      ctx.lineTo(x + 6, y + 14);
+      ctx.lineTo(x, y + 24);
+      ctx.lineTo(x - 6, y + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing eyes
+      ctx.fillStyle = stunned ? PALETTE.tombAmberBright : PALETTE.curseEmerald;
+      ctx.beginPath();
+      ctx.arc(x - 5, y - 7, 2.8, 0, Math.PI * 2);
+      ctx.arc(x + 5, y - 7, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (stunned) {
+        ctx.fillStyle = PALETTE.tombAmberBright;
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("STUNNED", x, y - 34);
+      }
+    }
+  }
+
+  renderFlares(ctx, flares, time) {
+    for (const f of flares) {
+      if (f.dead) continue;
+      if (f.ringTimer > 0) {
+        const progress = 1 - f.ringTimer / 0.42;
+        const r = f.stunRadius * progress;
+        ctx.strokeStyle = `rgba(243, 193, 105, ${(1 - progress).toFixed(2)})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const glowR = 18 + Math.sin(time * 20) * 3;
+      ctx.fillStyle = "rgba(229, 162, 60, 0.36)";
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffeed0";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  renderGrapples(ctx, hooks, player) {
+    for (const h of hooks) {
+      if (h.dead) continue;
+      ctx.strokeStyle = "#8c5a2b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(player.cx, player.cy);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+
+      ctx.fillStyle = "#c8d0d8";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    if (player.grappleZip) {
+      ctx.strokeStyle = "#a6703d";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(player.cx, player.cy);
+      ctx.lineTo(player.grappleZip.anchorX, player.grappleZip.anchorY);
+      ctx.stroke();
+    }
+  }
+
+  renderPlayer(ctx, player, { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0 }, time) {
+    // Blink during post-hit i-frames
+    if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    // Diegetic cursed satchel / dread aura
+    if (cursedLoot || dreadIntensity > 0.35) {
+      const auraA = cursedLoot ? 0.35 : 0.25 * dreadIntensity;
+      ctx.fillStyle = `rgba(142, 68, 173, ${auraA.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(player.x - player.facing * 8, player.cy, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (this.atlas?.isSheetReady("main_character")) {
+      this.atlas.drawAnim(
+        ctx,
+        "main_character",
+        player.animState,
+        player.animTime,
+        player.x,
+        player.y,
+        64,
+        player.facing === -1,
+      );
+
+      // Diegetic injury indicator when HP <= 2
+      if (player.hp <= 2) {
+        ctx.fillStyle = PALETTE.crimsonVelvetBright;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y - 68, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Subtle translucent aim arc when swinging pickaxe
+      if (player.swingTimer > 0) {
+        ctx.save();
+        ctx.translate(player.cx, player.cy);
+        ctx.strokeStyle = "rgba(243, 193, 105, 0.42)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, player.swingAngle - 0.65, player.swingAngle + 0.65);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    if (player.isRolling()) {
+      ctx.translate(0, -14);
+      ctx.rotate(player.facing * time * 18);
+      ctx.fillStyle = "#b8905a";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    ctx.scale(player.facing, 1);
+
+    const stride = player.onGround ? Math.sin(player.walkCycle) * 5 : 4;
+
+    // Bulging backpack / satchel (scales visibly with satchel fullness!)
+    const packW = 8 + satchelRatio * 8;
+    const packH = 16 + satchelRatio * 6;
+    ctx.fillStyle = satchelRatio >= 0.85 ? "#9c622b" : "#78512b";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-9 - packW, -32, packW + 3, packH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Legs & boots
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-4, -12);
+    ctx.lineTo(-4 - stride, -2);
+    ctx.moveTo(4, -12);
+    ctx.lineTo(4 + stride, -2);
+    ctx.stroke();
+
+    // 1920s Dust coat torso
+    ctx.fillStyle = "#b8905a";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-9, -31, 18, 21, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bandolier strap
+    ctx.strokeStyle = "#4a2518";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-7, -30);
+    ctx.lineTo(7, -14);
+    ctx.stroke();
+
+    // Injury soot & crimson bandage glint when hp <= 2
+    if (player.hp <= 2) {
+      ctx.fillStyle = "#3a322d";
+      ctx.fillRect(-5, -24, 5, 4);
+      ctx.fillStyle = PALETTE.crimsonVelvetBright;
+      ctx.fillRect(2, -20, 6, 3);
+    }
+
+    // Head
+    ctx.fillStyle = "#e8c49a";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, -37, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Eye
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillRect(3, -39, 2.2, 2.6);
+
+    // Pith helmet
+    ctx.fillStyle = "#e6cfa8";
+    ctx.beginPath();
+    ctx.arc(0, -41, 9, Math.PI, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -41, 12, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Held hip lantern (purely a visual prop — no darkness-clearing mechanic!)
+    ctx.save();
+    ctx.translate(8, -17);
+    ctx.rotate(player.lanternSway);
+    ctx.fillStyle = "rgba(243, 193, 105, 0.25)";
+    ctx.beginPath();
+    ctx.arc(0, 8, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.tombAmberBright;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(-3.5, 3, 7, 9);
+    ctx.strokeRect(-3.5, 3, 7, 9);
+    ctx.restore();
+
+    ctx.restore();
+
+    // Pickaxe swing arc (in world space around player center)
+    if (player.swingTimer > 0) {
+      const progress = 1 - player.swingTimer / 0.18;
+      const sweep = player.swingAngle + (progress - 0.5) * 1.4;
+      ctx.save();
+      ctx.translate(player.cx, player.cy);
+
+      ctx.strokeStyle = "rgba(243, 193, 105, 0.68)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, player.swingAngle - 0.7, player.swingAngle + 0.7);
+      ctx.stroke();
+
+      ctx.rotate(sweep);
+      ctx.strokeStyle = "#6b3824";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(30, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#cfd6de";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(26, -11);
+      ctx.quadraticCurveTo(34, 0, 26, 11);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.globalAlpha = 1;
+  }
+
+  renderParticles(ctx, particles) {
+    for (const p of particles.items) {
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const t of particles.texts) {
+      const alpha = Math.max(0, t.life / t.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "#1e1610";
+      ctx.lineWidth = 3;
+      ctx.strokeText(t.text, t.x, t.y);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+}

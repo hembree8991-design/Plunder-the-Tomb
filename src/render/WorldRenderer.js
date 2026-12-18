@@ -1,0 +1,787 @@
+import { PALETTE, TILE, TILES } from "../world/Constants.js";
+import { drawRelicMiniOnCanvas } from "./RelicIcons.js";
+
+function tileHash(tx, ty) {
+  let n = (tx * 374761393 + ty * 668265263) ^ 0x5bd1e995;
+  n = (n ^ (n >> 13)) * 1274126177;
+  return ((n ^ (n >> 16)) >>> 0) / 4294967296;
+}
+
+export class WorldRenderer {
+  constructor(atlas = null) {
+    this.atlas = atlas;
+  }
+
+  renderSurface(ctx, surface, camera, state, nearestInteractable, time) {
+    const viewW = camera.viewWidth;
+    const viewH = camera.viewHeight;
+
+    // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
+    ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0, PALETTE.skyTealDeep);
+    sky.addColorStop(0.56, PALETTE.skyTealMid);
+    sky.addColorStop(1, PALETTE.skyWarmHorizon);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Sun disc in screen space with gentle parallax
+    const sunX = viewW * 0.72 - camera.x * 0.03;
+    const sunY = viewH * 0.22;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 120);
+    sunGlow.addColorStop(0, "rgba(255, 236, 179, 0.95)");
+    sunGlow.addColorStop(0.35, "rgba(243, 193, 105, 0.45)");
+    sunGlow.addColorStop(1, "rgba(243, 193, 105, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 120, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant Giza pyramids parallax
+    ctx.fillStyle = "rgba(158, 130, 90, 0.36)";
+    const pOff = -camera.x * 0.14;
+    const basePy = viewH * 0.78;
+    const pyramids = [
+      { x: 240, w: 320, h: 170 },
+      { x: 640, w: 420, h: 225 },
+      { x: 1120, w: 260, h: 140 },
+      { x: 1760, w: 360, h: 190 },
+      { x: 2350, w: 290, h: 155 },
+    ];
+    for (const p of pyramids) {
+      const px = p.x + pOff;
+      ctx.beginPath();
+      ctx.moveTo(px - p.w * 0.5, basePy);
+      ctx.lineTo(px, basePy - p.h);
+      ctx.lineTo(px + p.w * 0.5, basePy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Apply world camera transform
+    camera.applyTransform(ctx);
+    const gY = surface.groundY;
+
+    // Rolling midground sand dunes
+    ctx.fillStyle = "#c9a875";
+    ctx.beginPath();
+    ctx.moveTo(0, gY);
+    for (let x = 0; x <= surface.width; x += 120) {
+      const y = gY - 26 - Math.sin(x * 0.004) * 20 - Math.cos(x * 0.009) * 10;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(surface.width, gY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sun-bleached sandstone ground (tiled sand texture when loaded)
+    const sandPat = this.atlas?.getSandPattern(ctx);
+    if (sandPat) {
+      ctx.fillStyle = sandPat;
+      ctx.fillRect(0, gY, surface.width, 320);
+      ctx.fillStyle = "rgba(230, 207, 168, 0.22)";
+      ctx.fillRect(0, gY, surface.width, 320);
+    } else {
+      ctx.fillStyle = PALETTE.surfaceSand;
+      ctx.fillRect(0, gY, surface.width, 320);
+    }
+
+    // Paving stones & top border
+    ctx.fillStyle = PALETTE.surfaceSandMid;
+    ctx.fillRect(0, gY, surface.width, 18);
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, gY);
+    ctx.lineTo(surface.width, gY);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(30, 22, 16, 0.25)";
+    ctx.lineWidth = 1.5;
+    for (let x = 40; x < surface.width; x += 64) {
+      ctx.strokeRect(x, gY + 18, 56, 20);
+    }
+
+    // Compound Background Facade (Left: Tea House, Staff Quarters, Expedition Hall)
+    this._drawCompoundArchitecture(ctx, gY, time, state);
+
+    // Center: Tomb Entrance Monumental Archway
+    this._drawTombEntrance(ctx, 1800, gY, time);
+
+    // Right: Cairo Town Market Bazaars
+    this._drawTownMarket(ctx, gY, time);
+
+    // Signposts
+    for (const sign of surface.signposts) {
+      this._drawSignpost(ctx, sign.x, gY, sign.textLeft, sign.textRight);
+    }
+
+    // World boundary walls
+    ctx.fillStyle = PALETTE.surfaceSandDark;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(0, gY - 220, 48, 220);
+    ctx.strokeRect(0, gY - 220, 48, 220);
+    ctx.fillRect(surface.width - 48, gY - 220, 48, 220);
+    ctx.strokeRect(surface.width - 48, gY - 220, 48, 220);
+
+    // Floating [E] prompt on nearest interactable
+    if (nearestInteractable) {
+      this._drawPrompt(
+        ctx,
+        nearestInteractable.x,
+        nearestInteractable.y - 26,
+        `[E] ${nearestInteractable.label}`,
+        time,
+      );
+    }
+  }
+
+  _drawCompoundArchitecture(ctx, gY, time, state) {
+    // Background compound building (Tea House / Compound Hall)
+    ctx.fillStyle = PALETTE.surfaceSandMid;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(150, gY - 210, 700, 210);
+    ctx.strokeRect(150, gY - 210, 700, 210);
+
+    // Mahogany roof beam & striped expedition awning
+    ctx.fillStyle = PALETTE.mahogany;
+    ctx.fillRect(136, gY - 228, 728, 24);
+    ctx.strokeRect(136, gY - 228, 728, 24);
+
+    // Banner
+    ctx.fillStyle = PALETTE.crimsonVelvet;
+    ctx.fillRect(360, gY - 200, 280, 34);
+    ctx.strokeRect(360, gY - 200, 280, 34);
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = "bold 14px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("EXPEDITION COMPOUND", 500, gY - 178);
+
+    // Decorative Tea House & Staff Quarters windows
+    for (const wx of [220, 340, 640, 760]) {
+      ctx.fillStyle = "#332219";
+      ctx.fillRect(wx - 22, gY - 148, 44, 52);
+      ctx.strokeRect(wx - 22, gY - 148, 44, 52);
+      ctx.fillStyle = "rgba(243, 193, 105, 0.25)";
+      ctx.fillRect(wx - 17, gY - 143, 34, 42);
+    }
+
+    // Tea House facade prop on right side of compound (decorative flavor)
+    const teaImg = this.atlas?.getImage("tea_house");
+    if (teaImg) {
+      const tw = 112;
+      const th = (teaImg.height / teaImg.width) * tw;
+      ctx.drawImage(teaImg, 874 - tw * 0.5, gY - th, tw, th);
+    }
+
+    // 2 Display Pedestals (x = 240, x = 345)
+    const pedestals = state.inventory.pedestals;
+    [240, 345].forEach((px, idx) => {
+      ctx.fillStyle = PALETTE.surfaceSandDark;
+      ctx.fillRect(px - 22, gY - 40, 44, 40);
+      ctx.strokeRect(px - 22, gY - 40, 44, 40);
+      // Crimson velvet plinth top
+      ctx.fillStyle = PALETTE.crimsonVelvet;
+      ctx.fillRect(px - 26, gY - 50, 52, 12);
+      ctx.strokeRect(px - 26, gY - 50, 52, 12);
+
+      const mounted = pedestals[idx];
+      if (mounted) {
+        const bob = Math.sin(time * 2.5 + idx) * 2.5;
+        ctx.fillStyle = "rgba(242, 201, 76, 0.22)";
+        ctx.beginPath();
+        ctx.arc(px, gY - 68 + bob, 20, 0, Math.PI * 2);
+        ctx.fill();
+        drawRelicMiniOnCanvas(ctx, mounted.defId, px, gY - 68 + bob, 1.15);
+      } else {
+        ctx.fillStyle = "rgba(230, 207, 168, 0.45)";
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`PLINTH ${idx + 1}`, px, gY - 58);
+      }
+    });
+
+    // Identifier Desk (x = 490)
+    const idImg = this.atlas?.getImage("identifier_desk");
+    if (idImg) {
+      const dw = 104;
+      const dh = (idImg.height / idImg.width) * dw;
+      ctx.drawImage(idImg, 490 - dw * 0.5, gY - dh, dw, dh);
+    } else {
+      ctx.fillStyle = PALETTE.mahoganyLight;
+      ctx.fillRect(444, gY - 56, 92, 56);
+      ctx.strokeRect(444, gY - 56, 92, 56);
+      ctx.fillStyle = PALETTE.crimsonVelvet;
+      ctx.fillRect(450, gY - 62, 80, 10);
+      ctx.strokeRect(450, gY - 62, 80, 10);
+      ctx.fillStyle = PALETTE.surfaceSand;
+      ctx.fillRect(462, gY - 70, 20, 8);
+      ctx.strokeRect(462, gY - 70, 20, 8);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.beginPath();
+      ctx.arc(510, gY - 72, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.ink;
+    }
+
+    if (state.inventory.unknownChest.length > 0) {
+      this._drawStationBadge(
+        ctx,
+        490,
+        gY - 102,
+        `${state.inventory.unknownChest.length} PACK!`,
+        PALETTE.gold,
+      );
+    }
+
+    // Unknown Chest (x = 625)
+    const chestImg = this.atlas?.getImage("unknown_chest");
+    if (chestImg) {
+      const cw = 96;
+      const ch = (chestImg.height / chestImg.width) * cw;
+      ctx.drawImage(chestImg, 625 - cw * 0.5, gY - ch, cw, ch);
+    } else {
+      ctx.fillStyle = PALETTE.mahogany;
+      ctx.fillRect(591, gY - 46, 68, 46);
+      ctx.strokeRect(591, gY - 46, 68, 46);
+      ctx.fillStyle = PALETTE.tombAmber;
+      ctx.fillRect(591, gY - 36, 68, 6);
+      ctx.fillRect(620, gY - 38, 10, 14);
+      ctx.strokeRect(620, gY - 38, 10, 14);
+    }
+    if (state.inventory.unknownChest.length > 0) {
+      this._drawStationBadge(
+        ctx,
+        625,
+        gY - 90,
+        `${state.inventory.unknownChest.length}`,
+        PALETTE.verdigris,
+      );
+    }
+
+    // Cleaning Station (x = 760)
+    const cleanImg = this.atlas?.getImage("cleaning_station");
+    if (cleanImg) {
+      const clw = 108;
+      const clh = (cleanImg.height / cleanImg.width) * clw;
+      ctx.drawImage(cleanImg, 760 - clw * 0.5, gY - clh, clw, clh);
+    } else {
+      ctx.fillStyle = PALETTE.mahoganyLight;
+      ctx.fillRect(710, gY - 52, 100, 12);
+      ctx.strokeRect(710, gY - 52, 100, 12);
+      ctx.fillRect(720, gY - 40, 12, 40);
+      ctx.strokeRect(720, gY - 40, 12, 40);
+      ctx.fillRect(788, gY - 40, 12, 40);
+      ctx.strokeRect(788, gY - 40, 12, 40);
+      ctx.fillStyle = PALETTE.verdigris;
+      ctx.fillRect(738, gY - 62, 34, 10);
+      ctx.strokeRect(738, gY - 62, 34, 10);
+    }
+    if (state.inventory.dirtyVault.length > 0) {
+      this._drawStationBadge(
+        ctx,
+        760,
+        gY - 108,
+        `${state.inventory.dirtyVault.length} DIRTY`,
+        PALETTE.tombAmberBright,
+      );
+    }
+  }
+
+  _drawTombEntrance(ctx, x, gY, time) {
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.5;
+
+    // Monumental stepped sandstone doorway
+    ctx.fillStyle = PALETTE.tombSandstoneDark;
+    ctx.fillRect(x - 96, gY - 178, 192, 178);
+    ctx.strokeRect(x - 96, gY - 178, 192, 178);
+
+    ctx.fillStyle = PALETTE.tombSandstone;
+    ctx.fillRect(x - 110, gY - 196, 220, 24);
+    ctx.strokeRect(x - 110, gY - 196, 220, 24);
+
+    // Inner descent shaft opening
+    ctx.fillStyle = "#1c1f24";
+    ctx.fillRect(x - 48, gY - 134, 96, 134);
+    ctx.strokeRect(x - 48, gY - 134, 96, 134);
+
+    // Timber hoist & rope descending into the shaft
+    ctx.fillStyle = PALETTE.mahogany;
+    ctx.fillRect(x - 56, gY - 154, 112, 12);
+    ctx.strokeRect(x - 56, gY - 154, 112, 12);
+    ctx.strokeStyle = PALETTE.tombAmber;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x, gY - 142);
+    ctx.lineTo(x, gY - 8);
+    ctx.stroke();
+
+    // Twin flickering braziers
+    this._drawBrazier(ctx, x - 74, gY - 24, time);
+    this._drawBrazier(ctx, x + 74, gY - 24, time + 1.5);
+
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = "bold 13px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("STRATUM 1: OUTER SAND", x, gY - 180);
+  }
+
+  _drawTownMarket(ctx, gY, time) {
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.5;
+
+    // Antiquities Buyer Stall (x = 2840)
+    ctx.fillStyle = PALETTE.surfaceSandDark;
+    ctx.fillRect(2778, gY - 102, 124, 102);
+    ctx.strokeRect(2778, gY - 102, 124, 102);
+    this._drawStripedAwning(ctx, 2768, gY - 122, 144, 24, PALETTE.crimsonVelvet, PALETTE.surfaceSand);
+    const buyerImg = this.atlas?.getImage("buyer_desk");
+    if (buyerImg) {
+      const bw = 96;
+      const bh = (buyerImg.height / buyerImg.width) * bw;
+      ctx.drawImage(buyerImg, 2840 - bw * 0.5, gY - bh, bw, bh);
+    } else {
+      ctx.fillStyle = PALETTE.mahogany;
+      ctx.fillRect(2790, gY - 46, 100, 46);
+      ctx.strokeRect(2790, gY - 46, 100, 46);
+      ctx.fillStyle = "#c99a3e";
+      ctx.beginPath();
+      ctx.arc(2840, gY - 72, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = PALETTE.gold;
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ANTIQUITIES BUYER", 2840, gY - 132);
+
+    // Expedition Outfitter Stall (x = 3040)
+    ctx.fillStyle = PALETTE.surfaceSandDark;
+    ctx.fillRect(2974, gY - 108, 132, 108);
+    ctx.strokeRect(2974, gY - 108, 132, 108);
+    this._drawStripedAwning(ctx, 2964, gY - 128, 152, 24, PALETTE.skyTealDeep, PALETTE.tombAmberBright);
+    const outImg = this.atlas?.getImage("outfitter_table");
+    if (outImg) {
+      const ow = 112;
+      const oh = (outImg.height / outImg.width) * ow;
+      ctx.drawImage(outImg, 3040 - ow * 0.5, gY - oh, ow, oh);
+    } else {
+      ctx.fillStyle = PALETTE.mahoganyLight;
+      ctx.fillRect(2986, gY - 46, 108, 46);
+      ctx.strokeRect(2986, gY - 46, 108, 46);
+      ctx.fillStyle = PALETTE.verdigris;
+      ctx.beginPath();
+      ctx.arc(3040, gY - 74, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = PALETTE.gold;
+    ctx.fillText("EXPEDITION OUTFITTER", 3040, gY - 138);
+
+    // Hanging market lanterns
+    for (const lx of [2774, 2906, 2970, 3110]) {
+      const sway = Math.sin(time * 2 + lx) * 2;
+      ctx.fillStyle = PALETTE.tombAmberBright;
+      ctx.beginPath();
+      ctx.arc(lx + sway, gY - 94, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  _drawStripedAwning(ctx, x, y, w, h, c1, c2) {
+    const stripes = 6;
+    const sw = w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+      ctx.fillRect(x + i * sw, y, sw, h);
+    }
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  _drawSignpost(ctx, x, gY, leftText, rightText) {
+    ctx.fillStyle = PALETTE.mahogany;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.fillRect(x - 4, gY - 68, 8, 68);
+    ctx.strokeRect(x - 4, gY - 68, 8, 68);
+
+    ctx.fillStyle = PALETTE.surfaceSand;
+    ctx.fillRect(x - 74, gY - 64, 148, 22);
+    ctx.strokeRect(x - 74, gY - 64, 148, 22);
+
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${leftText}  |  ${rightText}`, x, gY - 49);
+  }
+
+  renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity) {
+    // Fully lit, high-readability slate/ochre backdrop (NO darkness mask!)
+    ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+    ctx.fillStyle = PALETTE.tombBg;
+    ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+
+    camera.applyTransform(ctx);
+    const rect = camera.getVisibleWorldRect();
+    const map = tomb.tileMap;
+
+    const startTx = Math.max(0, Math.floor(rect.left / TILE));
+    const endTx = Math.min(map.width - 1, Math.ceil(rect.right / TILE));
+    const startTy = Math.max(0, Math.floor(rect.top / TILE));
+    const endTy = Math.min(map.height - 1, Math.ceil(rect.bottom / TILE));
+
+    // Background masonry bricks inside open rooms
+    for (let ty = startTy; ty <= endTy; ty++) {
+      for (let tx = startTx; tx <= endTx; tx++) {
+        if (map.get(tx, ty) === TILES.EMPTY) {
+          const wx = tx * TILE;
+          const wy = ty * TILE;
+          ctx.fillStyle = (tx + ty) % 2 === 0 ? "#30373f" : "#2c333a";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.strokeStyle = "rgba(255, 232, 185, 0.04)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
+        }
+      }
+    }
+
+    // Decorative carved sandstone pillars
+    for (const p of tomb.pillars) {
+      if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
+        continue;
+      }
+      ctx.fillStyle = "rgba(158, 130, 90, 0.25)";
+      ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
+      ctx.strokeStyle = "rgba(30, 22, 16, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
+    }
+
+    // Decorative wall braziers
+    for (const b of tomb.braziers) {
+      if (b.x < rect.left || b.x > rect.right || b.y < rect.top || b.y > rect.bottom) {
+        continue;
+      }
+      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05);
+    }
+
+    // Decorative tomb props (sarcophagi, mummy niches, canopic jars, crates, pots)
+    if (tomb.props) {
+      for (const p of tomb.props) {
+        if (p.x < rect.left - 120 || p.x > rect.right + 120 || p.bottomY < rect.top - 120 || p.bottomY > rect.bottom + 120) {
+          continue;
+        }
+        const img = this.atlas?.getImage(p.key);
+        if (!img) continue;
+        const dw = img.width * (p.scale || 0.6);
+        const dh = img.height * (p.scale || 0.6);
+        ctx.drawImage(img, p.x - dw * 0.5, p.bottomY - dh, dw, dh);
+      }
+    }
+
+    // Puzzle room features (Obelisk & 3 Simon Says glyph tiles)
+    for (const pr of tomb.puzzleRooms) {
+      this._drawPuzzleRoom(ctx, pr, time);
+    }
+
+    // Extraction Rope & Sunlight Beam
+    this._drawExtractionRope(ctx, tomb.extractionRope, time);
+
+    // Tiles
+    for (let ty = startTy; ty <= endTy; ty++) {
+      for (let tx = startTx; tx <= endTx; tx++) {
+        const t = map.get(tx, ty);
+        if (t === TILES.EMPTY) continue;
+        const wx = tx * TILE;
+        const wy = ty * TILE;
+
+        if (t === TILES.SOLID || t === TILES.BEDROCK) {
+          const h = tileHash(tx, ty);
+          ctx.fillStyle =
+            t === TILES.BEDROCK
+              ? PALETTE.tombSlateDark
+              : h > 0.65
+                ? PALETTE.tombOchre
+                : h > 0.28
+                  ? PALETTE.tombSandstoneDark
+                  : "#8d7452";
+          ctx.fillRect(wx, wy, TILE, TILE);
+
+          // Top highlight if air is above
+          if (map.get(tx, ty - 1) === TILES.EMPTY) {
+            ctx.fillStyle =
+              t === TILES.BEDROCK ? PALETTE.tombSlate : PALETTE.tombSandstone;
+            ctx.fillRect(wx, wy, TILE, 5);
+          }
+
+          ctx.strokeStyle = "rgba(30, 22, 16, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
+        } else if (t === TILES.CRACKED) {
+          const hp = map.getCrackedHp(tx, ty);
+          ctx.fillStyle = hp <= 1 ? "#e6d2aa" : PALETTE.tombCracked;
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+
+          // Unmistakable fracture lines
+          ctx.strokeStyle = hp <= 1 ? "#8c1d2c" : "#5e4933";
+          ctx.lineWidth = hp <= 1 ? 2.4 : 1.8;
+          ctx.beginPath();
+          ctx.moveTo(wx + 5, wy + 4);
+          ctx.lineTo(wx + 15, wy + 15);
+          ctx.lineTo(wx + 26, wy + 11);
+          ctx.moveTo(wx + 15, wy + 15);
+          ctx.lineTo(wx + 11, wy + 27);
+          ctx.moveTo(wx + 20, wy + 17);
+          ctx.lineTo(wx + 27, wy + 28);
+          ctx.stroke();
+        } else if (t === TILES.PLATFORM) {
+          ctx.fillStyle = PALETTE.mahoganyLight;
+          ctx.fillRect(wx, wy, TILE, 9);
+          ctx.fillStyle = PALETTE.tombAmber;
+          ctx.fillRect(wx + 2, wy + 2, TILE - 4, 2);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, 9);
+        } else if (t === TILES.SPIKE) {
+          ctx.fillStyle = "#2b3138";
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 1.8;
+          for (let s = 0; s < 3; s++) {
+            const sx = wx + s * 10.5 + 1;
+            ctx.beginPath();
+            ctx.moveTo(sx, wy + TILE);
+            ctx.lineTo(sx + 5, wy + 8);
+            ctx.lineTo(sx + 10, wy + TILE);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#c94a38";
+          ctx.fillRect(wx + 3, wy + 11, 2, 3);
+          ctx.fillRect(wx + 14, wy + 11, 2, 3);
+          ctx.fillRect(wx + 25, wy + 11, 2, 3);
+        } else if (t === TILES.DOOR_LOCKED) {
+          ctx.fillStyle = "#3c434d";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.fillStyle = PALETTE.crimsonVelvet;
+          ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+          ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
+        }
+      }
+    }
+
+    // Room status badges
+    for (const fr of tomb.fightRooms) {
+      if (fr.locked && !fr.cleared) {
+        this._drawStationBadge(
+          ctx,
+          fr.x + fr.w * 0.5,
+          fr.y + 30,
+          "LOCKED — CLEAR SCARABS",
+          PALETTE.crimsonVelvetBright,
+        );
+      }
+    }
+
+    if (nearestInteractable) {
+      this._drawPrompt(
+        ctx,
+        nearestInteractable.x,
+        nearestInteractable.y - 44,
+        `[E] ${nearestInteractable.label}`,
+        time,
+      );
+    }
+
+    // Subtle outer-edge dread vignette & floating violet/emerald motes when hidden timer escalates
+    // (Never darkens the center playfield!)
+    if (dreadIntensity > 0) {
+      ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+      const vW = camera.viewWidth;
+      const vH = camera.viewHeight;
+      const cx = vW * 0.5;
+      const cy = vH * 0.5;
+      const maxR = Math.hypot(cx, cy);
+      const vig = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
+      vig.addColorStop(0, "rgba(142, 68, 173, 0)");
+      vig.addColorStop(1, `rgba(142, 68, 173, ${(0.28 * dreadIntensity).toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, vW, vH);
+
+      const moteCount = Math.floor(8 + dreadIntensity * 14);
+      for (let i = 0; i < moteCount; i++) {
+        const mx = ((Math.sin(time * 0.7 + i * 2.17) * 0.5 + 0.5) * vW);
+        const my = ((Math.cos(time * 0.55 + i * 1.63) * 0.5 + 0.5) * vH);
+        ctx.fillStyle = i % 2 === 0 ? "rgba(142, 68, 173, 0.45)" : "rgba(46, 204, 113, 0.4)";
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.5 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawPuzzleRoom(ctx, pr, time) {
+    // Obelisk
+    const ox = pr.obelisk.x;
+    const oy = pr.obelisk.y;
+    ctx.fillStyle = PALETTE.tombSandstone;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ox - 12, oy);
+    ctx.lineTo(ox - 9, oy - 48);
+    ctx.lineTo(ox, oy - 60);
+    ctx.lineTo(ox + 9, oy - 48);
+    ctx.lineTo(ox + 12, oy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pr.state === "solved" ? PALETTE.curseEmerald : PALETTE.verdigris;
+    ctx.beginPath();
+    ctx.arc(ox, oy - 34, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3 Simon Says floor glyph pads
+    for (const g of pr.glyphs) {
+      const lit = g.litTimer > 0 || pr.state === "solved";
+      ctx.fillStyle = lit ? g.color : "#3b424a";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(g.x - 18, g.y - 8, 36, 8);
+      ctx.strokeRect(g.x - 18, g.y - 8, 36, 8);
+
+      if (lit) {
+        ctx.fillStyle = g.color + "55";
+        ctx.beginPath();
+        ctx.arc(g.x, g.y - 16, 22 + Math.sin(time * 8) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glyph symbol pillar marker behind pad
+      ctx.fillStyle = lit ? g.color : PALETTE.tombOchre;
+      ctx.font = "bold 14px Georgia, serif";
+      ctx.textAlign = "center";
+      const sym = g.index === 0 ? "☥" : g.index === 1 ? "◈" : "✦";
+      ctx.fillText(sym, g.x, g.y - 16);
+    }
+  }
+
+  _drawExtractionRope(ctx, rope, time) {
+    // Warm sunlit dust column
+    const grad = ctx.createLinearGradient(rope.x, rope.topY, rope.x, rope.bottomY);
+    grad.addColorStop(0, "rgba(243, 193, 105, 0.34)");
+    grad.addColorStop(1, "rgba(243, 193, 105, 0.06)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(rope.x - 28, rope.topY, 56, rope.bottomY - rope.topY);
+
+    // Braided golden rope
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(rope.x, rope.topY);
+    ctx.lineTo(rope.x, rope.bottomY - 12);
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rope.x, rope.topY);
+    ctx.lineTo(rope.x, rope.bottomY - 12);
+    ctx.stroke();
+
+    // Knots
+    ctx.fillStyle = PALETTE.tombAmber;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.5;
+    for (let ky = rope.topY + 28; ky < rope.bottomY - 24; ky += 36) {
+      ctx.beginPath();
+      ctx.arc(rope.x, ky, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Pulsing extraction beacon ring
+    const pulse = 18 + Math.sin(time * 4) * 4;
+    ctx.strokeStyle = "rgba(242, 201, 76, 0.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(rope.x, rope.bottomY - 38, pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  _drawBrazier(ctx, x, y, time) {
+    const flicker = Math.sin(time * 11) * 1.8;
+    const torchImg = this.atlas?.getImage("tomb_torch");
+    if (torchImg) {
+      ctx.fillStyle = "rgba(229, 162, 60, 0.24)";
+      ctx.beginPath();
+      ctx.arc(x, y - 14, 24 + flicker, 0, Math.PI * 2);
+      ctx.fill();
+      const tw = 26;
+      const th = (torchImg.height / torchImg.width) * tw;
+      ctx.drawImage(torchImg, x - tw * 0.5, y - th * 0.6, tw, th);
+      return;
+    }
+
+    ctx.fillStyle = PALETTE.tombSlateDark;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.fillRect(x - 8, y, 16, 8);
+    ctx.strokeRect(x - 8, y, 16, 8);
+
+    ctx.fillStyle = "rgba(229, 162, 60, 0.22)";
+    ctx.beginPath();
+    ctx.arc(x, y - 8, 22 + flicker, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.tombAmber;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y);
+    ctx.quadraticCurveTo(x, y - 16 - flicker, x + 6, y);
+    ctx.fill();
+  }
+
+  _drawStationBadge(ctx, x, y, text, bgColor) {
+    ctx.font = "bold 11px system-ui, sans-serif";
+    const w = ctx.measureText(text).width + 14;
+    ctx.fillStyle = bgColor;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, y - 11, w, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#1e1610";
+    ctx.textAlign = "center";
+    ctx.fillText(text, x, y + 3);
+  }
+
+  _drawPrompt(ctx, x, y, text, time) {
+    const bob = Math.sin(time * 5) * 2.5;
+    ctx.font = "bold 12px system-ui, sans-serif";
+    const w = ctx.measureText(text).width + 20;
+    ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, y - 24 + bob, w, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f9ecd2";
+    ctx.textAlign = "center";
+    ctx.fillText(text, x, y - 8 + bob);
+  }
+}

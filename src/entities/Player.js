@@ -1,0 +1,453 @@
+import { TILE } from "../world/Constants.js";
+
+export class Player {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y; // center-bottom
+    this.w = 24;
+    this.h = 42;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1; // 1 right, -1 left
+
+    this.hp = 5;
+    this.maxHp = 5;
+    this.invulnTimer = 0;
+    this.onGround = false;
+
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.airJumpsLeft = 0;
+    this.dropThroughTimer = 0;
+
+    this.rollTimer = 0;
+    this.rollCooldownTimer = 0;
+
+    this.swingTimer = 0;
+    this.swingCooldownTimer = 0;
+    this.swingAngle = 0;
+    this.swingHitIds = new Set();
+    this.swingTilesHit = new Set();
+
+    this.grappleZip = null; // { anchorX, anchorY, timer }
+
+    this.walkCycle = 0;
+    this.lanternSway = 0;
+    this.animTime = 0;
+    this.animState = "idle";
+    this.throwTimer = 0;
+    this.dead = false;
+  }
+
+  get cx() {
+    return this.x;
+  }
+
+  get cy() {
+    return this.y - this.h * 0.5;
+  }
+
+  get left() {
+    return this.x - this.w * 0.5;
+  }
+
+  get right() {
+    return this.x + this.w * 0.5;
+  }
+
+  get top() {
+    return this.y - this.h;
+  }
+
+  get bottom() {
+    return this.y;
+  }
+
+  resetForMode(x, y, maxHp = 5) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.maxHp = maxHp;
+    this.hp = maxHp;
+    this.invulnTimer = 0.6;
+    this.onGround = false;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.airJumpsLeft = 0;
+    this.dropThroughTimer = 0;
+    this.rollTimer = 0;
+    this.rollCooldownTimer = 0;
+    this.swingTimer = 0;
+    this.swingCooldownTimer = 0;
+    this.grappleZip = null;
+    this.animTime = 0;
+    this.animState = "idle";
+    this.throwTimer = 0;
+    this.dead = false;
+  }
+
+  isRolling() {
+    return this.rollTimer > 0;
+  }
+
+  takeDamage(amount, knockX = 0, knockY = -220) {
+    if (this.dead || this.invulnTimer > 0 || this.rollTimer > 0) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnTimer = 1.05;
+    this.grappleZip = null;
+    this.vx = knockX;
+    this.vy = knockY;
+    if (this.hp <= 0) {
+      this.dead = true;
+    }
+    return true;
+  }
+
+  update(dt, input, stats, world, camera, mode, callbacks) {
+    if (this.dead) return;
+    this.maxHp = stats.maxHp;
+
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.rollCooldownTimer > 0)
+      this.rollCooldownTimer = Math.max(0, this.rollCooldownTimer - dt);
+    if (this.swingCooldownTimer > 0)
+      this.swingCooldownTimer = Math.max(0, this.swingCooldownTimer - dt);
+    if (this.throwTimer > 0)
+      this.throwTimer = Math.max(0, this.throwTimer - dt);
+    if (this.dropThroughTimer > 0)
+      this.dropThroughTimer = Math.max(0, this.dropThroughTimer - dt);
+    if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    if (this.jumpBufferTimer > 0)
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+
+    const moveLeft = input.anyDown(["KeyA", "ArrowLeft"]);
+    const moveRight = input.anyDown(["KeyD", "ArrowRight"]);
+    const moveDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
+    const holdingDown = input.anyDown(["KeyS", "ArrowDown"]);
+    const jumpPressed = input.anyJustPressed(["Space", "KeyW", "ArrowUp"]);
+    const jumpReleased = input.anyJustReleased(["Space", "KeyW", "ArrowUp"]);
+
+    if (moveDir !== 0 && this.rollTimer <= 0 && !this.grappleZip) {
+      this.facing = moveDir;
+    }
+
+    // Dodge-roll
+    if (
+      input.anyJustPressed(["ShiftLeft", "ShiftRight", "KeyK"]) &&
+      this.rollTimer <= 0 &&
+      this.rollCooldownTimer <= 0
+    ) {
+      this.grappleZip = null;
+      this.rollTimer = stats.rollDuration;
+      this.rollCooldownTimer = stats.rollCooldown;
+      const rollDir = moveDir !== 0 ? moveDir : this.facing;
+      this.facing = rollDir;
+      this.vx = rollDir * stats.rollSpeed;
+      if (this.vy > 0) this.vy *= 0.3;
+      callbacks.onRoll?.(this);
+    }
+
+    // Jump buffering & drop-through one-way platform
+    if (jumpPressed) {
+      if (holdingDown && this.onGround && mode === "TOMB") {
+        this.dropThroughTimer = 0.22;
+        this.onGround = false;
+        this.coyoteTimer = 0;
+        this.y += 4;
+      } else {
+        this.jumpBufferTimer = 0.13;
+      }
+    }
+
+    // Active grapple zip
+    if (this.grappleZip) {
+      this.grappleZip.timer -= dt;
+      const dx = this.grappleZip.anchorX - this.cx;
+      const dy = this.grappleZip.anchorY - this.cy;
+      const dist = Math.hypot(dx, dy);
+
+      if (jumpPressed) {
+        this.grappleZip = null;
+        this.vy = stats.jumpVelocity * 0.82;
+        this.airJumpsLeft = stats.extraJumps;
+        callbacks.onJump?.(this, false);
+      } else if (dist < 28 || this.grappleZip.timer <= 0) {
+        this.grappleZip = null;
+        this.vx *= 0.55;
+        this.vy = Math.min(this.vy, -120);
+      } else {
+        this.vx = (dx / dist) * stats.grappleSpeed;
+        this.vy = (dy / dist) * stats.grappleSpeed;
+      }
+    } else if (this.rollTimer > 0) {
+      this.rollTimer = Math.max(0, this.rollTimer - dt);
+      this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
+    } else {
+      // Standard horizontal motion
+      const accel = this.onGround ? 2400 : 1550;
+      const decel = this.onGround ? 2600 : 900;
+      const targetVx = moveDir * stats.moveSpeed;
+
+      if (moveDir !== 0) {
+        if (this.vx < targetVx) {
+          this.vx = Math.min(targetVx, this.vx + accel * dt);
+        } else if (this.vx > targetVx) {
+          this.vx = Math.max(targetVx, this.vx - accel * dt);
+        }
+      } else {
+        if (this.vx > 0) {
+          this.vx = Math.max(0, this.vx - decel * dt);
+        } else if (this.vx < 0) {
+          this.vx = Math.min(0, this.vx + decel * dt);
+        }
+      }
+
+      // Jump execution (ground / coyote OR extra mid-air boost)
+      if (this.jumpBufferTimer > 0) {
+        if (this.coyoteTimer > 0) {
+          this.vy = stats.jumpVelocity;
+          this.onGround = false;
+          this.coyoteTimer = 0;
+          this.jumpBufferTimer = 0;
+          callbacks.onJump?.(this, false);
+        } else if (this.airJumpsLeft > 0) {
+          this.vy = stats.jumpVelocity * 0.94;
+          this.airJumpsLeft -= 1;
+          this.jumpBufferTimer = 0;
+          callbacks.onJump?.(this, true);
+        }
+      }
+
+      // Variable jump height on early key release
+      if (jumpReleased && this.vy < -180) {
+        this.vy *= 0.54;
+      }
+
+      // Gravity
+      this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
+    }
+
+    // Combat & tools in TOMB mode
+    if (mode === "TOMB") {
+      // Pickaxe swing (Left Click or J)
+      if (
+        (input.mouseJustPressed(0) || input.justPressed("KeyJ")) &&
+        this.swingTimer <= 0 &&
+        this.swingCooldownTimer <= 0
+      ) {
+        let angle = this.facing === 1 ? 0 : Math.PI;
+        if (input.mouseJustPressed(0) && camera) {
+          const wp = camera.screenToWorld(input.mouseX, input.mouseY);
+          angle = Math.atan2(wp.y - this.cy, wp.x - this.cx);
+          this.facing = Math.cos(angle) >= 0 ? 1 : -1;
+        } else if (holdingDown && !this.onGround) {
+          angle = Math.PI * 0.5;
+        } else if (input.anyDown(["KeyW", "ArrowUp"])) {
+          angle = this.facing === 1 ? -Math.PI * 0.28 : -Math.PI * 0.72;
+        }
+        this.swingAngle = angle;
+        this.swingTimer = 0.18;
+        this.swingCooldownTimer = 0.28;
+        this.swingHitIds.clear();
+        this.swingTilesHit.clear();
+        callbacks.onSwing?.(this);
+      }
+
+      // Toss Flare (Q, F, or Right Click)
+      if (
+        input.justPressed("KeyQ") ||
+        input.justPressed("KeyF") ||
+        input.mouseJustPressed(2)
+      ) {
+        const dir = this._getAimDirection(input, camera, input.mouseJustPressed(2), {
+          x: this.facing * 0.84,
+          y: -0.54,
+        });
+        this.throwTimer = 0.24;
+        callbacks.onTossFlare?.(this, dir);
+      }
+
+      // Grapple Hook (G, L, or Middle Click)
+      if (
+        input.justPressed("KeyG") ||
+        input.justPressed("KeyL") ||
+        input.mouseJustPressed(1)
+      ) {
+        const dir = this._getAimDirection(input, camera, input.mouseJustPressed(1), {
+          x: this.facing * 0.72,
+          y: -0.69,
+        });
+        this.throwTimer = 0.24;
+        callbacks.onFireGrapple?.(this, dir);
+      }
+    }
+
+    if (this.swingTimer > 0) {
+      this.swingTimer = Math.max(0, this.swingTimer - dt);
+    }
+
+    // Move & collide
+    const wasOnGround = this.onGround;
+    if (mode === "SURFACE") {
+      this._moveSurface(dt, world);
+    } else {
+      this._moveTomb(dt, world);
+    }
+
+    if (this.onGround) {
+      this.coyoteTimer = 0.11;
+      this.airJumpsLeft = stats.extraJumps;
+      if (!wasOnGround && this.vy === 0) {
+        callbacks.onLand?.(this);
+      }
+    }
+
+    // Visual animation cycles
+    if (this.onGround && Math.abs(this.vx) > 20) {
+      this.walkCycle += dt * (Math.abs(this.vx) / 28);
+    } else {
+      this.walkCycle *= 0.88;
+    }
+    const targetSway = Math.max(-0.55, Math.min(0.55, -this.vx * 0.0014));
+    this.lanternSway += (targetSway - this.lanternSway) * Math.min(1, dt * 10);
+
+    const nextAnimState =
+      this.rollTimer > 0
+        ? "roll"
+        : this.swingTimer > 0
+          ? "attack"
+          : this.throwTimer > 0
+            ? "throw"
+            : !this.onGround
+              ? this.vy < 0
+                ? "jump"
+                : "fall"
+              : Math.abs(this.vx) > 25
+                ? "run"
+                : "idle";
+
+    if (nextAnimState !== this.animState) {
+      this.animState = nextAnimState;
+      this.animTime = 0;
+    } else {
+      const rate =
+        this.animState === "run" ? Math.max(0.75, Math.abs(this.vx) / 260) : 1;
+      this.animTime += dt * rate;
+    }
+  }
+
+  _getAimDirection(input, camera, forceMouse, fallback) {
+    if ((forceMouse || input.pointerMoved) && camera) {
+      const wp = camera.screenToWorld(input.mouseX, input.mouseY);
+      const dx = wp.x - this.cx;
+      const dy = wp.y - this.cy;
+      const len = Math.hypot(dx, dy);
+      if (len > 8) {
+        return { x: dx / len, y: dy / len };
+      }
+    }
+    const len = Math.hypot(fallback.x, fallback.y) || 1;
+    return { x: fallback.x / len, y: fallback.y / len };
+  }
+
+  _moveSurface(dt, surfaceWorld) {
+    this.x += this.vx * dt;
+    const minX = 48 + this.w * 0.5;
+    const maxX = surfaceWorld.width - 48 - this.w * 0.5;
+    if (this.x < minX) {
+      this.x = minX;
+      this.vx = 0;
+    } else if (this.x > maxX) {
+      this.x = maxX;
+      this.vx = 0;
+    }
+
+    this.y += this.vy * dt;
+    if (this.y >= surfaceWorld.groundY) {
+      this.y = surfaceWorld.groundY;
+      this.vy = 0;
+      this.onGround = true;
+    } else {
+      this.onGround = false;
+    }
+  }
+
+  _moveTomb(dt, tileMap) {
+    const halfW = this.w * 0.5;
+
+    // Horizontal step
+    this.x += this.vx * dt;
+    const tyTop = Math.floor((this.y - this.h + 2) / TILE);
+    const tyBot = Math.floor((this.y - 2) / TILE);
+
+    if (this.vx > 0) {
+      const tx = Math.floor((this.x + halfW) / TILE);
+      for (let ty = tyTop; ty <= tyBot; ty++) {
+        if (tileMap.isSolid(tx, ty)) {
+          this.x = tx * TILE - halfW - 0.01;
+          this.vx = 0;
+          break;
+        }
+      }
+    } else if (this.vx < 0) {
+      const tx = Math.floor((this.x - halfW) / TILE);
+      for (let ty = tyTop; ty <= tyBot; ty++) {
+        if (tileMap.isSolid(tx, ty)) {
+          this.x = (tx + 1) * TILE + halfW + 0.01;
+          this.vx = 0;
+          break;
+        }
+      }
+    }
+
+    // Vertical step
+    const prevY = this.y;
+    this.y += this.vy * dt;
+    this.onGround = false;
+
+    const txLeft = Math.floor((this.x - halfW + 2) / TILE);
+    const txRight = Math.floor((this.x + halfW - 2) / TILE);
+
+    if (this.vy >= 0) {
+      const ty = Math.floor((this.y - 0.5) / TILE);
+      for (let tx = txLeft; tx <= txRight; tx++) {
+        const hitSolid = tileMap.isSolid(tx, ty);
+        const hitPlatform =
+          tileMap.isPlatform(tx, ty) &&
+          this.dropThroughTimer <= 0 &&
+          prevY <= ty * TILE + 7;
+
+        if (hitSolid || hitPlatform) {
+          this.y = ty * TILE;
+          this.vy = 0;
+          this.onGround = true;
+          break;
+        }
+      }
+    } else {
+      const ty = Math.floor((this.y - this.h + 0.5) / TILE);
+      for (let tx = txLeft; tx <= txRight; tx++) {
+        if (tileMap.isSolid(tx, ty)) {
+          this.y = (ty + 1) * TILE + this.h;
+          this.vy = 0;
+          break;
+        }
+      }
+    }
+  }
+
+  getPickaxeHitbox() {
+    if (this.swingTimer <= 0) return null;
+    const reach = 34;
+    const hx = this.cx + Math.cos(this.swingAngle) * reach;
+    const hy = this.cy + Math.sin(this.swingAngle) * reach;
+    const size = 48;
+    return {
+      x: hx - size * 0.5,
+      y: hy - size * 0.5,
+      w: size,
+      h: size,
+    };
+  }
+}

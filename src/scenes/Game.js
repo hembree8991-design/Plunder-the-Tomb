@@ -1,0 +1,920 @@
+import relicsData from "../data/relics.json";
+import gearData from "../data/gear.json";
+import strataData from "../data/strata.json";
+
+import { PALETTE, TILE, TILES } from "../world/Constants.js";
+import { SurfaceWorld } from "../world/SurfaceWorld.js";
+import { TombGenerator } from "../world/TombGenerator.js";
+
+import { Input } from "../systems/Input.js";
+import { Economy } from "../systems/Economy.js";
+import { Inventory } from "../systems/Inventory.js";
+import { PlayerStats } from "../systems/PlayerStats.js";
+import { DiveTimer } from "../systems/DiveTimer.js";
+
+import { SoundFX } from "../audio/SoundFX.js";
+import { Player } from "../entities/Player.js";
+import { Scarab } from "../entities/Scarab.js";
+import { CurseStalker } from "../entities/CurseStalker.js";
+import { Flare } from "../entities/Flare.js";
+import { GrappleHook } from "../entities/GrappleHook.js";
+import { LootPickup } from "../entities/LootPickup.js";
+import { Particles } from "../entities/Particles.js";
+
+import { Camera } from "../render/Camera.js";
+import { SpriteAtlas } from "../render/SpriteAtlas.js";
+import { WorldRenderer } from "../render/WorldRenderer.js";
+import { EntityRenderer } from "../render/EntityRenderer.js";
+
+import { HUD } from "../ui/HUD.js";
+import { Modals } from "../ui/Modals.js";
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+export class Game {
+  constructor({ canvas, hudLayer, modalLayer, toastLayer, fadeLayer }) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.fadeLayer = fadeLayer;
+
+    this.input = new Input(canvas);
+    this.economy = new Economy(60);
+    this.inventory = new Inventory(relicsData, gearData, strataData);
+    this.playerStats = new PlayerStats(gearData);
+    this.diveTimer = new DiveTimer();
+    this.sound = new SoundFX();
+
+    this.surface = new SurfaceWorld();
+    this.tomb = null;
+    this.mode = "SURFACE";
+    this.divesCompleted = 0;
+
+    this.player = new Player(this.surface.spawnX, this.surface.groundY);
+    this.scarabs = [];
+    this.stalkers = [];
+    this.flares = [];
+    this.grapples = [];
+    this.pickups = [];
+    this.particles = new Particles();
+
+    this.camera = new Camera();
+    this.atlas = new SpriteAtlas();
+    this.atlas.loadAll();
+    this.worldRenderer = new WorldRenderer(this.atlas);
+    this.entityRenderer = new EntityRenderer(this.atlas);
+
+    this.hud = new HUD(hudLayer, toastLayer, {
+      onToggleMute: () => {
+        this.sound.toggleMute();
+        this._syncHud();
+      },
+      onOpenHelp: () => {
+        if (!this.modals.isOpen()) {
+          this.input.clearAll();
+          this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
+        }
+      },
+      onDropSatchel: (idx) => this._dropSatchelIndex(idx),
+    });
+
+    this.modals = new Modals(modalLayer, {
+      economy: this.economy,
+      inventory: this.inventory,
+      playerStats: this.playerStats,
+      sound: this.sound,
+      hud: this.hud,
+      onStateChange: () => this._syncHud(),
+    });
+
+    this.time = 0;
+    this._lastTs = 0;
+    this._transitioning = false;
+    this._nearestInteractable = null;
+
+    this.resize();
+    this.camera.snap(this.player.x, this.player.y - 60, this._getWorldBounds());
+    this._syncHud();
+
+    this.hud.toast(
+      "Welcome to Cairo! Walk Left to your Compound, Right to Market, or press [E] at the center Tomb to dive.",
+      "info",
+      4800,
+    );
+
+    requestAnimationFrame((ts) => this._loop(ts));
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.canvas.width = Math.floor(w * dpr);
+    this.canvas.height = Math.floor(h * dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.camera.resize(w, h, this.mode, dpr);
+  }
+
+  _getWorldBounds() {
+    if (this.mode === "SURFACE") {
+      return { width: this.surface.width, height: this.surface.height };
+    }
+    return { width: this.tomb.pixelWidth, height: this.tomb.pixelHeight };
+  }
+
+  _getCurrentStats() {
+    return this.playerStats.compute({
+      ownedUpgrades: this.inventory.ownedUpgrades,
+      pedestals: this.inventory.pedestals,
+      inTomb: this.mode === "TOMB",
+    });
+  }
+
+  _syncHud() {
+    this.hud.update({
+      mode: this.mode,
+      player: this.player,
+      economy: this.economy,
+      inventory: this.inventory,
+      muted: this.sound.muted,
+    });
+  }
+
+  _fadeTransition(fn) {
+    if (this._transitioning) return;
+    this._transitioning = true;
+    this.input.clearAll();
+    this.fadeLayer.classList.add("fade-in");
+    setTimeout(() => {
+      fn();
+      this.camera.resize(
+        window.innerWidth,
+        window.innerHeight,
+        this.mode,
+        Math.min(window.devicePixelRatio || 1, 2),
+      );
+      this.camera.snap(this.player.x, this.player.y - 40, this._getWorldBounds());
+      this._syncHud();
+      setTimeout(() => {
+        this.fadeLayer.classList.remove("fade-in");
+        this._transitioning = false;
+      }, 120);
+    }, 240);
+  }
+
+  _enterTomb() {
+    this._fadeTransition(() => {
+      this.mode = "TOMB";
+      this.tomb = TombGenerator.generate({
+        seed: Date.now() ^ Math.floor(Math.random() * 999999),
+        upgradeTierCount: this.inventory.getOwnedUpgradeTierCount(),
+      });
+
+      const stats = this._getCurrentStats();
+      this.player.resetForMode(this.tomb.spawn.x, this.tomb.spawn.y, stats.maxHp);
+
+      this.scarabs = this.tomb.scarabSpawns.map(
+        (sp) => new Scarab(sp.x, sp.y, sp.roomId),
+      );
+      this.pickups = this.tomb.lootSpawns.map(
+        (lp) =>
+          new LootPickup(
+            lp.x,
+            lp.y,
+            this.inventory.rollRandomLoot("outer_sand", {
+              guaranteedGilded: lp.guaranteedGilded,
+              gildedChance: lp.gildedChance,
+            }),
+          ),
+      );
+      this.stalkers = [];
+      this.flares = [];
+      this.grapples = [];
+      this.particles.clear();
+
+      const stratumDef = this.inventory.getStratumDef("outer_sand");
+      this.diveTimer.start(
+        {
+          divesCompleted: this.divesCompleted,
+          ownedUpgradeTiers: this.inventory.getOwnedUpgradeTierCount(),
+          mountedPedestals: this.inventory.getMountedPedestalCount(),
+        },
+        stratumDef.hiddenTimer,
+      );
+
+      this.hud.toast(
+        "Entered Stratum 1: Outer Sand. Reach the Extraction Rope at the bottom!",
+        "info",
+        3800,
+      );
+    });
+  }
+
+  _extractFromTomb() {
+    this.diveTimer.stop();
+    this.sound.extract();
+    const banked = this.inventory.bankSatchel();
+    this.divesCompleted += 1;
+
+    this._fadeTransition(() => {
+      this.mode = "SURFACE";
+      this.tomb = null;
+      this.scarabs = [];
+      this.stalkers = [];
+      this.flares = [];
+      this.grapples = [];
+      this.pickups = [];
+      this.particles.clear();
+      const stats = this._getCurrentStats();
+      this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
+      this.modals.openExtractionSummary(banked, this.divesCompleted);
+    });
+  }
+
+  _failTombRun() {
+    this.diveTimer.stop();
+    this.sound.death();
+    const lost = this.inventory.loseSatchel();
+
+    this._fadeTransition(() => {
+      this.mode = "SURFACE";
+      this.tomb = null;
+      this.scarabs = [];
+      this.stalkers = [];
+      this.flares = [];
+      this.grapples = [];
+      this.pickups = [];
+      this.particles.clear();
+      const stats = this._getCurrentStats();
+      this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
+      this.modals.openExpeditionLost(lost);
+    });
+  }
+
+  _dropSatchelIndex(index) {
+    if (this.mode !== "TOMB") return;
+    const removed = this.inventory.dropFromSatchel(index);
+    if (!removed) return;
+    this.pickups.push(new LootPickup(this.player.x, this.player.y, removed));
+    this.particles.floatText(this.player.x, this.player.top, "Dropped relic", "#c8b398");
+    this._syncHud();
+  }
+
+  _handleModalInput() {
+    if (this.input.justPressed("Escape") && !this.modals.locked) {
+      this.modals.close();
+      return;
+    }
+    if (this.modals.activeType === "cleaning") {
+      this.modals.setScrubKeyHeld(
+        this.input.isDown("Space") || this.input.isDown("KeyE"),
+      );
+    } else if (this.modals.activeType === "identifier") {
+      if (this.input.justPressed("Space") || this.input.justPressed("Enter")) {
+        this.modals.revealOneInPack();
+      }
+    }
+  }
+
+  _loop(ts) {
+    const rawDt = this._lastTs ? (ts - this._lastTs) / 1000 : 0.016;
+    this._lastTs = ts;
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    this.time += dt;
+
+    if (!this._transitioning) {
+      if (this.input.justPressed("KeyM") && !this.modals.isOpen()) {
+        this.sound.toggleMute();
+        this._syncHud();
+      }
+
+      if (this.modals.isOpen()) {
+        this._handleModalInput();
+      } else {
+        if (this.input.justPressed("Escape")) {
+          this.input.clearAll();
+          this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
+        } else {
+          this._updateGameplay(dt);
+        }
+      }
+    }
+
+    this._render();
+    this.input.endFrame();
+    requestAnimationFrame((next) => this._loop(next));
+  }
+
+  _updateGameplay(dt) {
+    const stats = this._getCurrentStats();
+    const world = this.mode === "SURFACE" ? this.surface : this.tomb.tileMap;
+
+    const callbacks = {
+      onJump: (p, isBoost) => {
+        if (isBoost) {
+          this.sound.boostJump();
+          this.particles.burst(p.x, p.y, PALETTE.tombAmberBright, 8, 120, 0.35, 3);
+        } else {
+          this.sound.jump();
+          this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 5, 80, 0.28, 3);
+        }
+      },
+      onLand: (p) => {
+        this.sound.land();
+        this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 4, 70, 0.22, 2.5);
+      },
+      onRoll: (p) => {
+        this.sound.roll();
+        this.particles.burst(p.x, p.y - 6, PALETTE.tombSandstone, 7, 100, 0.3, 3);
+      },
+      onSwing: () => {
+        this.sound.swing();
+      },
+      onTossFlare: (p, dir) => {
+        if (this.inventory.consumables.flare <= 0) {
+          this.sound.error();
+          this.hud.toast("Out of Flares! Restock at Cairo Town Market.", "warn", 2200);
+          return;
+        }
+        this.inventory.consumables.flare -= 1;
+        this.sound.flareToss();
+        this.flares.push(
+          new Flare(
+            p.cx,
+            p.cy - 4,
+            dir.x * 480 + p.vx * 0.25,
+            dir.y * 480 - 90,
+            stats.flareStunRadius,
+            stats.flareStunDuration,
+          ),
+        );
+        this._syncHud();
+      },
+      onFireGrapple: (p, dir) => {
+        if (this.inventory.consumables.grapple <= 0) {
+          this.sound.error();
+          this.hud.toast("Out of Grapple charges! Restock at Town Market.", "warn", 2200);
+          return;
+        }
+        if (this.grapples.length > 0 || p.grappleZip) return;
+        this.sound.grappleFire();
+        this.grapples.push(
+          new GrappleHook(p.cx, p.cy, dir.x, dir.y, stats.grappleRange),
+        );
+      },
+    };
+
+    this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
+
+    if (this.mode === "SURFACE") {
+      this._updateSurface();
+    } else {
+      this._updateTomb(dt, stats);
+    }
+
+    this.particles.update(dt);
+    const peekDown =
+      this.mode === "TOMB" && this.input.anyDown(["KeyS", "ArrowDown"]);
+    this.camera.update(
+      dt,
+      this.player.x,
+      this.player.cy,
+      this.player.facing,
+      peekDown,
+      this._getWorldBounds(),
+    );
+    this._syncHud();
+  }
+
+  _updateSurface() {
+    this._nearestInteractable = this.surface.getNearestInteractable(
+      this.player.x,
+      this.player.y,
+    );
+
+    if (this._nearestInteractable && this.input.justPressed("KeyE")) {
+      const id = this._nearestInteractable.id;
+      this.input.clearAll();
+      if (id === "tomb_entrance") {
+        this._enterTomb();
+      } else if (id === "cleaning_station") {
+        this.modals.openCleaning();
+      } else if (id === "unknown_chest") {
+        this.modals.openUnknownChest();
+      } else if (id === "identifier") {
+        this.modals.openIdentifier();
+      } else if (id === "pedestal_0") {
+        this.modals.openPedestals(0);
+      } else if (id === "pedestal_1") {
+        this.modals.openPedestals(1);
+      } else if (id === "market_sell") {
+        this.modals.openMarket("sell");
+      } else if (id === "market_buy") {
+        this.modals.openMarket("buy");
+      }
+    }
+  }
+
+  _updateTomb(dt, stats) {
+    // Drop last satchel slot shortcut
+    if (this.input.justPressed("KeyX") && this.inventory.satchel.length > 0) {
+      this._dropSatchelIndex(this.inventory.satchel.length - 1);
+    }
+
+    // Hidden Dive Timer escalation
+    const timerEvents = this.diveTimer.update(dt);
+    for (const ev of timerEvents) {
+      if (ev === "WARN_1") {
+        this.sound.rumble();
+        this.camera.shake(4, 0.35);
+        this.hud.toast(
+          "Sand trickles from the ceiling... something ancient stirs in the dark.",
+          "warn",
+          4200,
+        );
+      } else if (ev === "WARN_2") {
+        this.sound.rumble();
+        this.camera.shake(6, 0.45);
+        this.hud.toast(
+          "Distant claws scrape sandstone! Hurry toward the Extraction Rope!",
+          "danger",
+          4500,
+        );
+      } else if (ev === "SPAWN_STALKER" || ev === "SPAWN_STALKER_2") {
+        this.sound.stalkerSpawn();
+        this.camera.shake(9, 0.5);
+        const offsetX = -this.player.facing * 260;
+        const sx = Math.max(
+          TILE * 3,
+          Math.min(this.tomb.pixelWidth - TILE * 3, this.player.x + offsetX),
+        );
+        const sy = Math.max(TILE * 4, this.player.y - 160);
+        this.stalkers.push(new CurseStalker(sx, sy));
+        this.hud.toast(
+          ev === "SPAWN_STALKER"
+            ? "A Curse Stalker hunts you! Toss Flares [Q] to stun it and reach the Extraction Rope!"
+            : "A second Curse Stalker joins the hunt!",
+          "danger",
+          5200,
+        );
+      }
+    }
+
+    // Pickaxe hits: cracked limestone tiles, Scarabs, Curse Stalkers
+    const swingBox = this.player.getPickaxeHitbox();
+    if (swingBox) {
+      const tx0 = Math.floor(swingBox.x / TILE);
+      const tx1 = Math.floor((swingBox.x + swingBox.w) / TILE);
+      const ty0 = Math.floor(swingBox.y / TILE);
+      const ty1 = Math.floor((swingBox.y + swingBox.h) / TILE);
+
+      for (let ty = ty0; ty <= ty1; ty++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const key = `${tx},${ty}`;
+          if (this.player.swingTilesHit.has(key)) continue;
+          if (this.tomb.tileMap.get(tx, ty) === TILES.CRACKED) {
+            this.player.swingTilesHit.add(key);
+            const res = this.tomb.tileMap.damageCracked(tx, ty, stats.pickaxeDigPower);
+            if (res.broken) {
+              this.sound.rockBreak();
+              this.camera.shake(4, 0.14);
+              this.particles.burst(
+                (tx + 0.5) * TILE,
+                (ty + 0.5) * TILE,
+                PALETTE.tombCracked,
+                14,
+                190,
+                0.5,
+                4,
+              );
+            } else {
+              this.sound.rockHit();
+              this.particles.burst(
+                (tx + 0.5) * TILE,
+                (ty + 0.5) * TILE,
+                PALETTE.tombCracked,
+                6,
+                110,
+                0.3,
+                3,
+              );
+            }
+          }
+        }
+      }
+
+      // Scarabs
+      for (const s of this.scarabs) {
+        if (s.dead || this.player.swingHitIds.has(`s_${s.id}`)) continue;
+        const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
+        if (rectsOverlap(swingBox, sBox)) {
+          this.player.swingHitIds.add(`s_${s.id}`);
+          const dir = s.x >= this.player.x ? 1 : -1;
+          const died = s.takeDamage(
+            stats.pickaxeDamage,
+            dir * stats.pickaxeKnockback,
+            -210,
+          );
+          if (died) {
+            this.sound.enemyDie();
+            this.particles.burst(s.cx, s.cy, PALETTE.verdigris, 14, 170, 0.5, 4);
+          } else {
+            this.sound.enemyHit();
+            this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
+          }
+          this.particles.floatText(s.x, s.y - 24, `-${stats.pickaxeDamage}`, "#f3c169");
+        }
+      }
+
+      // Curse Stalker (unkillable — bounces off harmlessly)
+      for (const st of this.stalkers) {
+        if (this.player.swingHitIds.has(`st_${st.id}`)) continue;
+        const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };
+        if (rectsOverlap(swingBox, stBox)) {
+          this.player.swingHitIds.add(`st_${st.id}`);
+          const dir = st.x >= this.player.x ? 1 : -1;
+          st.bump(dir * 120, -40);
+          this.sound.immune();
+          this.particles.floatText(st.x, st.y - 58, "IMMUNE!", "#8e44ad");
+        }
+      }
+    }
+
+    // Flares
+    for (let i = this.flares.length - 1; i >= 0; i--) {
+      const f = this.flares[i];
+      f.update(dt, this.tomb.tileMap, (detonated) => {
+        this.sound.flarePop();
+        this.particles.burst(detonated.x, detonated.y, PALETTE.tombAmberBright, 16, 200, 0.45, 3.5);
+        for (const s of this.scarabs) {
+          if (!s.dead && Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius) {
+            s.stun(detonated.stunDuration);
+            this.particles.floatText(s.x, s.y - 28, "STUNNED!", PALETTE.tombAmberBright);
+          }
+        }
+        for (const st of this.stalkers) {
+          if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
+            st.stun(detonated.stunDuration + 0.4);
+            this.particles.floatText(st.x, st.y - 58, "STUNNED!", PALETTE.tombAmberBright);
+          }
+        }
+      });
+      if (f.dead) this.flares.splice(i, 1);
+    }
+
+    // Grapple hooks
+    for (let i = this.grapples.length - 1; i >= 0; i--) {
+      const g = this.grapples[i];
+      g.update(
+        dt,
+        this.tomb.tileMap,
+        this.player,
+        this.pickups,
+        (ax, ay) => {
+          this.inventory.consumables.grapple = Math.max(
+            0,
+            this.inventory.consumables.grapple - 1,
+          );
+          this.sound.grappleLatch();
+          this.player.grappleZip = { anchorX: ax, anchorY: ay, timer: 0.75 };
+          this.particles.burst(ax, ay, PALETTE.gold, 8, 120, 0.3, 3);
+          this._syncHud();
+        },
+        () => {
+          this.inventory.consumables.grapple = Math.max(
+            0,
+            this.inventory.consumables.grapple - 1,
+          );
+          this.sound.grappleLatch();
+          this.particles.floatText(g.x, g.y - 16, "YANK!", PALETTE.verdigris);
+          this._syncHud();
+        },
+      );
+      if (g.dead) this.grapples.splice(i, 1);
+    }
+
+    // Scarabs & Fight Rooms
+    for (let i = this.scarabs.length - 1; i >= 0; i--) {
+      const s = this.scarabs[i];
+      s.update(dt, this.tomb.tileMap, this.player, (scarab, dmg) => {
+        this.particles.floatText(scarab.x, scarab.y - 24, `FALL -${dmg}`, "#ff9470");
+        if (scarab.dead) {
+          this.sound.enemyDie();
+          this.particles.burst(scarab.cx, scarab.cy, PALETTE.verdigris, 14, 170, 0.5, 4);
+        } else {
+          this.sound.enemyHit();
+        }
+      });
+
+      if (!s.dead && s.stunTimer <= 0) {
+        const pBox = {
+          x: this.player.left + 2,
+          y: this.player.top + 4,
+          w: this.player.w - 4,
+          h: this.player.h - 4,
+        };
+        const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
+        if (rectsOverlap(pBox, sBox)) {
+          const knockDir = this.player.x >= s.x ? 1 : -1;
+          if (this.player.takeDamage(1, knockDir * 240, -240)) {
+            s.attackAnimTimer = 0.36;
+            this.sound.hurt();
+            this.camera.shake(6, 0.22);
+            this.particles.burst(this.player.cx, this.player.cy, "#c94a38", 10, 140, 0.4, 3.5);
+          }
+        }
+      }
+      if (s.dead) this.scarabs.splice(i, 1);
+    }
+
+    // Curse Stalkers
+    for (const st of this.stalkers) {
+      st.update(dt, this.tomb.tileMap, this.player);
+      if (st.stunTimer <= 0) {
+        const pBox = {
+          x: this.player.left + 3,
+          y: this.player.top + 4,
+          w: this.player.w - 6,
+          h: this.player.h - 6,
+        };
+        const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };
+        if (rectsOverlap(pBox, stBox)) {
+          const knockDir = this.player.x >= st.x ? 1 : -1;
+          if (this.player.takeDamage(st.damage, knockDir * 290, -270)) {
+            this.sound.hurt();
+            this.camera.shake(9, 0.3);
+            this.particles.burst(this.player.cx, this.player.cy, PALETTE.curseViolet, 14, 170, 0.5, 4);
+          }
+        }
+      }
+    }
+
+    // Spikes check on player feet
+    if (!this.player.dead && this.player.invulnTimer <= 0 && !this.player.isRolling()) {
+      const txL = Math.floor((this.player.left + 4) / TILE);
+      const txR = Math.floor((this.player.right - 4) / TILE);
+      const tyFoot = Math.floor((this.player.y - 2) / TILE);
+      for (let tx = txL; tx <= txR; tx++) {
+        if (this.tomb.tileMap.isSpike(tx, tyFoot)) {
+          if (this.player.takeDamage(1, -this.player.facing * 180, -320)) {
+            this.sound.hurt();
+            this.camera.shake(5, 0.2);
+          }
+          break;
+        }
+      }
+    }
+
+    if (this.player.dead) {
+      this._failTombRun();
+      return;
+    }
+
+    // Fight Rooms trigger & unlock
+    for (const fr of this.tomb.fightRooms) {
+      if (fr.cleared) continue;
+      if (!fr.locked) {
+        const pCenter = { x: this.player.cx, y: this.player.cy, w: 4, h: 4 };
+        if (rectsOverlap(pCenter, fr.triggerRect)) {
+          fr.locked = true;
+          for (const dtTile of fr.doorTiles) {
+            this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.DOOR_LOCKED);
+          }
+          this.sound.doorSlam();
+          this.camera.shake(6, 0.25);
+          this.hud.toast("Fight Room locked! Defeat all Scarabs to unseal the gates.", "warn", 3200);
+        }
+      } else {
+        const alive = this.scarabs.some((s) => s.roomId === fr.id && !s.dead);
+        if (!alive) {
+          fr.cleared = true;
+          fr.locked = false;
+          for (const dtTile of fr.doorTiles) {
+            this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
+          }
+          this.sound.doorOpen();
+          const reward = this.inventory.rollRandomLoot("outer_sand", {
+            guaranteedGilded: true,
+          });
+          this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
+          this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
+          this.hud.toast("Fight Room cleared! Gates unsealed & Gilded relic dropped!", "good", 3400);
+        }
+      }
+    }
+
+    // Simon Says Puzzle Room update
+    this._updatePuzzles(dt);
+
+    // Loot pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const item = this.pickups[i];
+      item.update(dt);
+      if (item.collected) continue;
+      const dist = Math.hypot(item.x - this.player.cx, item.y - 10 - this.player.cy);
+      if (dist < 28) {
+        if (this.inventory.addToSatchel(item.relic)) {
+          item.collected = true;
+          this.sound.pickup();
+          this.particles.burst(
+            item.x,
+            item.y - 12,
+            item.relic.rarity === "gilded" ? PALETTE.gold : PALETTE.verdigris,
+            10,
+            130,
+            0.4,
+            3.5,
+          );
+          this.particles.floatText(
+            item.x,
+            item.y - 26,
+            item.relic.rarity === "gilded" ? "+Gilded Relic!" : "+Relic",
+            item.relic.rarity === "gilded" ? PALETTE.gold : PALETTE.verdigris,
+          );
+          this.pickups.splice(i, 1);
+        } else {
+          this.hud.toast("Satchel full (6/6)! Press [X] or click a slot to drop an item.", "warn", 2200);
+        }
+      }
+    }
+
+    // Nearest tomb interactable: Extraction Rope or Idle Puzzle Obelisk
+    this._nearestInteractable = null;
+    const rope = this.tomb.extractionRope;
+    if (
+      Math.abs(this.player.x - rope.x) < 42 &&
+      this.player.y >= rope.topY - 10 &&
+      this.player.y <= rope.bottomY + 24
+    ) {
+      this._nearestInteractable = {
+        type: "rope",
+        x: rope.x,
+        y: rope.bottomY - 40,
+        label: "Climb Extraction Rope (Bank Loot)",
+      };
+    } else {
+      for (const pr of this.tomb.puzzleRooms) {
+        if (
+          pr.state === "idle" &&
+          Math.abs(this.player.x - pr.obelisk.x) < 46 &&
+          Math.abs(this.player.y - pr.obelisk.y) < 36
+        ) {
+          this._nearestInteractable = {
+            type: "puzzle",
+            pr,
+            x: pr.obelisk.x,
+            y: pr.obelisk.y - 24,
+            label: "Activate Simon Says Obelisk",
+          };
+          break;
+        }
+      }
+    }
+
+    if (this._nearestInteractable && this.input.justPressed("KeyE")) {
+      if (this._nearestInteractable.type === "rope") {
+        this._extractFromTomb();
+      } else if (this._nearestInteractable.type === "puzzle") {
+        this._startPuzzle(this._nearestInteractable.pr);
+      }
+    }
+  }
+
+  _startPuzzle(pr) {
+    pr.state = "showing";
+    pr.showStep = 0;
+    pr.showTimer = 0.25;
+    pr.inputIndex = 0;
+    pr.lastSteppedIndex = -1;
+    this.hud.toast("Watch the 3 glyph tones, then step on them in order!", "info", 3200);
+  }
+
+  _updatePuzzles(dt) {
+    for (const pr of this.tomb.puzzleRooms) {
+      for (const g of pr.glyphs) {
+        if (g.litTimer > 0) g.litTimer = Math.max(0, g.litTimer - dt);
+      }
+
+      if (pr.state === "showing") {
+        pr.showTimer -= dt;
+        if (pr.showTimer <= 0) {
+          if (pr.showStep >= pr.sequence.length) {
+            pr.state = "input";
+            pr.inputIndex = 0;
+            pr.lastSteppedIndex = -1;
+          } else {
+            const targetIdx = pr.sequence[pr.showStep];
+            pr.glyphs[targetIdx].litTimer = 0.45;
+            this.sound.chime(targetIdx);
+            pr.showStep += 1;
+            pr.showTimer = 0.68;
+          }
+        }
+      } else if (pr.state === "input") {
+        let steppedIdx = -1;
+        if (this.player.onGround) {
+          for (const g of pr.glyphs) {
+            if (Math.abs(this.player.x - g.x) < 22 && Math.abs(this.player.y - g.y) < 18) {
+              steppedIdx = g.index;
+              break;
+            }
+          }
+        }
+
+        if (steppedIdx !== -1 && steppedIdx !== pr.lastSteppedIndex) {
+          pr.lastSteppedIndex = steppedIdx;
+          const expected = pr.sequence[pr.inputIndex];
+          pr.glyphs[steppedIdx].litTimer = 0.45;
+
+          if (steppedIdx === expected) {
+            this.sound.chime(steppedIdx);
+            pr.inputIndex += 1;
+            if (pr.inputIndex >= pr.sequence.length) {
+              pr.state = "solved";
+              this.sound.puzzleWin();
+              const reward = this.inventory.rollRandomLoot("outer_sand", {
+                guaranteedGilded: true,
+              });
+              this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
+              this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
+              this.hud.toast("Puzzle solved! A Gilded relic materializes!", "good", 3400);
+            }
+          } else {
+            this.sound.puzzleFail();
+            pr.state = "idle";
+            pr.inputIndex = 0;
+            for (const g of pr.glyphs) g.litTimer = 0.25;
+            this.hud.toast("Wrong glyph sequence! Touch [E] at the Obelisk to replay.", "warn", 2800);
+          }
+        } else if (steppedIdx === -1) {
+          pr.lastSteppedIndex = -1;
+        }
+      }
+    }
+  }
+
+  _render() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const ctx = this.ctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Camera.applyTransform resets to 1:1; apply dpr scale cleanly inside a save block
+    ctx.save();
+    if (this.mode === "SURFACE") {
+      this.worldRenderer.renderSurface(
+        ctx,
+        this.surface,
+        this.camera,
+        { inventory: this.inventory },
+        this._nearestInteractable,
+        this.time,
+      );
+      this.entityRenderer.renderPlayer(
+        ctx,
+        this.player,
+        { satchelRatio: 0, cursedLoot: false, dreadIntensity: 0 },
+        this.time,
+      );
+      this.entityRenderer.renderParticles(ctx, this.particles);
+    } else {
+      const dreadIntensity = this.diveTimer.getDreadIntensity();
+      this.worldRenderer.renderTomb(
+        ctx,
+        this.tomb,
+        this.camera,
+        this._nearestInteractable,
+        this.time,
+        dreadIntensity,
+      );
+
+      // Re-apply world transform after screen-space vignette inside renderTomb
+      this.camera.applyTransform(ctx);
+      this.entityRenderer.renderLootPickups(ctx, this.pickups, this.time);
+      this.entityRenderer.renderFlares(ctx, this.flares, this.time);
+      this.entityRenderer.renderGrapples(ctx, this.grapples, this.player);
+      this.entityRenderer.renderScarabs(ctx, this.scarabs, this.time);
+      this.entityRenderer.renderCurseStalkers(ctx, this.stalkers, this.time);
+      this.entityRenderer.renderPlayer(
+        ctx,
+        this.player,
+        {
+          satchelRatio:
+            this.inventory.getSatchelUsedSlots() / this.inventory.maxSatchelSlots,
+          cursedLoot: this.inventory.hasCursedInSatchel(),
+          dreadIntensity,
+        },
+        this.time,
+      );
+      this.entityRenderer.renderParticles(ctx, this.particles);
+    }
+    ctx.restore();
+  }
+}

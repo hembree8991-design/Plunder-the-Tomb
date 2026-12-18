@@ -1,0 +1,239 @@
+export class Inventory {
+  constructor(relicsData, gearData, strataData) {
+    this.relicsData = relicsData;
+    this.gearData = gearData;
+    this.strataData = strataData;
+
+    this.maxSatchelSlots = 6;
+    this.satchel = [];
+    this.dirtyVault = [];
+    this.unknownChest = [];
+    this.revealedVault = [];
+    this.pedestals = [null, null];
+
+    this.consumables = {
+      flare: gearData.consumables.flare.start,
+      grapple: gearData.consumables.grapple.start,
+    };
+    this.ownedUpgrades = {};
+    this._nextUid = 1;
+  }
+
+  getStratumDef(stratumId = "outer_sand") {
+    return (
+      this.strataData.strata.find((s) => s.id === stratumId) ||
+      this.strataData.strata[0]
+    );
+  }
+
+  getRelicDef(defId) {
+    return this.relicsData.relics.find((r) => r.id === defId) || null;
+  }
+
+  _rollCondition(rng = Math.random) {
+    const list = this.relicsData.conditions;
+    const totalWeight = list.reduce((sum, c) => sum + c.weight, 0);
+    let roll = rng() * totalWeight;
+    for (const cond of list) {
+      roll -= cond.weight;
+      if (roll <= 0) return cond;
+    }
+    return list[1] || list[0];
+  }
+
+  createRelicInstance(relicDef, stratumDef, rng = Math.random) {
+    const condition = this._rollCondition(rng);
+    const cleanSeconds =
+      this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
+    const value = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
+    const cursed =
+      Boolean(relicDef.curseEligible) &&
+      (stratumDef?.curseChance || 0) > 0 &&
+      rng() < stratumDef.curseChance;
+
+    return {
+      uid: `rel_${this._nextUid++}`,
+      defId: relicDef.id,
+      name: relicDef.name,
+      rarity: relicDef.rarity,
+      stratum: relicDef.stratum,
+      slots: relicDef.slots || 1,
+      cleanTime: relicDef.cleanTime,
+      cleanSeconds,
+      cleanProgress: 0,
+      state: "dirty", // dirty -> unknown -> revealed
+      conditionId: condition.id,
+      conditionLabel: condition.label,
+      value,
+      category: relicDef.category,
+      boostLabel: relicDef.boostLabel,
+      effect: relicDef.effect || null,
+      setTag: relicDef.setTag,
+      curseEligible: Boolean(relicDef.curseEligible),
+      cursed,
+    };
+  }
+
+  rollRandomLoot(
+    stratumId = "outer_sand",
+    { guaranteedGilded = false, gildedChance = 0.42, rng = Math.random } = {},
+  ) {
+    const stratumDef = this.getStratumDef(stratumId);
+    const pool = this.relicsData.relics.filter(
+      (r) => r.stratum === stratumDef.index,
+    );
+    const gildedPool = pool.filter((r) => r.rarity === "gilded");
+    const commonPool = pool.filter((r) => r.rarity === "common");
+
+    const pickGilded =
+      guaranteedGilded || (gildedPool.length > 0 && rng() < gildedChance);
+    const chosenPool =
+      pickGilded && gildedPool.length > 0
+        ? gildedPool
+        : commonPool.length > 0
+          ? commonPool
+          : pool;
+    const def = chosenPool[Math.floor(rng() * chosenPool.length)];
+    return this.createRelicInstance(def, stratumDef, rng);
+  }
+
+  getSatchelUsedSlots() {
+    return this.satchel.reduce((sum, item) => sum + (item.slots || 1), 0);
+  }
+
+  canAddToSatchel(relic) {
+    return (
+      this.getSatchelUsedSlots() + (relic.slots || 1) <= this.maxSatchelSlots
+    );
+  }
+
+  addToSatchel(relic) {
+    if (!this.canAddToSatchel(relic)) return false;
+    this.satchel.push(relic);
+    return true;
+  }
+
+  dropFromSatchel(index) {
+    if (index < 0 || index >= this.satchel.length) return null;
+    const [removed] = this.satchel.splice(index, 1);
+    return removed;
+  }
+
+  bankSatchel() {
+    if (this.satchel.length === 0) return [];
+    const banked = [...this.satchel];
+    this.dirtyVault.push(...banked);
+    this.satchel = [];
+    return banked;
+  }
+
+  loseSatchel() {
+    const lost = [...this.satchel];
+    this.satchel = [];
+    return lost;
+  }
+
+  advanceCleaning(uid, deltaSec, cleanSpeedMult = 1) {
+    const idx = this.dirtyVault.findIndex((r) => r.uid === uid);
+    if (idx === -1) return { found: false, completed: false, relic: null };
+    const relic = this.dirtyVault[idx];
+    const rate = (deltaSec * cleanSpeedMult) / Math.max(0.4, relic.cleanSeconds);
+    relic.cleanProgress = Math.min(1, relic.cleanProgress + rate);
+
+    if (relic.cleanProgress >= 1) {
+      this.dirtyVault.splice(idx, 1);
+      relic.cleanProgress = 1;
+      relic.state = "unknown";
+      this.unknownChest.push(relic);
+      return { found: true, completed: true, relic };
+    }
+    return { found: true, completed: false, relic };
+  }
+
+  revealUnknown(uid) {
+    const idx = this.unknownChest.findIndex((r) => r.uid === uid);
+    if (idx === -1) return null;
+    const [relic] = this.unknownChest.splice(idx, 1);
+    relic.state = "revealed";
+    this.revealedVault.push(relic);
+    return relic;
+  }
+
+  revealNextUnknown() {
+    if (this.unknownChest.length === 0) return null;
+    return this.revealUnknown(this.unknownChest[0].uid);
+  }
+
+  mountPedestal(slotIndex, uid) {
+    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return false;
+    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
+    if (idx === -1) return false;
+    const relic = this.revealedVault[idx];
+    if (relic.rarity !== "gilded") return false;
+
+    this.revealedVault.splice(idx, 1);
+    const existing = this.pedestals[slotIndex];
+    if (existing) {
+      this.revealedVault.push(existing);
+    }
+    this.pedestals[slotIndex] = relic;
+    return true;
+  }
+
+  unmountPedestal(slotIndex) {
+    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return null;
+    const existing = this.pedestals[slotIndex];
+    if (!existing) return null;
+    this.pedestals[slotIndex] = null;
+    this.revealedVault.push(existing);
+    return existing;
+  }
+
+  removeRevealed(uid) {
+    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
+    if (idx === -1) return null;
+    const [removed] = this.revealedVault.splice(idx, 1);
+    return removed;
+  }
+
+  getOwnedUpgradeTierCount() {
+    let sum = 0;
+    for (const val of Object.values(this.ownedUpgrades)) {
+      sum += val || 0;
+    }
+    return sum;
+  }
+
+  getMountedPedestalCount() {
+    return this.pedestals.filter(Boolean).length;
+  }
+
+  getNextUpgradeTier(upgradeId) {
+    const def = this.gearData.upgrades.find((u) => u.id === upgradeId);
+    if (!def) return null;
+    const currentTier = this.ownedUpgrades[upgradeId] || 0;
+    return def.tiers.find((t) => t.tier === currentTier + 1) || null;
+  }
+
+  buyUpgrade(upgradeId, economy) {
+    const nextTier = this.getNextUpgradeTier(upgradeId);
+    if (!nextTier) return { ok: false, reason: "maxed" };
+    if (!economy.spend(nextTier.cost)) return { ok: false, reason: "gold" };
+    this.ownedUpgrades[upgradeId] = nextTier.tier;
+    return { ok: true, tier: nextTier };
+  }
+
+  buyConsumable(typeId, economy) {
+    const def = this.gearData.consumables[typeId];
+    if (!def) return { ok: false, reason: "invalid" };
+    const current = this.consumables[typeId] || 0;
+    if (current >= def.max) return { ok: false, reason: "full" };
+    if (!economy.spend(def.cost)) return { ok: false, reason: "gold" };
+    this.consumables[typeId] = current + 1;
+    return { ok: true, count: this.consumables[typeId] };
+  }
+
+  hasCursedInSatchel() {
+    return this.satchel.some((r) => r.cursed);
+  }
+}
