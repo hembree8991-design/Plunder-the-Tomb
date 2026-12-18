@@ -2,7 +2,13 @@ export class SoundFX {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volume = 1;
     this._lastScrubAt = 0;
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
+    return this.volume;
   }
 
   _ensureCtx() {
@@ -25,6 +31,7 @@ export class SoundFX {
   }
 
   _tone(freq, duration, type = "sine", gainVal = 0.12, endFreq = null, delay = 0) {
+    if (this.volume <= 0) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime + delay;
@@ -35,8 +42,9 @@ export class SoundFX {
     if (endFreq !== null) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
     }
+    const peak = Math.max(0.0001, gainVal * this.volume);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -45,6 +53,7 @@ export class SoundFX {
   }
 
   _noise(duration, gainVal = 0.1, filterFreq = 900, delay = 0) {
+    if (this.volume <= 0) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
     const len = Math.max(1, Math.floor(ctx.sampleRate * duration));
@@ -62,7 +71,8 @@ export class SoundFX {
 
     const gain = ctx.createGain();
     const now = ctx.currentTime + delay;
-    gain.gain.setValueAtTime(gainVal, now);
+    const peak = Math.max(0.0001, gainVal * this.volume);
+    gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     src.connect(filter);

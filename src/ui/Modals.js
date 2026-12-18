@@ -20,7 +20,24 @@ function rarityClass(rarity, prefix = "rarity") {
 }
 
 export class Modals {
-  constructor(modalLayer, { economy, inventory, playerStats, sound, hud, onStateChange, onDiveNow }) {
+  constructor(
+    modalLayer,
+    {
+      economy,
+      inventory,
+      playerStats,
+      sound,
+      hud,
+      onStateChange,
+      onDiveNow,
+      onRestartDive,
+      onAbandonDive,
+      onResetExpedition,
+      onOpenMainMenu,
+      getSettings,
+      onUpdateSettings,
+    },
+  ) {
     this.modalLayer = modalLayer;
     this.economy = economy;
     this.inventory = inventory;
@@ -29,9 +46,17 @@ export class Modals {
     this.hud = hud;
     this.onStateChange = onStateChange;
     this.onDiveNow = onDiveNow;
+    this.onRestartDive = onRestartDive;
+    this.onAbandonDive = onAbandonDive;
+    this.onResetExpedition = onResetExpedition;
+    this.onOpenMainMenu = onOpenMainMenu;
+    this.getSettings = getSettings;
+    this.onUpdateSettings = onUpdateSettings;
 
     this.activeType = null;
     this.locked = false; // summary/death modals require explicit button click
+    this._openedFromMenu = false;
+    this._confirmAction = null;
     this._marketTab = "sell";
     this._sellPage = 0;
     this._invTab = "items";
@@ -98,6 +123,7 @@ export class Modals {
       return;
     }
     const preferredIds = [
+      "menu-resume-btn",
       "guide-unlock-btn",
       "summary-ok-btn",
       "lost-ok-btn",
@@ -196,6 +222,8 @@ export class Modals {
   close() {
     this.activeType = null;
     this.locked = false;
+    this._openedFromMenu = false;
+    this._confirmAction = null;
     this.modalLayer.classList.remove("open");
     this.modalLayer.innerHTML = "";
     this._focusIndex = 0;
@@ -456,14 +484,23 @@ export class Modals {
       `;
     }
 
-    const locLabel = this._invMode === "TOMB" ? "Stratum 1: Outer Sand" : "Cairo Surface Hub";
+    const locLabel =
+      this._invMode === "TOMB"
+        ? this.inventory.getSelectedStratumDef?.()?.name || "Stratum 1: Outer Sand"
+        : "Cairo Surface Hub";
+    const backBtn = this._openedFromMenu
+      ? `<button class="btn" id="inv-back-btn" type="button">← Back to Menu</button>`
+      : "";
     this._showFrame(
       "Expedition Inventory",
       `${locLabel} &bull; Gold: ${this.economy.gold}g`,
       `${tabsHtml}${tabBody}`,
-      `<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / I]</button>`,
+      `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / I]</button>`,
     );
 
+    this.modalLayer.querySelector("#inv-back-btn")?.addEventListener("click", () => {
+      this.onOpenMainMenu?.();
+    });
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
     this.modalLayer.querySelectorAll("[data-inv-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1326,9 +1363,188 @@ export class Modals {
     });
   }
 
+  openMainMenu({ mode, player, divesCompleted }) {
+    this.activeType = "menu";
+    this.locked = false;
+    this._openedFromMenu = false;
+
+    const settings = this.getSettings?.() || {
+      muted: this.sound.muted,
+      volume: this.sound.volume ?? 1,
+      showBuffs: true,
+      screenShake: true,
+    };
+    const selectedStratum = this.inventory.getSelectedStratumDef?.();
+    const locationLabel =
+      mode === "TOMB"
+        ? selectedStratum?.name || "Stratum 1: Outer Sand"
+        : "Cairo Surface Hub";
+
+    const statusHtml = `
+      <div class="menu-status-strip">
+        <span>Location: <b>${locationLabel}</b></span>
+        <span>&bull; HP: <b>${player.hp}/${player.maxHp}</b></span>
+        <span>&bull; Gold: <b>${this.economy.gold}g</b></span>
+        <span>&bull; Flares: <b>${this.inventory.consumables.flare}</b></span>
+        <span>&bull; Grapples: <b>${this.inventory.consumables.grapple}</b></span>
+        <span>&bull; Dives: <b>${divesCompleted}</b></span>
+      </div>
+    `;
+
+    const tombButtons =
+      mode === "TOMB"
+        ? `
+          <button class="btn" id="menu-restart-dive-btn" type="button">Restart Dive</button>
+          <button class="btn ${this._confirmAction === "abandon" ? "btn-danger-outline" : ""}" id="menu-abandon-btn" type="button">
+            ${this._confirmAction === "abandon" ? "Confirm Abandon Run? (Lose Satchel)" : "Abandon Run (Lose Satchel)"}
+          </button>
+        `
+        : "";
+
+    const volPct = Math.round((settings.volume ?? 1) * 100);
+    const fsLabel = document.fullscreenElement ? "EXIT" : "ENTER";
+
+    const body = `
+      ${statusHtml}
+      <div class="menu-grid">
+        <div class="menu-actions">
+          <h4>Expedition</h4>
+          <button class="btn btn-gold" id="menu-resume-btn" type="button">Resume Game</button>
+          <button class="btn" id="menu-inv-btn" type="button">Inventory &amp; Gear [I]</button>
+          <button class="btn" id="menu-help-btn" type="button">Controls &amp; Field Manual</button>
+          ${tombButtons}
+          <button class="btn ${this._confirmAction === "reset" ? "btn-danger-outline" : ""}" id="menu-reset-btn" type="button">
+            ${this._confirmAction === "reset" ? "Confirm Reset Expedition?" : "Reset Expedition"}
+          </button>
+        </div>
+        <div class="menu-settings">
+          <h4>Settings</h4>
+          <div class="menu-setting-row">
+            <span>Sound Effects</span>
+            <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="menu-toggle-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>SFX Volume</span>
+            <div class="menu-vol-controls">
+              <button class="btn btn-sm" id="menu-vol-down" type="button">−</button>
+              <span class="menu-vol-label">${volPct}%</span>
+              <button class="btn btn-sm" id="menu-vol-up" type="button">+</button>
+            </div>
+          </div>
+          <div class="menu-setting-row">
+            <span>Show Relic Buffs on HUD</span>
+            <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="menu-toggle-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>Screen Shake</span>
+            <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="menu-toggle-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>Fullscreen</span>
+            <button class="btn btn-sm" id="menu-toggle-fs" type="button">${fsLabel}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this._showFrame(
+      "Plunder the Tomb — Main Menu",
+      "Paused &bull; Stats, Gear &amp; Settings",
+      body,
+      `<span class="muted" style="font-size:12px;">D-Pad / Arrows to navigate &bull; Esc / Start / B to resume</span>`,
+    );
+
+    const refreshMenu = () => {
+      const savedIdx = this._focusIndex;
+      this.openMainMenu({ mode, player, divesCompleted });
+      this._focusIndex = savedIdx;
+      this._applyFocusClass();
+    };
+
+    const clickSfx = () => {
+      if (!this.sound.muted) this.sound.pickup?.();
+    };
+
+    this.modalLayer.querySelector("#menu-resume-btn")?.addEventListener("click", () => {
+      this.close();
+    });
+    this.modalLayer.querySelector("#menu-inv-btn")?.addEventListener("click", () => {
+      this._openedFromMenu = true;
+      this.openInventory({ mode });
+      this._openedFromMenu = true;
+    });
+    this.modalLayer.querySelector("#menu-help-btn")?.addEventListener("click", () => {
+      this._openedFromMenu = true;
+      this.openHelp({ divesCompleted, mode });
+    });
+    this.modalLayer.querySelector("#menu-restart-dive-btn")?.addEventListener("click", () => {
+      this.close();
+      this.onRestartDive?.();
+    });
+    this.modalLayer.querySelector("#menu-abandon-btn")?.addEventListener("click", () => {
+      if (this._confirmAction !== "abandon") {
+        this._confirmAction = "abandon";
+        refreshMenu();
+        return;
+      }
+      this.close();
+      this.onAbandonDive?.();
+    });
+    this.modalLayer.querySelector("#menu-reset-btn")?.addEventListener("click", () => {
+      if (this._confirmAction !== "reset") {
+        this._confirmAction = "reset";
+        refreshMenu();
+        return;
+      }
+      this.close();
+      this.onResetExpedition?.();
+    });
+    this.modalLayer.querySelector("#menu-toggle-mute")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ muted: !settings.muted });
+      clickSfx();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-vol-down")?.addEventListener("click", () => {
+      const nextVol = Math.max(0, Math.round(((settings.volume ?? 1) - 0.2) * 10) / 10);
+      this.onUpdateSettings?.({ volume: nextVol });
+      clickSfx();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-vol-up")?.addEventListener("click", () => {
+      const nextVol = Math.min(1, Math.round(((settings.volume ?? 1) + 0.2) * 10) / 10);
+      this.onUpdateSettings?.({ volume: nextVol });
+      clickSfx();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-toggle-buffs")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ showBuffs: !settings.showBuffs });
+      clickSfx();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-toggle-shake")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ screenShake: !settings.screenShake });
+      clickSfx();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-toggle-fs")?.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch {
+        // Ignore fullscreen rejections (browser permissions)
+      }
+      refreshMenu();
+    });
+  }
+
   openHelp({ divesCompleted, mode }) {
     this.activeType = "help";
     this.locked = false;
+    const stratumName =
+      this.inventory.getSelectedStratumDef?.()?.name || "Stratum 1: Outer Sand";
     const body = `
       <div class="console-grid-3">
         <div class="shop-card compact-card">
@@ -1343,8 +1559,8 @@ export class Modals {
             <li><b>LMB / J</b> — Pickaxe swing</li>
             <li><b>Q</b> — Toss Flare • <b>G / MMB</b> — Grapple</li>
             <li><b>E</b> — Interact / Start station batch</li>
-            <li><b>H</b> — Hire station worker (Compound)</li>
-            <li><b>I / Tab</b> — Inventory &amp; Gear</li>
+            <li><b>H</b> — Hire / Switch stage (Entrance)</li>
+            <li><b>I / Tab</b> — Inventory &amp; <b>Esc</b> — Main Menu</li>
           </ul>
         </div>
         <div class="shop-card compact-card">
@@ -1360,12 +1576,12 @@ export class Modals {
             <li><b>Y / △</b> — Interact / Start station batch</li>
             <li><b>LB / RB</b> — Switch menu tabs</li>
             <li><b>LT / RT</b> — Flare / Grapple</li>
-            <li><b>View</b> — Inventory • <b>Menu</b> — Help • <b>R3</b> — Mute</li>
+            <li><b>View</b> — Inventory • <b>Menu</b> — Main Menu • <b>R3</b> — Mute</li>
           </ul>
         </div>
         <div class="shop-card compact-card">
           <h4>Expedition Stats &amp; Loop</h4>
-          <p class="muted">Location: <b>${mode === "TOMB" ? "Stratum 1: Outer Sand" : "Cairo Surface Hub"}</b></p>
+          <p class="muted">Location: <b>${mode === "TOMB" ? stratumName : "Cairo Surface Hub"}</b></p>
           <p class="muted">Extractions: <b>${divesCompleted}</b> &bull; Gold: <b>${this.economy.gold}g</b> (Earned: <b>${this.economy.totalGoldEarned}g</b>)</p>
           <h4 style="margin-top:6px;">Core Loop</h4>
           <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
@@ -1375,13 +1591,19 @@ export class Modals {
       </div>
     `;
 
+    const backBtn = this._openedFromMenu
+      ? `<button class="btn" id="help-back-btn" type="button">← Back to Menu</button>`
+      : "";
     this._showFrame(
       "Antiquarian Field Manual",
       "Plunder the Tomb — Controls & Expedition Loop",
       body,
-      `<button class="btn btn-gold" id="modal-close-btn" type="button">Resume [Esc / B]</button>`,
+      `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Resume [Esc / B]</button>`,
     );
 
+    this.modalLayer.querySelector("#help-back-btn")?.addEventListener("click", () => {
+      this.onOpenMainMenu?.();
+    });
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
   }
 

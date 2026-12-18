@@ -10,6 +10,17 @@ export class Camera {
     this.shakeMag = 0;
     this.shakeOffsetX = 0;
     this.shakeOffsetY = 0;
+    this.shakeEnabled = true;
+  }
+
+  setShakeEnabled(enabled) {
+    this.shakeEnabled = Boolean(enabled);
+    if (!this.shakeEnabled) {
+      this.shakeTimer = 0;
+      this.shakeMag = 0;
+      this.shakeOffsetX = 0;
+      this.shakeOffsetY = 0;
+    }
   }
 
   resize(width, height, mode = "SURFACE", dpr = 1) {
@@ -30,6 +41,7 @@ export class Camera {
   }
 
   shake(magnitude = 6, duration = 0.22) {
+    if (!this.shakeEnabled) return;
     this.shakeMag = Math.max(this.shakeMag, magnitude);
     this.shakeTimer = Math.max(this.shakeTimer, duration);
   }

@@ -73,7 +73,7 @@ body,
 .hud-top-right {
   top: 14px;
   right: 16px;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .hud-bottom-left {
@@ -1274,4 +1274,121 @@ body,
   color: var(--gold);
   margin-bottom: 4px;
   font-size: 13px;
+}
+
+/* Minimal HUD & Main Menu */
+.hud-tools-minimal {
+  padding: 6px 12px;
+  gap: 8px;
+}
+
+.tool-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(230, 207, 168, 0.28);
+}
+
+.hud-bottom-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.equip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 55vw;
+}
+
+.equip-chip {
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: rgba(30, 22, 16, 0.86);
+  border: 1.5px solid var(--sand-mid);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sand);
+}
+
+.menu-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: rgba(30, 22, 16, 0.72);
+  border: 1.5px solid rgba(212, 180, 131, 0.32);
+  font-size: 12px;
+  color: var(--sand);
+}
+
+.menu-status-strip b {
+  color: var(--gold);
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.menu-actions,
+.menu-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1.5px solid rgba(212, 180, 131, 0.24);
+}
+
+.menu-actions h4,
+.menu-settings h4 {
+  font-family: Georgia, serif;
+  color: var(--gold);
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.menu-actions .btn {
+  width: 100%;
+  text-align: left;
+}
+
+.menu-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(30, 22, 16, 0.58);
+  border: 1px solid rgba(212, 180, 131, 0.16);
+  font-size: 13px;
+  color: var(--sand);
+}
+
+.menu-vol-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-vol-label {
+  min-width: 38px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--gold);
+}
+
+.btn-danger-outline {
+  border-color: #e74c3c;
+  color: #ffb3aa;
 }

@@ -93,25 +93,17 @@ export class Game {
     this._hireRejectStationId = null;
 
     this.camera = new Camera();
+    this.settings = this._loadSettings();
+    this.sound.muted = Boolean(this.settings.muted);
+    this.sound.setVolume(this.settings.volume ?? 1);
+    this.camera.setShakeEnabled(this.settings.screenShake !== false);
+
     this.atlas = new SpriteAtlas();
     this.atlas.loadAll();
     this.worldRenderer = new WorldRenderer(this.atlas);
     this.entityRenderer = new EntityRenderer(this.atlas);
 
-    this.hud = new HUD(hudLayer, toastLayer, {
-      onToggleMute: () => {
-        this.sound.toggleMute();
-        this._syncHud();
-      },
-      onOpenHelp: () => {
-        if (!this.modals.isOpen()) {
-          this.input.clearAll();
-          this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
-        }
-      },
-      onOpenInventory: () => this._openInventoryModal(),
-      onDropSatchel: (idx) => this._dropSatchelIndex(idx),
-    });
+    this.hud = new HUD(hudLayer, toastLayer, {});
 
     this.modals = new Modals(modalLayer, {
       economy: this.economy,
@@ -121,6 +113,15 @@ export class Game {
       hud: this.hud,
       onStateChange: () => this._syncHud(),
       onDiveNow: () => this._enterTomb(),
+      onRestartDive: () => {
+        this.diveTimer.stop();
+        this._enterTomb();
+      },
+      onAbandonDive: () => this._failTombRun(),
+      onResetExpedition: () => window.location.reload(),
+      onOpenMainMenu: () => this._openMainMenu(),
+      getSettings: () => ({ ...this.settings }),
+      onUpdateSettings: (patch) => this._updateSettings(patch),
     });
 
     this.time = 0;
@@ -176,14 +177,57 @@ export class Game {
     });
   }
 
-  _syncHud() {
-    this.hud.update({
+  _loadSettings() {
+    const defaults = { muted: false, volume: 1, showBuffs: true, screenShake: true };
+    try {
+      const raw = window.localStorage?.getItem("ptt_settings");
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      return {
+        muted: Boolean(parsed.muted),
+        volume: typeof parsed.volume === "number" ? parsed.volume : 1,
+        showBuffs: parsed.showBuffs !== false,
+        screenShake: parsed.screenShake !== false,
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  _saveSettings() {
+    try {
+      window.localStorage?.setItem("ptt_settings", JSON.stringify(this.settings));
+    } catch {
+      // Ignore storage quota/private mode errors
+    }
+  }
+
+  _updateSettings(patch) {
+    this.settings = { ...this.settings, ...patch };
+    this.sound.muted = Boolean(this.settings.muted);
+    this.sound.setVolume(this.settings.volume ?? 1);
+    this.camera.setShakeEnabled(this.settings.screenShake !== false);
+    this._saveSettings();
+    this._syncHud();
+  }
+
+  _openMainMenu() {
+    if (this._transitioning) return;
+    const gpMode = this.input.inputMode === "gamepad";
+    this.input.clearAll();
+    this.modals.openMainMenu({
       mode: this.mode,
       player: this.player,
-      economy: this.economy,
+      divesCompleted: this.divesCompleted,
+    });
+    this.modals.setGamepadFocus(gpMode);
+  }
+
+  _syncHud() {
+    this.hud.update({
+      player: this.player,
       inventory: this.inventory,
-      muted: this.sound.muted,
-      inputMode: this.input.inputMode,
+      showBuffs: this.settings.showBuffs !== false,
     });
   }
 
@@ -640,7 +684,11 @@ export class Game {
 
     if (closePressed) {
       if (!this.modals.locked) {
-        this.modals.close();
+        if (this.modals._openedFromMenu) {
+          this._openMainMenu();
+        } else {
+          this.modals.close();
+        }
         this.input.clearAll();
         return;
       }
@@ -708,7 +756,9 @@ export class Game {
     this._lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.time += dt;
-    this._updateCompoundLine(dt);
+    if (!(this.modals.isOpen() && this.modals.activeType === "menu")) {
+      this._updateCompoundLine(dt);
+    }
 
     this.input.poll(dt);
     if (this.input.inputMode !== this._lastInputMode) {
@@ -724,17 +774,17 @@ export class Game {
         (this.input.justPressed("KeyM") && !this.modals.isOpen()) ||
         this.input.gpJustPressed("mute")
       ) {
-        this.sound.toggleMute();
-        this._syncHud();
+        this._updateSettings({ muted: !this.sound.muted });
+        if (this.modals.activeType === "menu") {
+          this._openMainMenu();
+        }
       }
 
       if (this.modals.isOpen()) {
         this._handleModalInput();
       } else {
         if (this.input.justPressed("Escape") || this.input.gpJustPressed("menu")) {
-          this.input.clearAll();
-          this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
-          this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
+          this._openMainMenu();
         } else if (
           this.input.justPressed("KeyI") ||
           this.input.justPressed("Tab") ||
