@@ -1272,11 +1272,11 @@ export class Game {
     const pedX = this.surface.getInteractableById("pedestal_0")?.x ?? 1236;
     const gY = this.surface.groundY;
 
-    // 1. Cleaning Station (1-tap batch, or auto-started & 3.5x faster when Cleaner hired)
+    // 1. Cleaning Station (one relic at a time; auto-started & 3.5x faster when Cleaner hired; player collects when >= 1 ready)
     if (this.inventory.hasStaff("cleaner") && this.inventory.dirtyVault.length > 0) {
       this.inventory.startCleaningBatch();
     }
-    if (this.inventory.cleaningJob) {
+    if (this.inventory.cleaningJob || this.inventory.cleaningBatch.length > 0) {
       const stats = this._getCurrentStats();
       const cleanerMult = this.inventory.hasStaff("cleaner")
         ? this.inventory.getStaffDef("cleaner").speedMult
@@ -1288,18 +1288,13 @@ export class Game {
       if (res.completed) {
         if (this.mode === "SURFACE") {
           this.sound.cleanDone();
-          this.particles.burst(cleanX, gY - 76, PALETTE.gold, 14, 150, 0.5, 3.6);
-          const orbCount = Math.min(res.count, 4);
-          for (let i = 0; i < orbCount; i++) {
-            this.compoundFx.push({
-              kind: "parcel",
-              fromX: cleanX,
-              toX: chestX,
-              y: gY - 68,
-              t: -i * 0.12,
-              duration: 0.72,
-            });
-          }
+          this.particles.burst(cleanX + 26, gY - 76, PALETTE.gold, 12, 140, 0.45, 3.4);
+          this.particles.floatText(
+            cleanX + 26,
+            gY - 96,
+            `CLEANED (${res.readyCount} READY)`,
+            PALETTE.gold,
+          );
         }
         this._syncHud();
       }
@@ -1422,21 +1417,29 @@ export class Game {
     const hireKey = this.input.inputMode === "gamepad" ? "[X]" : "[H]";
 
     if (rawNearest?.id === "cleaning_station") {
+      const readyCount = this.inventory.cleanedReady.length;
+      const dirtyCount = this.inventory.dirtyVault.length;
+      const job = this.inventory.cleaningJob;
       if (this.inventory.hasStaff("cleaner")) {
-        this._nearestInteractable = { ...rawNearest, hidePrompt: true };
-      } else {
-        const staffDef = this.inventory.getStaffDef("cleaner");
-        const dirtyCount = this.inventory.dirtyVault.length;
-        const job = this.inventory.cleaningJob;
         this._nearestInteractable = {
           ...rawNearest,
-          label:
-            dirtyCount > 0
-              ? job
-                ? `Add ${dirtyCount}`
-                : `Clean ${dirtyCount}`
-              : rawNearest.label,
-          hidePrimary: dirtyCount === 0,
+          label: readyCount > 0 ? `Collect ${readyCount} Cleaned` : rawNearest.label,
+          hidePrompt: readyCount === 0,
+        };
+      } else {
+        const staffDef = this.inventory.getStaffDef("cleaner");
+        let label = rawNearest.label;
+        if (readyCount > 0 && dirtyCount > 0) {
+          label = `Collect ${readyCount} & Clean ${dirtyCount}`;
+        } else if (readyCount > 0) {
+          label = `Collect ${readyCount} Cleaned`;
+        } else if (dirtyCount > 0) {
+          label = job ? `Queue ${dirtyCount}` : `Clean ${dirtyCount}`;
+        }
+        this._nearestInteractable = {
+          ...rawNearest,
+          label,
+          hidePrimary: readyCount === 0 && dirtyCount === 0,
           subPrompt: `${hireKey} Hire Cleaner • ${staffDef.cost}g (${staffDef.speedMult}×)`,
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
@@ -1592,11 +1595,31 @@ export class Game {
         return;
       }
       if (id === "cleaning_station") {
+        const cleanX =
+          this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
+        let didAction = false;
+        if (this.inventory.cleanedReady.length > 0) {
+          const collected = this.inventory.collectCleanedRelics();
+          this.sound.pickup();
+          this.particles.burst(
+            cleanX + 26,
+            this.surface.groundY - 72,
+            PALETTE.gold,
+            14,
+            140,
+            0.45,
+            3.5,
+          );
+          this.hud.toast(
+            `Collected ${collected.length} cleaned relic${collected.length > 1 ? "s" : ""} into your Inventory!`,
+            "good",
+            2800,
+          );
+          didAction = true;
+        }
         if (this.inventory.dirtyVault.length > 0) {
           this.inventory.startCleaningBatch();
           this.sound.scrub();
-          const cleanX =
-            this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
           this.particles.burst(
             cleanX,
             this.surface.groundY - 72,
@@ -1606,6 +1629,9 @@ export class Game {
             0.4,
             3,
           );
+          didAction = true;
+        }
+        if (didAction) {
           this._syncHud();
         }
         return;

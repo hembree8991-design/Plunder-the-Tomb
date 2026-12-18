@@ -363,7 +363,8 @@ export class Modals {
           .join("")}</div>`;
       }
 
-      const cleaningCount = inv.dirtyVault.length + (inv.cleaningJob ? inv.cleaningJob.items.length : 0);
+      const cleaningCount =
+        inv.dirtyVault.length + inv.getActiveCleaningCount() + inv.cleanedReady.length;
       const idCount = inv.getTotalIdentifyCount();
       const curseCount = inv.getTotalExorciseCount();
       const staffChips = STAFF_DEFS.map((s) => {

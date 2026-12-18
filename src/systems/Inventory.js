@@ -36,7 +36,9 @@ export class Inventory {
     this.maxSatchelSlots = Infinity;
     this.satchel = [];
     this.dirtyVault = [];
+    this.cleaningBatch = [];
     this.cleaningJob = null;
+    this.cleanedReady = [];
     this.unknownChest = [];
     this.identifyBatch = [];
     this.identifyJob = null;
@@ -390,52 +392,58 @@ export class Inventory {
     return lost;
   }
 
+  getActiveCleaningCount() {
+    return (this.cleaningJob ? 1 : 0) + this.cleaningBatch.length;
+  }
+
   startCleaningBatch() {
     if (this.dirtyVault.length === 0) {
       return {
         started: false,
         addedMore: false,
         addedCount: 0,
-        totalItems: this.cleaningJob ? this.cleaningJob.items.length : 0,
-        totalSeconds: this.cleaningJob ? this.cleaningJob.totalSeconds : 0,
+        activeCount: this.getActiveCleaningCount(),
       };
     }
 
     const batch = this.dirtyVault.splice(0, this.dirtyVault.length);
-    const batchSeconds = batch.reduce(
-      (sum, r) => sum + Math.max(0.4, r.cleanSeconds || 2.6),
-      0,
-    );
+    const hadActive = Boolean(this.cleaningJob || this.cleaningBatch.length > 0);
+    this.cleaningBatch.push(...batch);
 
-    if (this.cleaningJob) {
-      this.cleaningJob.items.push(...batch);
-      this.cleaningJob.totalSeconds += batchSeconds;
-      return {
-        started: true,
-        addedMore: true,
-        addedCount: batch.length,
-        totalItems: this.cleaningJob.items.length,
-        totalSeconds: this.cleaningJob.totalSeconds,
+    if (!this.cleaningJob && this.cleaningBatch.length > 0) {
+      const nextItem = this.cleaningBatch.shift();
+      this.cleaningJob = {
+        item: nextItem,
+        totalSeconds: Math.max(0.4, nextItem.cleanSeconds || 2.6),
+        elapsedSeconds: 0,
       };
     }
 
-    this.cleaningJob = {
-      items: batch,
-      totalSeconds: batchSeconds,
-      elapsedSeconds: 0,
-    };
     return {
       started: true,
-      addedMore: false,
+      addedMore: hadActive,
       addedCount: batch.length,
-      totalItems: batch.length,
-      totalSeconds: batchSeconds,
+      activeCount: this.getActiveCleaningCount(),
     };
   }
 
   advanceCleaningBatch(deltaSec, cleanSpeedMult = 1) {
+    if (!this.cleaningJob && this.cleaningBatch.length > 0) {
+      const nextItem = this.cleaningBatch.shift();
+      this.cleaningJob = {
+        item: nextItem,
+        totalSeconds: Math.max(0.4, nextItem.cleanSeconds || 2.6),
+        elapsedSeconds: 0,
+      };
+    }
     if (!this.cleaningJob) {
-      return { active: false, completed: false, count: 0, progress: 0 };
+      return {
+        active: false,
+        completed: false,
+        relic: null,
+        readyCount: this.cleanedReady.length,
+        progress: 0,
+      };
     }
 
     this.cleaningJob.elapsedSeconds += deltaSec * Math.max(0.1, cleanSpeedMult);
@@ -443,22 +451,44 @@ export class Inventory {
     const progress = Math.min(1, this.cleaningJob.elapsedSeconds / total);
 
     if (this.cleaningJob.elapsedSeconds >= total) {
-      for (const r of this.cleaningJob.items) {
-        r.cleanProgress = 1;
-        r.state = "unknown";
-        this.unknownChest.push(r);
-      }
-      const count = this.cleaningJob.items.length;
+      const finishedItem = this.cleaningJob.item;
+      finishedItem.cleanProgress = 1;
+      finishedItem.state = "unknown";
+      this.cleanedReady.push(finishedItem);
       this.cleaningJob = null;
-      return { active: false, completed: true, count, progress: 1 };
+
+      if (this.cleaningBatch.length > 0) {
+        const nextItem = this.cleaningBatch.shift();
+        this.cleaningJob = {
+          item: nextItem,
+          totalSeconds: Math.max(0.4, nextItem.cleanSeconds || 2.6),
+          elapsedSeconds: 0,
+        };
+      }
+
+      return {
+        active: Boolean(this.cleaningJob),
+        completed: true,
+        relic: finishedItem,
+        readyCount: this.cleanedReady.length,
+        progress: 1,
+      };
     }
 
     return {
       active: true,
       completed: false,
-      count: this.cleaningJob.items.length,
+      relic: this.cleaningJob.item,
+      readyCount: this.cleanedReady.length,
       progress,
     };
+  }
+
+  collectCleanedRelics() {
+    if (this.cleanedReady.length === 0) return [];
+    const collected = this.cleanedReady.splice(0, this.cleanedReady.length);
+    this.unknownChest.push(...collected);
+    return collected;
   }
 
   getIdentifySeconds(relic) {

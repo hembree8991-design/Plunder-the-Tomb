@@ -605,10 +605,33 @@ export class WorldRenderer {
         colorEnd: PALETTE.gold,
         borderColor: PALETTE.gold,
         iconType: "droplet",
-        count: job.items.length,
+        count: inv.getActiveCleaningCount(),
         paused: false,
         time,
       });
+    }
+
+    // Cleaned pickup tray waiting for player interaction
+    if (inv.cleanedReady && inv.cleanedReady.length > 0) {
+      const n = Math.min(5, inv.cleanedReady.length);
+      for (let i = 0; i < n; i++) {
+        const px = cleanX + 34 + (i % 2) * 10;
+        const py = gY - 10 - Math.floor(i / 2) * 8;
+        ctx.fillStyle = "#f2e2c4";
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(px - 7, py - 5, 14, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+      this._drawStationBadge(
+        ctx,
+        cleanX + 38,
+        gY - 36 - Math.floor((n - 1) / 2) * 8,
+        `✓ ×${inv.cleanedReady.length} READY`,
+        PALETTE.gold,
+      );
     }
 
     const idJob = inv.identifyJob;
