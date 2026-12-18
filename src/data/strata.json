@@ -66,44 +66,6 @@
         "tombWindow": 1.38,
         "summary": "Flame-grates, swinging pendulums, Three-Plinth Gauntlet, gilded guardians & 8-step trials"
       }
-    },
-    {
-      "id": "deep_catacombs",
-      "index": 4,
-      "name": "Stratum 4: Deep Catacombs",
-      "curseChance": 0.3,
-      "playable": false,
-      "requiredStationId": "wing_courier",
-      "requiredStationName": "Courier Post",
-      "unlockGold": 1100,
-      "description": "Tight stone ossuaries with 30% moderate/lethal curse risk.",
-      "plannedTheme": "Tight limestone ossuaries, bone-lined arches & stalking horrors",
-      "tileConfig": {
-        "maxArrowTraps": 14,
-        "puzzleLength": 6,
-        "tombSteps": 9,
-        "tombWindow": 1.28,
-        "summary": "6-glyph sequences, chained trap corridors, rapid-seal crypts"
-      }
-    },
-    {
-      "id": "royal_necropolis",
-      "index": 5,
-      "name": "Stratum 5: Royal Necropolis",
-      "curseChance": 0.5,
-      "playable": false,
-      "requiredStationId": "wing_exorcist",
-      "requiredStationName": "Exorcist Shrine",
-      "unlockGold": 1900,
-      "description": "Deepest royal sanctum with 50%+ lethal curse risk.",
-      "plannedTheme": "Obsidian & gold royal sanctum, starlit ceilings & pharaonic bosses",
-      "tileConfig": {
-        "maxArrowTraps": 16,
-        "puzzleLength": 7,
-        "tombSteps": 10,
-        "tombWindow": 1.18,
-        "summary": "Master-tier universal tile gauntlets, mirrored curses & deadly traps"
-      }
     }
   ]
 }

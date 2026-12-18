@@ -1761,8 +1761,8 @@ export class Game {
           .find((s) => s.requiredStationId === id);
         this.hud.toast(
           reqStratum
-            ? `${this._nearestInteractable.label} — unlock this wing to open ${reqStratum.name} via the Pyramid Guide!`
-            : `${this._nearestInteractable.label} — an NPC specialist will staff this wing once unlocked!`,
+            ? `${this._nearestInteractable.label} is staffed! Use the Pyramid Guide to chart ${reqStratum.name}.`
+            : `${this._nearestInteractable.label} is staffed and active.`,
           "info",
           3200,
         );

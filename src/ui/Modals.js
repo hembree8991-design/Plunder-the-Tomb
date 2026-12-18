@@ -1468,8 +1468,6 @@ export class Modals {
           statusBadge = isSelected
             ? `<span class="badge-gold">ACTIVE</span>`
             : `<button class="btn btn-sm" data-select-stratum="${s.index}" type="button">Select</button>`;
-        } else if (isUnlocked && !s.playable) {
-          statusBadge = `<span class="badge" style="background:rgba(242,201,76,0.2);color:#f2c94c;">SOON</span>`;
         } else if (isNextReady) {
           statusBadge = `<span class="badge" style="background:rgba(77,182,172,0.25);color:#4db6ac;">READY (${s.unlockGold}g)</span>`;
         }
@@ -1495,7 +1493,7 @@ export class Modals {
     this._showFrame(
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
-      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–5)</h4><div class="console-grid-3">${listHtml}</div>`,
+      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–3)</h4><div class="console-grid-3">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
@@ -1522,7 +1520,7 @@ export class Modals {
         this.sound.coin();
         this.sound.doorOpen();
         this.hud.toast(
-          `${res.stratum.name} charted! (Full biome & enemies coming in a future update.)`,
+          `${res.stratum.name} charted! Ready to dive!`,
           "good",
           3600,
         );
