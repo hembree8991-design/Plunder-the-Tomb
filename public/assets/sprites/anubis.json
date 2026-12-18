@@ -1,0 +1,51 @@
+{
+  "name": "anubis",
+  "cellW": 160,
+  "cellH": 120,
+  "cols": 12,
+  "rows": 11,
+  "frameCount": 132,
+  "sheetW": 1920,
+  "sheetH": 1320,
+  "anchorX": 79.12,
+  "anchorY": 102.57,
+  "bodyHeight": 83.88,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 12,
+      "fps": 10,
+      "loop": "pingpong"
+    },
+    "walk": {
+      "start": 12,
+      "count": 40,
+      "fps": 24,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 12,
+      "count": 40,
+      "fps": 32,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 52,
+      "count": 36,
+      "fps": 38,
+      "loop": "once"
+    },
+    "death": {
+      "start": 88,
+      "count": 44,
+      "fps": 30,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 92,
+      "count": 8,
+      "fps": 12,
+      "loop": "pingpong"
+    }
+  }
+}

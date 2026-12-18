@@ -52,30 +52,33 @@ export class EntityRenderer {
   renderScarabs(ctx, scarabs, time) {
     for (const s of scarabs) {
       if (s.dead) continue;
-      if (this.atlas?.isSheetReady("scarab")) {
+      const sheet = s.sheet || "scarab";
+      const drawH = s.drawH || 34;
+
+      if (this.atlas?.isSheetReady(sheet)) {
         if (s.hurtFlash > 0) {
           ctx.save();
           ctx.filter = "brightness(2.1)";
           this.atlas.drawAnim(
             ctx,
-            "scarab",
+            sheet,
             s.animState,
             s.animTime,
             s.x,
             s.y,
-            34,
+            drawH,
             s.facing === -1,
           );
           ctx.restore();
         } else {
           this.atlas.drawAnim(
             ctx,
-            "scarab",
+            sheet,
             s.animState,
             s.animTime,
             s.x,
             s.y,
-            34,
+            drawH,
             s.facing === -1,
           );
         }
@@ -122,23 +125,54 @@ export class EntityRenderer {
       }
 
       // Damage pips if injured
-      if (s.hp < s.maxHp) {
+      if (s.alive && s.hp < s.maxHp) {
         ctx.fillStyle = "#1e1610";
-        ctx.fillRect(s.x - 10, s.y - 34, 20, 4);
+        ctx.fillRect(s.x - 12, s.y - s.h - 14, 24, 4);
         ctx.fillStyle = "#e74c3c";
-        ctx.fillRect(s.x - 9, s.y - 33, 18 * (s.hp / s.maxHp), 2);
+        ctx.fillRect(s.x - 11, s.y - s.h - 13, 22 * (s.hp / s.maxHp), 2);
       }
 
       // Stun stars
-      if (s.stunTimer > 0) {
+      if (s.alive && s.stunTimer > 0) {
         ctx.fillStyle = PALETTE.tombAmberBright;
         for (let i = 0; i < 3; i++) {
           const a = time * 6 + (i * Math.PI * 2) / 3;
           ctx.beginPath();
-          ctx.arc(s.x + Math.cos(a) * 14, s.y - 32 + Math.sin(a) * 4, 2.5, 0, Math.PI * 2);
+          ctx.arc(
+            s.x + Math.cos(a) * 14,
+            s.y - s.h - 12 + Math.sin(a) * 4,
+            2.5,
+            0,
+            Math.PI * 2,
+          );
           ctx.fill();
         }
       }
+    }
+  }
+
+  renderProjectiles(ctx, projectiles, time) {
+    for (const p of projectiles) {
+      const tailX = p.x - p.vx * 0.045;
+      const tailY = p.y - p.vy * 0.045;
+      ctx.strokeStyle = "rgba(125, 255, 79, 0.55)";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+
+      const pulseR = p.radius + Math.sin(time * 24) * 1;
+      ctx.fillStyle = "#66ff44";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#f2ffd6";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

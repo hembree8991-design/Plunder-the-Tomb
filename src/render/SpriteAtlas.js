@@ -29,6 +29,9 @@ export class SpriteAtlas {
   loadAll() {
     this._loadSheet("main_character", "assets/sprites/main_character");
     this._loadSheet("scarab", "assets/sprites/scarab");
+    this._loadSheet("anubis", "assets/sprites/anubis");
+    this._loadSheet("mummy", "assets/sprites/mummy");
+    this._loadSheet("scorpion", "assets/sprites/scorpion");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
 

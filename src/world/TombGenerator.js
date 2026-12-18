@@ -335,8 +335,9 @@ export class TombGenerator {
         }
       }
 
-      // Register Scarab spawns
+      // Register enemy spawns
       if (r.type === ROOM_TYPES.FIGHT) {
+        const fightLineup = ["anubis", "scorpion", "mummy", "scarab"];
         const count = Math.min(
           localScarabs.length,
           upgradeTierCount >= 2 ? 4 : 3,
@@ -346,11 +347,22 @@ export class TombGenerator {
             x: localScarabs[i].x,
             y: localScarabs[i].y,
             roomId: r.id,
+            kind: fightLineup[i % fightLineup.length],
           });
         }
       } else {
+        const anubisChance = r.tier >= 4 ? 0.2 : 0.1;
         for (const sp of localScarabs) {
-          scarabSpawns.push({ x: sp.x, y: sp.y, roomId: null });
+          const roll = rng();
+          const kind =
+            roll < anubisChance
+              ? "anubis"
+              : roll < anubisChance + 0.25
+                ? "scorpion"
+                : roll < anubisChance + 0.5
+                  ? "mummy"
+                  : "scarab";
+          scarabSpawns.push({ x: sp.x, y: sp.y, roomId: null, kind });
         }
       }
 
@@ -504,6 +516,7 @@ export class TombGenerator {
     return {
       tileMap,
       rooms,
+      shafts,
       lineIds,
       spawn,
       extractionRope,

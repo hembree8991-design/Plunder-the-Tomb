@@ -230,6 +230,253 @@ async function packSpriteSheet({
   };
 }
 
+async function packGridSpriteSheet({
+  name,
+  srcPath,
+  gridCols,
+  gridRows,
+  cellW,
+  cellH,
+  clips,
+}) {
+  const { data: srcData, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const srcCellW = Math.floor(info.width / gridCols);
+  const srcCellH = Math.floor(info.height / gridRows);
+  const sampleOff = (8 * info.width + 8) * 4;
+  const bgR = srcData[sampleOff];
+  const bgG = srcData[sampleOff + 1];
+  const bgB = srcData[sampleOff + 2];
+
+  const totalCells = gridCols * gridRows;
+  const cleanedCells = [];
+  const cellBounds = [];
+
+  for (let cellIdx = 0; cellIdx < totalCells; cellIdx++) {
+    const gc = cellIdx % gridCols;
+    const gr = Math.floor(cellIdx / gridCols);
+    const ox = gc * srcCellW;
+    const oy = gr * srcCellH;
+
+    const buf = await sharp(srcPath)
+      .extract({ left: ox, top: oy, width: srcCellW, height: srcCellH })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+
+    const total = srcCellW * srcCellH;
+    const cleared = new Uint8Array(total);
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let qHead = 0;
+    let qTail = 0;
+
+    const isOuterGreen = (idx) => {
+      const o = idx * 4;
+      const r = buf[o];
+      const g = buf[o + 1];
+      const b = buf[o + 2];
+      const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+      return dist < 68 && g > r + 40 && g > b + 30 && r < 98;
+    };
+
+    const tryPush = (idx) => {
+      if (visited[idx]) return;
+      visited[idx] = 1;
+      if (isOuterGreen(idx)) {
+        queue[qTail++] = idx;
+      }
+    };
+
+    for (let x = 0; x < srcCellW; x++) {
+      tryPush(x);
+      tryPush((srcCellH - 1) * srcCellW + x);
+    }
+    for (let y = 1; y < srcCellH - 1; y++) {
+      tryPush(y * srcCellW);
+      tryPush(y * srcCellW + (srcCellW - 1));
+    }
+
+    while (qHead < qTail) {
+      const idx = queue[qHead++];
+      cleared[idx] = 1;
+      buf[idx * 4 + 3] = 0;
+      const x = idx % srcCellW;
+      const y = (idx - x) / srcCellW;
+      if (x > 0) tryPush(idx - 1);
+      if (x < srcCellW - 1) tryPush(idx + 1);
+      if (y > 0) tryPush(idx - srcCellW);
+      if (y < srcCellH - 1) tryPush(idx + srcCellW);
+    }
+
+    // Also clear enclosed flat/shadow green-screen pockets inside leg loops
+    for (let idx = 0; idx < total; idx++) {
+      if (cleared[idx]) continue;
+      const o = idx * 4;
+      const r = buf[o];
+      const g = buf[o + 1];
+      const b = buf[o + 2];
+      const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+      if (dist < 95 && g > r + 35 && g > b + 25 && r < 85) {
+        cleared[idx] = 1;
+        buf[o + 3] = 0;
+      }
+    }
+
+    // Light anti-alias feather on pixels directly touching cleared background
+    for (let y = 1; y < srcCellH - 1; y++) {
+      for (let x = 1; x < srcCellW - 1; x++) {
+        const idx = y * srcCellW + x;
+        if (cleared[idx]) continue;
+        if (
+          cleared[idx - 1] ||
+          cleared[idx + 1] ||
+          cleared[idx - srcCellW] ||
+          cleared[idx + srcCellW]
+        ) {
+          const o = idx * 4;
+          const r = buf[o];
+          const g = buf[o + 1];
+          const b = buf[o + 2];
+          const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+          if (dist < 105 && g > Math.max(r, b) + 18 && r < 115) {
+            const factor = Math.max(0.15, (dist - 50) / 55);
+            buf[o + 3] = Math.round(buf[o + 3] * factor);
+            buf[o + 1] = Math.min(g, Math.max(r, b) + 14);
+          }
+        }
+      }
+    }
+
+    // Measure alpha bounds for this cell
+    let minX = srcCellW;
+    let minY = srcCellH;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < srcCellH; y++) {
+      const rowOff = y * srcCellW * 4;
+      for (let x = 0; x < srcCellW; x++) {
+        if (buf[rowOff + x * 4 + 3] >= 40) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    cleanedCells.push(buf);
+    cellBounds.push({ minX, minY, maxX, maxY });
+  }
+
+  const refBounds = cellBounds[0];
+  const idleCenterX = Math.round((refBounds.minX + refBounds.maxX) * 0.5);
+  const idleTopY = refBounds.minY;
+  const idleBottomY = refBounds.maxY;
+
+  let uMinX = refBounds.minX;
+  let uMinY = refBounds.minY;
+  let uMaxX = refBounds.maxX;
+  let uMaxY = refBounds.maxY;
+  for (const b of cellBounds) {
+    if (b.maxX < 0) continue;
+    if (b.minX < uMinX) uMinX = b.minX;
+    if (b.minY < uMinY) uMinY = b.minY;
+    if (b.maxX > uMaxX) uMaxX = b.maxX;
+    if (b.maxY > uMaxY) uMaxY = b.maxY;
+  }
+
+  const pad = 12;
+  const rawMinX = Math.max(0, uMinX - pad);
+  const rawMaxX = Math.min(srcCellW - 1, uMaxX + pad);
+  const rawMinY = Math.max(0, uMinY - pad);
+  const rawMaxY = Math.min(srcCellH - 1, uMaxY + pad);
+
+  const halfW = Math.max(idleCenterX - rawMinX, rawMaxX - idleCenterX);
+  const cropLeft = Math.max(0, idleCenterX - halfW);
+  const cropRight = Math.min(srcCellW - 1, idleCenterX + halfW);
+  const cropW = cropRight - cropLeft + 1;
+  const cropH = rawMaxY - rawMinY + 1;
+
+  const scale = Math.min((cellW - 4) / cropW, (cellH - 4) / cropH);
+  const scaledW = Math.max(1, Math.round(cropW * scale));
+  const scaledH = Math.max(1, Math.round(cropH * scale));
+  const pasteLeft = Math.floor((cellW - scaledW) * 0.5);
+  const pasteTop = Math.floor((cellH - scaledH) * 0.5);
+
+  const anchorX = Number(
+    (pasteLeft + (idleCenterX - cropLeft) * scale).toFixed(2),
+  );
+  const anchorY = Number(
+    (pasteTop + (idleBottomY - rawMinY) * scale).toFixed(2),
+  );
+  const bodyHeight = Number(((idleBottomY - idleTopY) * scale).toFixed(2));
+
+  const sheetW = gridCols * cellW;
+  const sheetH = gridRows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < totalCells; i++) {
+    const col = i % gridCols;
+    const row = Math.floor(i / gridCols);
+    const resized = await sharp(cleanedCells[i], {
+      raw: { width: srcCellW, height: srcCellH, channels: 4 },
+    })
+      .extract({ left: cropLeft, top: rawMinY, width: cropW, height: cropH })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+
+    composites.push({
+      input: resized,
+      left: col * cellW + pasteLeft,
+      top: row * cellH + pasteTop,
+    });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, `${name}.webp`);
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name,
+    cellW,
+    cellH,
+    cols: gridCols,
+    rows: gridRows,
+    frameCount: totalCells,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips,
+  };
+  const outJson = path.join(OUT_SPRITES, `${name}.json`);
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: totalCells,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
 async function extractProp(srcRelPath, rect, outName, maxDim) {
   const srcPath = path.join(ROOT, srcRelPath);
   const { data, info } = await sharp(srcPath)
@@ -372,6 +619,85 @@ async function main() {
     info: `${sc.frameCount} frames, ${sc.sheetW}x${sc.sheetH}`,
     bytes: sc.bytes,
   });
+
+  const anubisDir = path.join(ROOT, "sliced vireo output/Sprites/enemies/anubis/gemini_generated_video_315d77cc");
+  if (fs.existsSync(anubisDir)) {
+    console.log("Packing anubis sprite sheet...");
+    const an = await packSpriteSheet({
+      name: "anubis",
+      srcDir: anubisDir,
+      filePrefix: "gemini_generated_video_315d77cc_frame_",
+      cellW: 160,
+      cellH: 120,
+      cols: 12,
+      refClipName: "idle",
+      clips: {
+        idle: { from: 0, to: 11, fps: 10, loop: "pingpong" },
+        walk: { from: 36, to: 75, fps: 24, loop: "loop" },
+        chase: { reuseFrom: "walk", offset: 0, count: 40, fps: 32, loop: "loop" },
+        attack: { from: 100, to: 135, fps: 38, loop: "once" },
+        death: { from: 164, to: 207, fps: 30, loop: "once" },
+        stun: { reuseFrom: "death", offset: 4, count: 8, fps: 12, loop: "pingpong" },
+      },
+    });
+    outputs.push({
+      rel: "public/assets/sprites/anubis.webp",
+      info: `${an.frameCount} frames, ${an.sheetW}x${an.sheetH}`,
+      bytes: an.bytes,
+    });
+  }
+
+  const mummyDir = path.join(ROOT, "sliced vireo output/Sprites/enemies/mummy");
+  if (fs.existsSync(mummyDir)) {
+    console.log("Packing mummy sprite sheet...");
+    const mu = await packSpriteSheet({
+      name: "mummy",
+      srcDir: mummyDir,
+      filePrefix: "gemini_generated_video_b3afd631_frame_",
+      cellW: 160,
+      cellH: 120,
+      cols: 12,
+      refClipName: "idle",
+      clips: {
+        idle: { from: 0, to: 11, fps: 10, loop: "pingpong" },
+        walk: { from: 36, to: 83, fps: 22, loop: "loop" },
+        chase: { reuseFrom: "walk", offset: 0, count: 48, fps: 28, loop: "loop" },
+        attack: { from: 100, to: 139, fps: 36, loop: "once" },
+        death: { from: 172, to: 219, fps: 30, loop: "once" },
+        stun: { reuseFrom: "death", offset: 4, count: 8, fps: 12, loop: "pingpong" },
+      },
+    });
+    outputs.push({
+      rel: "public/assets/sprites/mummy.webp",
+      info: `${mu.frameCount} frames, ${mu.sheetW}x${mu.sheetH}`,
+      bytes: mu.bytes,
+    });
+  }
+
+  const scorpionSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/scorpion/scorpion.jpeg");
+  if (fs.existsSync(scorpionSrc)) {
+    console.log("Packing scorpion sprite sheet...");
+    const sp = await packGridSpriteSheet({
+      name: "scorpion",
+      srcPath: scorpionSrc,
+      gridCols: 4,
+      gridRows: 3,
+      cellW: 160,
+      cellH: 120,
+      clips: {
+        walk: { start: 0, count: 4, fps: 8, loop: "loop" },
+        chase: { start: 0, count: 4, fps: 12, loop: "loop" },
+        attack: { start: 4, count: 4, fps: 8, loop: "once" },
+        death: { start: 8, count: 4, fps: 8, loop: "once" },
+        stun: { start: 8, count: 1, fps: 1, loop: "once" },
+      },
+    });
+    outputs.push({
+      rel: "public/assets/sprites/scorpion.webp",
+      info: `${sp.frameCount} frames, ${sp.sheetW}x${sp.sheetH}`,
+      bytes: sp.bytes,
+    });
+  }
 
   console.log("Compressing sand texture...");
   const sandOut = path.join(OUT_TEXTURES, "sand.webp");

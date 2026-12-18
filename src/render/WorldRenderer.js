@@ -1,5 +1,66 @@
-import { PALETTE, TILE, TILES } from "../world/Constants.js";
+import { PALETTE, ROOM_TYPES, TILE, TILES } from "../world/Constants.js";
 import { drawRelicMiniOnCanvas } from "./RelicIcons.js";
+
+const ROOM_THEMES = {
+  FIGHT: {
+    color: "#d64541",
+    dark: "#6e1c1a",
+    glow: "rgba(214, 69, 65, 0.38)",
+    wash: "rgba(214, 69, 65, 0.07)",
+    shape: "cross",
+  },
+  PUZZLE: {
+    color: "#4db6ac",
+    dark: "#1f5953",
+    glow: "rgba(77, 182, 172, 0.38)",
+    wash: "rgba(77, 182, 172, 0.07)",
+    shape: "diamond",
+  },
+  EXTRACTION: {
+    color: "#f2c94c",
+    dark: "#7a5f14",
+    glow: "rgba(242, 201, 76, 0.45)",
+    wash: "rgba(242, 201, 76, 0.06)",
+    shape: "star",
+  },
+  sprint: {
+    color: "#e5a23c",
+    dark: "#6e4914",
+    glow: "rgba(229, 162, 60, 0.24)",
+    wash: null,
+    shape: "chevron",
+  },
+  drop: {
+    color: "#5dade2",
+    dark: "#1f4e70",
+    glow: "rgba(93, 173, 226, 0.26)",
+    wash: null,
+    shape: "drop",
+  },
+  gauntlet: {
+    color: "#e67e22",
+    dark: "#6e380a",
+    glow: "rgba(230, 126, 34, 0.26)",
+    wash: null,
+    shape: "triangle",
+  },
+  default: {
+    color: "#d4ac6e",
+    dark: "#664e2b",
+    glow: "rgba(212, 172, 110, 0.16)",
+    wash: null,
+    shape: "bar",
+  },
+};
+
+function getRoomTheme(room) {
+  if (!room) return ROOM_THEMES.default;
+  if (ROOM_THEMES[room.type]) return ROOM_THEMES[room.type];
+  if (room.category && ROOM_THEMES[room.category]) {
+    return ROOM_THEMES[room.category];
+  }
+  return ROOM_THEMES.default;
+}
 
 function tileHash(tx, ty) {
   let n = (tx * 374761393 + ty * 668265263) ^ 0x5bd1e995;
@@ -537,6 +598,26 @@ export class WorldRenderer {
       }
     }
 
+    // Subtle room-type atmospheric tint for special chambers
+    for (const r of tomb.rooms || []) {
+      const theme = getRoomTheme(r);
+      if (!theme.wash) continue;
+      const rx = r.x * TILE;
+      const ry = r.y * TILE;
+      const rw = r.w * TILE;
+      const rh = r.h * TILE;
+      if (
+        rx + rw < rect.left ||
+        rx > rect.right ||
+        ry + rh < rect.top ||
+        ry > rect.bottom
+      ) {
+        continue;
+      }
+      ctx.fillStyle = theme.wash;
+      ctx.fillRect(rx, ry, rw, rh);
+    }
+
     // Decorative carved sandstone pillars
     for (const p of tomb.pillars) {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
@@ -648,6 +729,9 @@ export class WorldRenderer {
       }
     }
 
+    // Color-coded parallel wall & corner trims at tomb room entrances
+    this._drawRoomEntranceTrims(ctx, tomb, rect, time);
+
     // Room status badges
     for (const fr of tomb.fightRooms) {
       if (fr.locked && !fr.cleared) {
@@ -655,7 +739,7 @@ export class WorldRenderer {
           ctx,
           fr.x + fr.w * 0.5,
           fr.y + 30,
-          "LOCKED — CLEAR SCARABS",
+          "LOCKED — CLEAR ENEMIES",
           PALETTE.crimsonVelvetBright,
         );
       }
@@ -695,6 +779,195 @@ export class WorldRenderer {
         ctx.arc(mx, my, 2.5 + (i % 3), 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  _drawTrimStrip(ctx, x, y, w, h, theme, pulse, trimImg, vertical = true) {
+    if (trimImg) {
+      ctx.drawImage(trimImg, x, y, w, h);
+      ctx.fillStyle = theme.glow;
+      ctx.fillRect(x, y, w, h);
+    } else {
+      ctx.fillStyle = theme.dark;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      ctx.strokeStyle = "rgba(30, 22, 16, 0.55)";
+      ctx.lineWidth = 1.2;
+      if (vertical) {
+        for (let sy = y + 16; sy < y + h - 4; sy += 16) {
+          ctx.beginPath();
+          ctx.moveTo(x + 1, sy);
+          ctx.lineTo(x + w - 1, sy);
+          ctx.stroke();
+        }
+      } else {
+        for (let sx = x + 16; sx < x + w - 4; sx += 16) {
+          ctx.beginPath();
+          ctx.moveTo(sx, y + 1);
+          ctx.lineTo(sx, y + h - 1);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = theme.color;
+    if (vertical) {
+      ctx.fillRect(x + (w - 3) * 0.5, y + 3, 3, Math.max(2, h - 6));
+    } else {
+      ctx.fillRect(x + 3, y + (h - 3) * 0.5, Math.max(2, w - 6), 3);
+    }
+    ctx.restore();
+  }
+
+  _drawRoomEmblem(ctx, x, y, theme, pulse) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = theme.dark;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.globalAlpha = Math.min(1, pulse + 0.15);
+    ctx.fillStyle = theme.color;
+    ctx.strokeStyle = theme.color;
+    ctx.lineWidth = 1.6;
+    const s = theme.shape;
+    if (s === "diamond") {
+      ctx.beginPath();
+      ctx.moveTo(0, -4.5);
+      ctx.lineTo(4.5, 0);
+      ctx.lineTo(0, 4.5);
+      ctx.lineTo(-4.5, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s === "cross") {
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -3.5);
+      ctx.lineTo(3.5, 3.5);
+      ctx.moveTo(3.5, -3.5);
+      ctx.lineTo(-3.5, 3.5);
+      ctx.stroke();
+    } else if (s === "star") {
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(1.6, -1.6);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(1.6, 1.6);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(-1.6, 1.6);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-1.6, -1.6);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s === "chevron") {
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -2.5);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(3.5, -2.5);
+      ctx.stroke();
+    } else if (s === "drop") {
+      ctx.beginPath();
+      ctx.moveTo(0, -4.5);
+      ctx.lineTo(3.5, 2.5);
+      ctx.lineTo(-3.5, 2.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (s === "triangle") {
+      ctx.beginPath();
+      ctx.moveTo(-3.5, 3);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(3.5, 3);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillRect(-4, -1.5, 8, 3);
+    }
+    ctx.restore();
+  }
+
+  _drawRoomEntranceTrims(ctx, tomb, rect, time) {
+    const rooms = tomb.rooms || [];
+    const roomById = new Map(rooms.map((r) => [r.id, r]));
+    const trimImg = this.atlas?.getImage("room_trim") || null;
+
+    // Vertical drop-shafts into upcoming rooms
+    for (const s of tomb.shafts || []) {
+      const destRoom = roomById.get(s.toRoomId);
+      const theme = getRoomTheme(destRoom);
+      const sx = s.x * TILE;
+      const sy = s.y * TILE;
+      const sw = s.w * TILE;
+      const sh = s.h * TILE;
+      if (
+        sx + sw + 40 < rect.left ||
+        sx - 40 > rect.right ||
+        sy + sh + 40 < rect.top ||
+        sy - 40 > rect.bottom
+      ) {
+        continue;
+      }
+
+      const pulse = 0.65 + 0.25 * Math.sin(time * 3 + sy * 0.01);
+
+      if (
+        destRoom &&
+        (destRoom.type === ROOM_TYPES.FIGHT ||
+          destRoom.type === ROOM_TYPES.PUZZLE ||
+          destRoom.type === ROOM_TYPES.EXTRACTION)
+      ) {
+        const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh + 24);
+        grad.addColorStop(0, theme.glow);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(sx, sy, sw, sh + 24);
+      }
+
+      // Parallel left & right inlaid shaft walls + top shoulder corner caps
+      this._drawTrimStrip(ctx, sx - 10, sy, 10, sh, theme, pulse, trimImg, true);
+      this._drawTrimStrip(ctx, sx + sw, sy, 10, sh, theme, pulse, trimImg, true);
+      this._drawTrimStrip(ctx, sx - 28, sy - 8, 28, 8, theme, pulse, trimImg, false);
+      this._drawTrimStrip(ctx, sx + sw, sy - 8, 28, 8, theme, pulse, trimImg, false);
+
+      this._drawRoomEmblem(ctx, sx - 14, sy + 14, theme, pulse);
+      this._drawRoomEmblem(ctx, sx + sw + 14, sy + 14, theme, pulse);
+    }
+
+    // Horizontal Puzzle Room doorways
+    const puzzleTheme = ROOM_THEMES.PUZZLE;
+    for (const r of rooms) {
+      if (r.type !== ROOM_TYPES.PUZZLE) continue;
+      const dx = r.doorX * TILE;
+      const dy = r.doorY * TILE;
+      const dw = TILE;
+      const dh = r.doorH * TILE;
+      if (
+        dx + dw + 32 < rect.left ||
+        dx - 32 > rect.right ||
+        dy + dh + 32 < rect.top ||
+        dy - 32 > rect.bottom
+      ) {
+        continue;
+      }
+
+      const pulse = 0.68 + 0.24 * Math.sin(time * 3 + dy * 0.01);
+      // Parallel top lintel & bottom threshold
+      this._drawTrimStrip(ctx, dx, dy - 10, dw, 10, puzzleTheme, pulse, trimImg, false);
+      this._drawTrimStrip(ctx, dx, dy + dh, dw, 10, puzzleTheme, pulse, trimImg, false);
+      // Parent-side vertical corner jamb
+      const jambX = r.side === "right" ? dx - 8 : dx + dw;
+      this._drawTrimStrip(ctx, jambX, dy, 8, dh, puzzleTheme, pulse, trimImg, true);
+
+      const emblemX = jambX + 4;
+      this._drawRoomEmblem(ctx, emblemX, dy - 5, puzzleTheme, pulse);
+      this._drawRoomEmblem(ctx, emblemX, dy + dh + 5, puzzleTheme, pulse);
     }
   }
 

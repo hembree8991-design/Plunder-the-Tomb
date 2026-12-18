@@ -72,6 +72,7 @@ export class Game {
 
     this.player = new Player(this.surface.spawnX, this.surface.groundY);
     this.scarabs = [];
+    this.projectiles = [];
     this.stalkers = [];
     this.flares = [];
     this.grapples = [];
@@ -198,7 +199,7 @@ export class Game {
       this.player.resetForMode(this.tomb.spawn.x, this.tomb.spawn.y, stats.maxHp);
 
       this.scarabs = this.tomb.scarabSpawns.map(
-        (sp) => new Scarab(sp.x, sp.y, sp.roomId),
+        (sp) => new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab"),
       );
       this.pickups = this.tomb.lootSpawns.map(
         (lp) =>
@@ -211,6 +212,7 @@ export class Game {
             }),
           ),
       );
+      this.projectiles = [];
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -245,6 +247,7 @@ export class Game {
       this.mode = "SURFACE";
       this.tomb = null;
       this.scarabs = [];
+      this.projectiles = [];
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -266,6 +269,7 @@ export class Game {
       this.mode = "SURFACE";
       this.tomb = null;
       this.scarabs = [];
+      this.projectiles = [];
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -652,9 +656,9 @@ export class Game {
     // Pickaxe hits: Scarabs, Curse Stalkers
     const swingBox = this.player.getPickaxeHitbox();
     if (swingBox) {
-      // Scarabs
+      // Enemies
       for (const s of this.scarabs) {
-        if (s.dead || this.player.swingHitIds.has(`s_${s.id}`)) continue;
+        if (!s.alive || this.player.swingHitIds.has(`s_${s.id}`)) continue;
         const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
         if (rectsOverlap(swingBox, sBox)) {
           this.player.swingHitIds.add(`s_${s.id}`);
@@ -666,12 +670,18 @@ export class Game {
           );
           if (died) {
             this.sound.enemyDie();
-            this.particles.burst(s.cx, s.cy, PALETTE.verdigris, 14, 170, 0.5, 4);
+            const burstColor =
+              s.kind === "scorpion"
+                ? "#66ff66"
+                : s.kind === "anubis" || s.kind === "mummy"
+                  ? PALETTE.curseViolet
+                  : PALETTE.verdigris;
+            this.particles.burst(s.cx, s.cy, burstColor, 14, 170, 0.5, 4);
           } else {
             this.sound.enemyHit();
             this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
           }
-          this.particles.floatText(s.x, s.y - 24, `-${stats.pickaxeDamage}`, "#f3c169");
+          this.particles.floatText(s.x, s.y - s.h - 6, `-${stats.pickaxeDamage}`, "#f3c169");
         }
       }
 
@@ -696,9 +706,9 @@ export class Game {
         this.sound.flarePop();
         this.particles.burst(detonated.x, detonated.y, PALETTE.tombAmberBright, 16, 200, 0.45, 3.5);
         for (const s of this.scarabs) {
-          if (!s.dead && Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius) {
+          if (s.alive && Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius) {
             s.stun(detonated.stunDuration);
-            this.particles.floatText(s.x, s.y - 28, "STUNNED!", PALETTE.tombAmberBright);
+            this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
           }
         }
         for (const st of this.stalkers) {
@@ -742,7 +752,7 @@ export class Game {
       if (g.dead) this.grapples.splice(i, 1);
     }
 
-    // Scarabs & Fight Rooms
+    // Enemies & Fight Rooms
     const fightRoomById = new Map(this.tomb.fightRooms.map((fr) => [fr.id, fr]));
     for (let i = this.scarabs.length - 1; i >= 0; i--) {
       const s = this.scarabs[i];
@@ -752,17 +762,80 @@ export class Game {
         s.animTimer += dt;
         continue;
       }
-      s.update(dt, this.tomb.tileMap, this.player, (scarab, dmg) => {
-        this.particles.floatText(scarab.x, scarab.y - 24, `FALL -${dmg}`, "#ff9470");
-        if (scarab.dead) {
-          this.sound.enemyDie();
-          this.particles.burst(scarab.cx, scarab.cy, PALETTE.verdigris, 14, 170, 0.5, 4);
-        } else {
-          this.sound.enemyHit();
-        }
-      });
+      s.update(
+        dt,
+        this.tomb.tileMap,
+        this.player,
+        (scarab, dmg) => {
+          this.particles.floatText(scarab.x, scarab.y - scarab.h - 6, `FALL -${dmg}`, "#ff9470");
+          if (!scarab.alive) {
+            this.sound.enemyDie();
+            const burstColor =
+              scarab.kind === "scorpion"
+                ? "#66ff66"
+                : scarab.kind === "anubis" || scarab.kind === "mummy"
+                  ? PALETTE.curseViolet
+                  : PALETTE.verdigris;
+            this.particles.burst(scarab.cx, scarab.cy, burstColor, 14, 170, 0.5, 4);
+          } else {
+            this.sound.enemyHit();
+          }
+        },
+        (ev) => {
+          if (ev.type === "spit") {
+            this.sound.venomSpit();
+            this.projectiles.push({
+              x: ev.x,
+              y: ev.y,
+              vx: ev.vx,
+              vy: ev.vy,
+              radius: 6,
+              life: 2.2,
+              damage: ev.enemy.damage,
+              kind: "venom",
+            });
+            this.particles.burst(ev.x, ev.y, "#7dff4f", 6, 90, 0.22, 2.5);
+          } else if (ev.type === "melee_strike") {
+            this.sound.enemySlash();
+            const en = ev.enemy;
+            const slashBox = {
+              x: en.facing > 0 ? en.x : en.x - en.def.attackRange,
+              y: en.y - en.h,
+              w: en.def.attackRange,
+              h: en.h,
+            };
+            const pBox = {
+              x: this.player.left + 2,
+              y: this.player.top + 4,
+              w: this.player.w - 4,
+              h: this.player.h - 4,
+            };
+            if (rectsOverlap(slashBox, pBox)) {
+              if (
+                this.player.takeDamage(
+                  en.damage,
+                  en.facing * en.def.knockX,
+                  en.def.knockY,
+                )
+              ) {
+                this.sound.hurt();
+                this.camera.shake(7, 0.24);
+                this.particles.burst(
+                  this.player.cx,
+                  this.player.cy,
+                  PALETTE.curseViolet,
+                  12,
+                  150,
+                  0.4,
+                  3.5,
+                );
+              }
+            }
+          }
+        },
+      );
 
-      if (!s.dead && s.stunTimer <= 0) {
+      if (s.alive && s.stunTimer <= 0) {
         const pBox = {
           x: this.player.left + 2,
           y: this.player.top + 4,
@@ -772,8 +845,10 @@ export class Game {
         const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
         if (rectsOverlap(pBox, sBox)) {
           const knockDir = this.player.x >= s.x ? 1 : -1;
-          if (this.player.takeDamage(1, knockDir * 240, -240)) {
-            s.attackAnimTimer = 0.36;
+          if (this.player.takeDamage(s.damage, knockDir * s.def.knockX, s.def.knockY)) {
+            if (s.attackAnimTimer <= 0 && !s.def.ranged && s.def.attackRange === 0) {
+              s.attackAnimTimer = 0.36;
+            }
             this.sound.hurt();
             this.camera.shake(6, 0.22);
             this.particles.burst(this.player.cx, this.player.cy, "#c94a38", 10, 140, 0.4, 3.5);
@@ -781,6 +856,43 @@ export class Game {
         }
       }
       if (s.dead) this.scarabs.splice(i, 1);
+    }
+
+    // Enemy projectiles (scorpion venom spit)
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      const hitWall = this.tomb.tileMap.isSolid(
+        Math.floor(p.x / TILE),
+        Math.floor(p.y / TILE),
+      );
+      if (p.life <= 0 || hitWall) {
+        this.particles.burst(p.x, p.y, "#7dff4f", 6, 95, 0.22, 2.5);
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      const pBox = {
+        x: this.player.left + 2,
+        y: this.player.top + 4,
+        w: this.player.w - 4,
+        h: this.player.h - 4,
+      };
+      const projBox = {
+        x: p.x - p.radius,
+        y: p.y - p.radius,
+        w: p.radius * 2,
+        h: p.radius * 2,
+      };
+      if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
+        if (this.player.takeDamage(p.damage, Math.sign(p.vx || 1) * 200, -200)) {
+          this.sound.hurt();
+          this.camera.shake(5, 0.18);
+          this.particles.burst(p.x, p.y, "#7dff4f", 9, 130, 0.3, 3);
+        }
+        this.projectiles.splice(i, 1);
+      }
     }
 
     // Curse Stalkers
@@ -828,7 +940,7 @@ export class Game {
 
     // Fight Rooms trigger & unlock
     const isInsideRoom = (s, fr) =>
-      !s.dead &&
+      s.alive &&
       s.cx >= fr.x &&
       s.cx <= fr.x + fr.w &&
       s.cy >= fr.y &&
@@ -850,7 +962,7 @@ export class Game {
           }
           this.sound.doorSlam();
           this.camera.shake(6, 0.25);
-          this.hud.toast("Fight Room locked! Defeat all Scarabs to unseal the gates.", "warn", 3200);
+          this.hud.toast("Fight Room locked! Defeat all enemies to unseal the gates.", "warn", 3200);
         }
       } else {
         const aliveInside = this.scarabs.some((s) => isInsideRoom(s, fr));
@@ -1077,6 +1189,7 @@ export class Game {
       this.entityRenderer.renderFlares(ctx, this.flares, this.time);
       this.entityRenderer.renderGrapples(ctx, this.grapples, this.player);
       this.entityRenderer.renderScarabs(ctx, this.scarabs, this.time);
+      this.entityRenderer.renderProjectiles(ctx, this.projectiles, this.time);
       this.entityRenderer.renderCurseStalkers(ctx, this.stalkers, this.time);
       this.entityRenderer.renderPlayer(
         ctx,

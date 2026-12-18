@@ -1,0 +1,51 @@
+{
+  "name": "mummy",
+  "cellW": 160,
+  "cellH": 120,
+  "cols": 12,
+  "rows": 13,
+  "frameCount": 148,
+  "sheetW": 1920,
+  "sheetH": 1560,
+  "anchorX": 78.73,
+  "anchorY": 100.19,
+  "bodyHeight": 77.66,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 12,
+      "fps": 10,
+      "loop": "pingpong"
+    },
+    "walk": {
+      "start": 12,
+      "count": 48,
+      "fps": 22,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 12,
+      "count": 48,
+      "fps": 28,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 60,
+      "count": 40,
+      "fps": 36,
+      "loop": "once"
+    },
+    "death": {
+      "start": 100,
+      "count": 48,
+      "fps": 30,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 104,
+      "count": 8,
+      "fps": 12,
+      "loop": "pingpong"
+    }
+  }
+}

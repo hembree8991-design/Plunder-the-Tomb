@@ -113,6 +113,16 @@ export class SoundFX {
     this._tone(180, 0.18, "triangle", 0.08, 70, 0.06);
   }
 
+  venomSpit() {
+    this._noise(0.11, 0.08, 1800);
+    this._tone(520, 0.12, "triangle", 0.07, 190);
+  }
+
+  enemySlash() {
+    this._noise(0.1, 0.09, 1100);
+    this._tone(210, 0.11, "sawtooth", 0.06, 95);
+  }
+
   flareToss() {
     this._tone(380, 0.12, "sine", 0.07, 540);
   }

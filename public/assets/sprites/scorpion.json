@@ -1,0 +1,45 @@
+{
+  "name": "scorpion",
+  "cellW": 160,
+  "cellH": 120,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 640,
+  "sheetH": 360,
+  "anchorX": 84.06,
+  "anchorY": 111.66,
+  "bodyHeight": 97.24,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "death": {
+      "start": 8,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 8,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

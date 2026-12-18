@@ -1,20 +1,116 @@
 import { TILE } from "../world/Constants.js";
 
+export const ENEMY_DEFS = {
+  scarab: {
+    sheet: "scarab",
+    w: 30,
+    h: 20,
+    drawH: 34,
+    hp: 2,
+    patrolSpeed: 76,
+    chaseSpeed: 132,
+    detectX: 230,
+    detectY: 72,
+    damage: 1,
+    knockX: 240,
+    knockY: -240,
+    knockResist: 1.0,
+    attackRange: 0,
+    attackDuration: 0.36,
+    attackHitAt: 0,
+    attackCooldown: 0.8,
+    ranged: false,
+    deathDuration: 0,
+  },
+  mummy: {
+    sheet: "mummy",
+    w: 28,
+    h: 48,
+    drawH: 64,
+    hp: 4,
+    patrolSpeed: 48,
+    chaseSpeed: 88,
+    detectX: 260,
+    detectY: 96,
+    damage: 1,
+    knockX: 280,
+    knockY: -260,
+    knockResist: 0.7,
+    attackRange: 48,
+    attackDuration: 1.1,
+    attackHitAt: 0.34,
+    attackCooldown: 1.25,
+    ranged: false,
+    deathDuration: 1.4,
+  },
+  anubis: {
+    sheet: "anubis",
+    w: 30,
+    h: 52,
+    drawH: 72,
+    hp: 5,
+    patrolSpeed: 72,
+    chaseSpeed: 148,
+    detectX: 300,
+    detectY: 112,
+    damage: 2,
+    knockX: 330,
+    knockY: -290,
+    knockResist: 0.75,
+    attackRange: 56,
+    attackDuration: 0.95,
+    attackHitAt: 0.25,
+    attackCooldown: 1.0,
+    ranged: false,
+    deathDuration: 1.3,
+  },
+  scorpion: {
+    sheet: "scorpion",
+    w: 34,
+    h: 24,
+    drawH: 40,
+    hp: 3,
+    patrolSpeed: 64,
+    chaseSpeed: 96,
+    detectX: 320,
+    detectY: 100,
+    preferredMinX: 130,
+    damage: 1,
+    knockX: 220,
+    knockY: -220,
+    knockResist: 0.95,
+    attackRange: 300,
+    attackDuration: 0.55,
+    fireAt: 0.26,
+    attackCooldown: 2.1,
+    ranged: true,
+    projectileSpeed: 290,
+    deathDuration: 0.65,
+  },
+};
+
 let _nextScarabId = 1;
 
 export class Scarab {
-  constructor(x, y, roomId = null) {
+  constructor(x, y, roomId = null, kind = "scarab") {
     this.id = _nextScarabId++;
+    this.kind = kind;
+    const def = ENEMY_DEFS[kind] || ENEMY_DEFS.scarab;
+    this.def = def;
+    this.sheet = def.sheet;
     this.x = x;
     this.y = y; // center-bottom
-    this.w = 30;
-    this.h = 20;
-    this.vx = Math.random() < 0.5 ? 72 : -72;
+    this.w = def.w;
+    this.h = def.h;
+    this.drawH = def.drawH;
+    this.facing = Math.random() < 0.5 ? 1 : -1;
+    this.vx = this.facing * def.patrolSpeed;
     this.vy = 0;
-    this.facing = this.vx >= 0 ? 1 : -1;
 
-    this.hp = 2;
-    this.maxHp = 2;
+    this.hp = def.hp;
+    this.maxHp = def.hp;
+    this.damage = def.damage;
+    this.knockResist = def.knockResist;
     this.roomId = roomId;
 
     this.onGround = false;
@@ -26,6 +122,10 @@ export class Scarab {
     this.animTime = Math.random() * 2;
     this.chasing = false;
     this.attackAnimTimer = 0;
+    this.attackCooldownTimer = 0;
+    this.attackTriggered = false;
+    this.dying = false;
+    this.deathTimer = 0;
     this.dead = false;
   }
 
@@ -37,58 +137,190 @@ export class Scarab {
     return this.y - this.h * 0.5;
   }
 
+  get alive() {
+    return !this.dead && !this.dying;
+  }
+
   stun(duration) {
+    if (!this.alive) return;
     this.stunTimer = Math.max(this.stunTimer, duration);
     this.vx *= 0.2;
   }
 
+  _beginDeath() {
+    if (this.def.deathDuration > 0) {
+      this.dying = true;
+      this.deathTimer = this.def.deathDuration;
+      this.animState = "death";
+      this.animTime = 0;
+      this.vx *= 0.25;
+      this.stunTimer = 0;
+      this.attackAnimTimer = 0;
+    } else {
+      this.dead = true;
+    }
+  }
+
   takeDamage(amount, knockX, knockY) {
-    if (this.dead) return false;
+    if (!this.alive) return false;
     this.hp -= amount;
     this.hurtFlash = 0.16;
-    this.vx = knockX;
-    this.vy = knockY;
+    this.vx = knockX * this.knockResist;
+    this.vy = knockY * this.knockResist;
     this.onGround = false;
     if (this.hp <= 0) {
-      this.dead = true;
+      this._beginDeath();
       return true;
     }
     return false;
   }
 
-  update(dt, tileMap, player, onFallDamage) {
+  _hasSurfaceAhead(tileMap, dir) {
+    const aheadX = this.x + dir * (this.w * 0.5 + 6);
+    const footTy = Math.floor((this.y + 4) / TILE);
+    const aheadTx = Math.floor(aheadX / TILE);
+    return (
+      tileMap.isSolid(aheadTx, footTy) || tileMap.isPlatform(aheadTx, footTy)
+    );
+  }
+
+  update(dt, tileMap, player, onFallDamage, onEnemyEvent) {
     if (this.dead) return;
     this.animTimer += dt;
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+
+    if (this.dying) {
+      this.deathTimer -= dt;
+      this.animTime += dt;
+      this.vx *= Math.max(0, 1 - dt * 8);
+      this.vy = Math.min(760, this.vy + 1300 * dt);
+      this.x += this.vx * dt;
+      const prevY = this.y;
+      this.y += this.vy * dt;
+      const halfW = this.w * 0.5;
+      const txLeft = Math.floor((this.x - halfW + 2) / TILE);
+      const txRight = Math.floor((this.x + halfW - 2) / TILE);
+      if (this.vy >= 0) {
+        const ty = Math.floor(this.y / TILE);
+        for (let tx = txLeft; tx <= txRight; tx++) {
+          if (
+            tileMap.isSolid(tx, ty) ||
+            (tileMap.isPlatform(tx, ty) && prevY <= ty * TILE + 7)
+          ) {
+            this.y = ty * TILE;
+            this.vy = 0;
+            this.onGround = true;
+            break;
+          }
+        }
+      }
+      if (this.deathTimer <= 0) {
+        this.dead = true;
+      }
+      return;
+    }
+
+    const def = this.def;
+    if (this.attackCooldownTimer > 0) {
+      this.attackCooldownTimer = Math.max(0, this.attackCooldownTimer - dt);
+    }
     if (this.attackAnimTimer > 0) {
       this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
     }
 
     if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
+      this.attackAnimTimer = 0;
+      this.attackTriggered = false;
       this.chasing = false;
       this.vx *= Math.max(0, 1 - dt * 8);
+    } else if (this.attackAnimTimer > 0) {
+      const elapsed = def.attackDuration - this.attackAnimTimer;
+      if (!this.attackTriggered) {
+        if (def.ranged && elapsed >= def.fireAt) {
+          this.attackTriggered = true;
+          const sx = this.x + this.facing * 14;
+          const sy = this.y - 22;
+          const dx = player.cx - sx;
+          const dy = player.cy - sy;
+          const rawAngle = Math.atan2(dy, dx);
+          const baseAngle = this.facing >= 0 ? 0 : Math.PI;
+          let rel = rawAngle - baseAngle;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          rel = Math.max(-0.38, Math.min(0.38, rel));
+          const aim = baseAngle + rel;
+          onEnemyEvent?.({
+            type: "spit",
+            x: sx,
+            y: sy,
+            vx: Math.cos(aim) * def.projectileSpeed,
+            vy: Math.sin(aim) * def.projectileSpeed,
+            enemy: this,
+          });
+        } else if (!def.ranged && def.attackRange > 0 && elapsed >= def.attackHitAt) {
+          this.attackTriggered = true;
+          if (this.kind === "anubis") {
+            this.vx = this.facing * def.chaseSpeed * 0.6;
+          }
+          onEnemyEvent?.({ type: "melee_strike", enemy: this });
+        }
+      }
+      this.vx *= Math.max(0, 1 - dt * 7);
     } else if (this.onGround) {
       const dx = player.x - this.x;
       const dy = Math.abs(player.y - this.y);
-      const chasing = Math.abs(dx) < 230 && dy < 72;
+      const absDx = Math.abs(dx);
+      const chasing = absDx < def.detectX && dy < def.detectY;
       this.chasing = chasing;
-      const speed = chasing ? 132 : 76;
 
-      if (chasing && Math.abs(dx) > 10) {
-        this.facing = dx >= 0 ? 1 : -1;
-      }
-      this.vx = this.facing * speed;
-
-      // Turn around before walking off ledges when patrolling (unless knocked off)
-      const aheadX = this.x + this.facing * (this.w * 0.5 + 6);
-      const footTy = Math.floor((this.y + 4) / TILE);
-      const aheadTx = Math.floor(aheadX / TILE);
-      const hasFloorAhead =
-        tileMap.isSolid(aheadTx, footTy) || tileMap.isPlatform(aheadTx, footTy);
-      if (!hasFloorAhead && !chasing) {
-        this.facing *= -1;
+      if (chasing && def.ranged) {
+        if (absDx > 8) {
+          this.facing = dx >= 0 ? 1 : -1;
+        }
+        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.vx = 0;
+          this.animState = "attack";
+          this.animTime = 0;
+        } else if (absDx < (def.preferredMinX || 0)) {
+          const backDir = -this.facing;
+          this.vx = this._hasSurfaceAhead(tileMap, backDir)
+            ? backDir * def.patrolSpeed * 0.75
+            : 0;
+        } else if (absDx > def.attackRange * 0.8) {
+          this.vx = this.facing * def.chaseSpeed;
+        } else {
+          this.vx = 0;
+        }
+      } else if (chasing && def.attackRange > 0) {
+        if (absDx > 8) {
+          this.facing = dx >= 0 ? 1 : -1;
+        }
+        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.vx = 0;
+          this.animState = "attack";
+          this.animTime = 0;
+        } else {
+          this.vx = this.facing * def.chaseSpeed;
+        }
+      } else {
+        const speed = chasing ? def.chaseSpeed : def.patrolSpeed;
+        if (chasing && absDx > 10) {
+          this.facing = dx >= 0 ? 1 : -1;
+        }
         this.vx = this.facing * speed;
+
+        // Turn around before walking off ledges when patrolling (unless knocked off)
+        if (!chasing && !this._hasSurfaceAhead(tileMap, this.facing)) {
+          this.facing *= -1;
+          this.vx = this.facing * speed;
+        }
       }
     }
 
@@ -149,10 +381,10 @@ export class Scarab {
               const dmg = fallDist > TILE * 8 ? 2 : 1;
               this.hp -= dmg;
               this.hurtFlash = 0.2;
-              onFallDamage?.(this, dmg);
               if (this.hp <= 0) {
-                this.dead = true;
+                this._beginDeath();
               }
+              onFallDamage?.(this, dmg);
             }
           }
           break;
@@ -185,9 +417,11 @@ export class Scarab {
         ? "stun"
         : this.attackAnimTimer > 0
           ? "attack"
-          : this.chasing
-            ? "chase"
-            : "walk";
+          : Math.abs(this.vx) < 8 && (this.kind === "anubis" || this.kind === "mummy")
+            ? "idle"
+            : this.chasing
+              ? "chase"
+              : "walk";
     if (nextAnimState !== this.animState) {
       this.animState = nextAnimState;
       this.animTime = 0;
