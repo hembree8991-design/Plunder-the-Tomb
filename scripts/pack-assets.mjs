@@ -665,6 +665,32 @@ async function main() {
     bytes: mc.bytes,
   });
 
+  const mcShotgunDir = path.join(ROOT, "sliced vireo output/Sprites/main_character_shotgun");
+  if (fs.existsSync(mcShotgunDir)) {
+    console.log("Packing player_shotgun sprite sheet...");
+    const mcs = await packSpriteSheet({
+      name: "player_shotgun",
+      srcDir: mcShotgunDir,
+      filePrefix: "gemini_generated_video_d87759d2_frame_",
+      cellW: 192,
+      cellH: 144,
+      cols: 6,
+      refClipName: "all",
+      clips: {
+        all: { from: 20, to: 48, fps: 30, loop: "once" },
+        shoot: { reuseFrom: "all", offset: 0, count: 19, fps: 54, loop: "once" },
+        shoot_fast: { reuseFrom: "all", offset: 13, count: 10, fps: 42, loop: "once" },
+        hold_run: { reuseFrom: "all", offset: 19, count: 10, fps: 28, loop: "loop" },
+        hold_idle: { reuseFrom: "all", offset: 5, count: 1, fps: 1, loop: "once" },
+      },
+    });
+    outputs.push({
+      rel: "public/assets/sprites/player_shotgun.webp",
+      info: `${mcs.frameCount} frames, ${mcs.sheetW}x${mcs.sheetH}`,
+      bytes: mcs.bytes,
+    });
+  }
+
   console.log("Packing scarab sprite sheet...");
   const sc = await packSpriteSheet({
     name: "scarab",

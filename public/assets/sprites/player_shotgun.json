@@ -1,0 +1,45 @@
+{
+  "name": "player_shotgun",
+  "cellW": 192,
+  "cellH": 144,
+  "cols": 6,
+  "rows": 5,
+  "frameCount": 29,
+  "sheetW": 1152,
+  "sheetH": 720,
+  "anchorX": 96.04,
+  "anchorY": 137.7,
+  "bodyHeight": 121.35,
+  "clips": {
+    "all": {
+      "start": 0,
+      "count": 29,
+      "fps": 30,
+      "loop": "once"
+    },
+    "shoot": {
+      "start": 0,
+      "count": 19,
+      "fps": 54,
+      "loop": "once"
+    },
+    "shoot_fast": {
+      "start": 13,
+      "count": 10,
+      "fps": 42,
+      "loop": "once"
+    },
+    "hold_run": {
+      "start": 19,
+      "count": 10,
+      "fps": 28,
+      "loop": "loop"
+    },
+    "hold_idle": {
+      "start": 5,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

@@ -337,19 +337,44 @@ export class EntityRenderer {
     }
 
     if (this.atlas?.isSheetReady("main_character")) {
-      this.atlas.drawAnim(
-        ctx,
-        "main_character",
-        player.animState,
-        player.animTime,
-        player.x,
-        player.y,
-        64,
-        player.facing === -1,
-      );
+      const useShotgunSheet =
+        inTomb &&
+        !player.isRolling() &&
+        player.swingTimer <= 0 &&
+        (player.shootTimer > 0 || player.shotgunHoldTimer > 0 || player.reloadTimer > 0) &&
+        this.atlas?.isSheetReady("player_shotgun");
 
-      if (inTomb && !player.isRolling() && player.swingTimer <= 0) {
-        this._drawShotgun(ctx, player, time);
+      if (useShotgunSheet) {
+        let clip = player.shotgunClip || "shoot";
+        const animTime = player.shotgunAnimTime || 0;
+        if (player.shootTimer <= 0) {
+          clip = Math.abs(player.vx) > 25 ? "hold_run" : "hold_idle";
+        }
+        this.atlas.drawAnim(
+          ctx,
+          "player_shotgun",
+          clip,
+          animTime,
+          player.x,
+          player.y,
+          64,
+          player.facing === -1,
+        );
+        this._drawShotgunEffects(ctx, player);
+      } else {
+        this.atlas.drawAnim(
+          ctx,
+          "main_character",
+          player.animState,
+          player.animTime,
+          player.x,
+          player.y,
+          64,
+          player.facing === -1,
+        );
+        if (inTomb && !player.isRolling() && player.swingTimer <= 0 && player.reloadTimer > 0) {
+          this._drawShotgunEffects(ctx, player);
+        }
       }
 
       if (inTomb && player.aimTarget && player.aimTarget.alive) {
@@ -538,121 +563,54 @@ export class EntityRenderer {
     ctx.globalAlpha = 1;
   }
 
-  _drawShotgun(ctx, player, time) {
-    const px = player.cx + player.facing * 2;
-    const py = player.y - 26;
-    const angle = player.aimAngle || 0;
-    const flipped = Math.cos(angle) < 0;
+  _drawShotgunEffects(ctx, player) {
+    // Brief 2-stage muzzle flash & smoke at barrel tip on shot start
+    if (player.shootTimer > 0 && player.shotgunAnimTime < 0.12) {
+      const angle = player.aimAngle || 0;
+      const mx = player.cx + Math.cos(angle) * 24;
+      const my = player.y - 28 + Math.sin(angle) * 24;
 
-    let recoilX = 0;
-    let kickAngle = 0;
-    let pumpBack = 0;
-    let flashFrame = 0;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(angle);
+      if (player.shotgunAnimTime < 0.06) {
+        const spikes = 7;
+        ctx.fillStyle = "#e67e22";
+        ctx.beginPath();
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? 14 : 5;
+          const a = (i * Math.PI) / spikes;
+          const fx = Math.cos(a) * r;
+          const fy = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(fx, fy);
+          else ctx.lineTo(fx, fy);
+        }
+        ctx.closePath();
+        ctx.fill();
 
-    if (player.shootTimer > 0.16) {
-      recoilX = -6;
-      kickAngle = -0.22;
-      flashFrame = 1;
-    } else if (player.shootTimer > 0.1) {
-      recoilX = -4;
-      kickAngle = -0.14;
-      flashFrame = 2;
-    } else if (player.shootTimer > 0) {
-      recoilX = -1.5;
-      kickAngle = -0.04;
-      pumpBack = -3;
-    } else if (player.reloadTimer > 0) {
-      kickAngle = 0.55 + Math.sin(time * 18) * 0.06;
-      recoilX = -2;
-    }
+        ctx.fillStyle = "#f2c94c";
+        ctx.beginPath();
+        ctx.arc(3, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
 
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(angle);
-    if (flipped) ctx.scale(1, -1);
-    ctx.rotate(kickAngle);
-    ctx.translate(recoilX, 0);
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(1.5, 0, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(220, 215, 205, 0.45)";
+        ctx.beginPath();
+        ctx.arc(4, -3, 5, 0, Math.PI * 2);
+        ctx.arc(9, 2, 4, 0, Math.PI * 2);
+        ctx.fill();
 
-    // Mahogany stock
-    ctx.fillStyle = "#6b3824";
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-10, -1.5);
-    ctx.lineTo(1, -2.5);
-    ctx.lineTo(1, 2.5);
-    ctx.lineTo(-10, 4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Brass receiver
-    ctx.fillStyle = "#d4a438";
-    ctx.fillRect(0, -3, 8, 6);
-    ctx.strokeRect(0, -3, 8, 6);
-
-    // Twin steel barrels
-    ctx.fillStyle = "#3b424a";
-    ctx.fillRect(8, -2.6, 16, 4.8);
-    ctx.strokeRect(8, -2.6, 16, 4.8);
-    ctx.fillStyle = "#7f8c9a";
-    ctx.fillRect(9, -2, 14, 1.4);
-
-    // Wood forend / pump + gloved hand grip
-    ctx.fillStyle = "#5a2e1c";
-    ctx.fillRect(10 + pumpBack, 1, 8, 3.2);
-    ctx.strokeRect(10 + pumpBack, 1, 8, 3.2);
-
-    ctx.fillStyle = "#4a3525";
-    ctx.beginPath();
-    ctx.arc(14 + pumpBack, 3, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Animated 2-stage muzzle blast & smoke
-    if (flashFrame === 1) {
-      const spikes = 7;
-      ctx.fillStyle = "#e67e22";
-      ctx.beginPath();
-      for (let i = 0; i < spikes * 2; i++) {
-        const r = i % 2 === 0 ? 15 : 5.5;
-        const a = (i * Math.PI) / spikes;
-        const fx = 24 + Math.cos(a) * r;
-        const fy = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(fx, fy);
-        else ctx.lineTo(fx, fy);
+        ctx.fillStyle = "#e67e22";
+        ctx.beginPath();
+        ctx.arc(2, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#f2c94c";
-      ctx.beginPath();
-      ctx.arc(27, 0, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(25.5, 0, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (flashFrame === 2) {
-      ctx.fillStyle = "rgba(220, 215, 205, 0.45)";
-      ctx.beginPath();
-      ctx.arc(28, -3, 5.5, 0, Math.PI * 2);
-      ctx.arc(33, 2, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#e67e22";
-      ctx.beginPath();
-      ctx.arc(25.5, 0, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#fff3c4";
-      ctx.beginPath();
-      ctx.arc(24.5, 0, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.restore();
     }
-
-    ctx.restore();
 
     // Compact overhead reload progress bar
     if (player.reloadTimer > 0) {

@@ -32,6 +32,9 @@ export class Player {
     this.maxShells = 2;
     this.shells = 2;
     this.shootTimer = 0;
+    this.shotgunHoldTimer = 0;
+    this.shotgunClip = "shoot";
+    this.shotgunAnimTime = 0;
     this.shootCooldownTimer = 0;
     this.reloadTimer = 0;
     this.reloadDuration = 0.85;
@@ -92,6 +95,9 @@ export class Player {
     this.swingCooldownTimer = 0;
     this.shells = this.maxShells;
     this.shootTimer = 0;
+    this.shotgunHoldTimer = 0;
+    this.shotgunClip = "shoot";
+    this.shotgunAnimTime = 0;
     this.shootCooldownTimer = 0;
     this.reloadTimer = 0;
     this.aimAngle = this.facing === 1 ? 0 : Math.PI;
@@ -137,6 +143,11 @@ export class Player {
       this.swingCooldownTimer = Math.max(0, this.swingCooldownTimer - dt);
     if (this.shootTimer > 0)
       this.shootTimer = Math.max(0, this.shootTimer - dt);
+    if (this.shotgunHoldTimer > 0)
+      this.shotgunHoldTimer = Math.max(0, this.shotgunHoldTimer - dt);
+    if (this.shotgunHoldTimer > 0 || this.reloadTimer > 0 || this.shootTimer > 0) {
+      this.shotgunAnimTime += dt;
+    }
     if (this.shootCooldownTimer > 0)
       this.shootCooldownTimer = Math.max(0, this.shootCooldownTimer - dt);
     if (this.reloadTimer > 0) {
@@ -188,6 +199,8 @@ export class Player {
       this.rollsLeft > 0
     ) {
       this.grappleZip = null;
+      this.shotgunHoldTimer = 0;
+      this.shootTimer = 0;
       this.rollTimer = stats.rollDuration;
       this.rollCooldownTimer = stats.rollCooldown;
       this.rollsLeft -= 1;
@@ -305,9 +318,13 @@ export class Player {
         this.shells > 0
       ) {
         const angle = targetAimAngle;
+        const alreadyDrawn = this.shotgunHoldTimer > 0;
         this.aimAngle = angle;
         this.shells -= 1;
-        this.shootTimer = 0.22;
+        this.shotgunClip = alreadyDrawn ? "shoot_fast" : "shoot";
+        this.shotgunAnimTime = 0;
+        this.shootTimer = alreadyDrawn ? 0.24 : 0.35;
+        this.shotgunHoldTimer = 0.65;
         this.shootCooldownTimer = 0.24;
         this.throwTimer = 0;
 
@@ -350,6 +367,8 @@ export class Player {
           angle = this.facing === 1 ? -Math.PI * 0.28 : -Math.PI * 0.72;
         }
         this.swingAngle = angle;
+        this.shotgunHoldTimer = 0;
+        this.shootTimer = 0;
         this.swingTimer = 0.18;
         this.swingCooldownTimer = 0.28;
         this.swingHitIds.clear();
