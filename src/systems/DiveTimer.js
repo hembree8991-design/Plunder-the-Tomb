@@ -11,7 +11,7 @@ export class DiveTimer {
   }
 
   start(
-    { divesCompleted = 0, ownedUpgradeTiers = 0, mountedPedestals = 0 } = {},
+    { divesCompleted = 0, ownedUpgradeTiers = 0, mountedPedestals = 0, extraSeconds = 0 } = {},
     timerConfig = {},
   ) {
     const base = timerConfig.baseSeconds ?? 135;
@@ -26,7 +26,7 @@ export class DiveTimer {
       ownedUpgradeTiers * perUpgrade +
       mountedPedestals * perPedestal;
 
-    this.duration = Math.max(minSec, rawDuration);
+    this.duration = Math.max(minSec, rawDuration) + Math.max(0, extraSeconds);
     this.secondStalkerAt =
       this.duration + (timerConfig.secondStalkerExtraSeconds ?? 30);
     this.warn1Ratio = timerConfig.warn1Ratio ?? 0.55;

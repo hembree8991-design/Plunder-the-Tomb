@@ -283,40 +283,42 @@ export class Modals {
     });
   }
 
-  openPedestals(focusSlot = 0) {
+  openPedestals() {
     this.activeType = "pedestals";
     this.locked = false;
-    this._renderPedestals(focusSlot);
+    this._renderPedestals();
   }
 
-  _renderPedestals(focusSlot = 0) {
-    const plinthCards = this.inventory.pedestals
-      .map((relic, idx) => {
-        if (!relic) {
-          return `
-            <div class="plinth-card ${idx === focusSlot ? "plinth-focus" : ""}">
-              <div class="plinth-header">Crimson Plinth ${idx + 1}</div>
-              <div class="plinth-empty">Empty Velvet Plinth</div>
-              <div class="muted">Mount any revealed Gilded relic below for passive buffs.</div>
-            </div>
-          `;
-        }
-        return `
-          <div class="plinth-card occupied ${idx === focusSlot ? "plinth-focus" : ""}">
-            <div class="plinth-header">Crimson Plinth ${idx + 1}</div>
-            <div class="plinth-body">
-              ${getRelicIconSvg(relic.defId, { state: "revealed", size: 54 })}
-              <div>
-                <div class="reveal-name">${relic.name}</div>
-                <div class="reveal-boost">${relic.boostLabel}</div>
-                <div class="muted">${relic.conditionLabel} • Worth ${relic.value}g</div>
-              </div>
-            </div>
-            <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
+  _renderPedestals() {
+    const mounted = this.inventory.pedestals.filter(Boolean);
+    const plinthCards =
+      mounted.length === 0
+        ? `
+          <div class="plinth-card">
+            <div class="plinth-header">Relic Display Mounts</div>
+            <div class="plinth-empty">No relics mounted yet</div>
+            <div class="muted">Mount any revealed Gilded relic below — unlimited slots!</div>
           </div>
-        `;
-      })
-      .join("");
+        `
+        : this.inventory.pedestals
+            .map((relic, idx) => {
+              if (!relic) return "";
+              return `
+                <div class="plinth-card occupied">
+                  <div class="plinth-header">Mount #${idx + 1}</div>
+                  <div class="plinth-body">
+                    ${getRelicIconSvg(relic.defId, { state: "revealed", size: 54 })}
+                    <div>
+                      <div class="reveal-name">${relic.name}</div>
+                      <div class="reveal-boost">${relic.boostLabel}</div>
+                      <div class="muted">${relic.conditionLabel} • Worth ${relic.value}g</div>
+                    </div>
+                  </div>
+                  <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
+                </div>
+              `;
+            })
+            .join("");
 
     const gildedVault = this.inventory.revealedVault.filter((r) => r.rarity === "gilded");
     const listHtml =
@@ -332,8 +334,7 @@ export class Modals {
                   <div class="reveal-boost">${r.boostLabel}</div>
                 </div>
                 <div class="vault-actions">
-                  <button class="btn btn-gold btn-sm" data-mount-slot="0" data-mount-uid="${r.uid}" type="button">Mount I</button>
-                  <button class="btn btn-gold btn-sm" data-mount-slot="1" data-mount-uid="${r.uid}" type="button">Mount II</button>
+                  <button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" type="button">Mount</button>
                 </div>
               </div>
             `,
@@ -341,8 +342,8 @@ export class Modals {
             .join("");
 
     this._showFrame(
-      "Display Pedestals (Gilded Passive Buffs)",
-      "Sell vs. Keep: display Gilded relics for permanent dive & shop buffs instead of selling them.",
+      `Relic Display Mounts (${mounted.length} Active — Unlimited)`,
+      "Mount as many Gilded relics as you like for permanent stacked passive buffs.",
       `<div class="plinth-grid">${plinthCards}</div><h4 class="section-sub">Revealed Gilded Relics</h4><div class="vault-list">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
@@ -353,17 +354,16 @@ export class Modals {
         const idx = Number(btn.getAttribute("data-unmount"));
         this.inventory.unmountPedestal(idx);
         this.sound.pickup();
-        this._renderPedestals(idx);
+        this._renderPedestals();
         this.onStateChange?.();
       });
     });
     this.modalLayer.querySelectorAll("[data-mount-uid]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const slot = Number(btn.getAttribute("data-mount-slot"));
         const uid = btn.getAttribute("data-mount-uid");
-        if (this.inventory.mountPedestal(slot, uid)) {
+        if (this.inventory.mountPedestal(uid)) {
           this.sound.revealGilded();
-          this._renderPedestals(slot);
+          this._renderPedestals();
           this.onStateChange?.();
         }
       });
@@ -641,7 +641,7 @@ export class Modals {
             <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages &amp; knocks back Scarabs)</li>
             <li><b>Q / F</b> or <b>Right Click</b> — Toss Flare (stuns Scarabs &amp; Curse Stalkers)</li>
             <li><b>G / L</b> or <b>Middle Click</b> — Grapple Hook (zip to walls or yank relics)</li>
-            <li><b>E</b> — Interact with Stations, Rope, or Puzzle Obelisk</li>
+            <li><b>E</b> — Interact with Stations or Extraction Rope</li>
             <li><b>X</b> — Drop last satchel slot (while in Tomb)</li>
           </ul>
           <h4 style="margin-top:12px;">Controller (Xbox / PlayStation)</h4>
@@ -652,7 +652,7 @@ export class Modals {
             <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>
             <li><b>B / ○</b> or <b>RB / R1</b> — Dodge-roll (B also closes menus)</li>
             <li><b>X / □</b> — Pickaxe swing (also Reveal All / Sell All Common)</li>
-            <li><b>Y / △</b> — Interact (Tomb, Stations, Rope, Obelisk)</li>
+            <li><b>Y / △</b> — Interact (Tomb, Stations, Rope)</li>
             <li><b>LB / L1</b> or <b>LT / L2</b> — Toss Flare (prev tab in Market)</li>
             <li><b>RT / R2</b> — Fire Grapple Hook (next tab in Market)</li>
             <li><b>View / Share</b> — Drop last satchel slot</li>

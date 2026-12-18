@@ -186,8 +186,8 @@ export class WorldRenderer {
       ctx.drawImage(teaImg, 874 - tw * 0.5, gY - th, tw, th);
     }
 
-    // 2 Display Pedestals (x = 240, x = 345)
-    const pedestals = state.inventory.pedestals;
+    // Unlimited Relic Display Mounts (2 physical plinths at x = 240, x = 345 + overflow badge)
+    const pedestals = state.inventory.pedestals.filter(Boolean);
     [240, 345].forEach((px, idx) => {
       ctx.fillStyle = PALETTE.surfaceSandDark;
       ctx.fillRect(px - 22, gY - 40, 44, 40);
@@ -212,6 +212,15 @@ export class WorldRenderer {
         ctx.fillText(`PLINTH ${idx + 1}`, px, gY - 58);
       }
     });
+    if (pedestals.length > 2) {
+      this._drawStationBadge(
+        ctx,
+        292,
+        gY - 96,
+        `+${pedestals.length - 2} MORE`,
+        PALETTE.gold,
+      );
+    }
 
     // Identifier Desk (x = 490)
     const idImg = this.atlas?.getImage("identifier_desk");

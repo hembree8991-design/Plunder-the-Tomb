@@ -14,6 +14,8 @@ export class PlayerStats {
     let cleanSpeedPct = 0;
     let saleTipChancePct = 0;
     let theftReductionPct = 0;
+    let puzzleShowMult = 1;
+    let extraDiveSeconds = 0;
 
     for (const upgradeDef of this.gearData.upgrades) {
       const tierNum = ownedUpgrades[upgradeDef.id] || 0;
@@ -27,6 +29,8 @@ export class PlayerStats {
       if (fx.extraJumps) extraJumps += fx.extraJumps;
       if (fx.extraRolls) extraRolls += fx.extraRolls;
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
+      if (fx.puzzleShowPct) puzzleShowMult += fx.puzzleShowPct;
+      if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
     }
 
     for (const relic of pedestals) {
@@ -41,6 +45,8 @@ export class PlayerStats {
       if (fx.saleTipChancePct) saleTipChancePct += fx.saleTipChancePct;
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
       if (fx.theftReductionPct) theftReductionPct += fx.theftReductionPct;
+      if (fx.puzzleShowPct) puzzleShowMult += fx.puzzleShowPct;
+      if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
     }
 
     const totalMoveMult = 1 + moveSpeedPct + (inTomb ? tombMoveSpeedPct : 0);
@@ -71,6 +77,8 @@ export class PlayerStats {
       cleanSpeedPct,
       saleTipChance: saleTipChancePct,
       theftReduction: theftReductionPct,
+      puzzleShowMult,
+      extraDiveSeconds,
     };
   }
 }

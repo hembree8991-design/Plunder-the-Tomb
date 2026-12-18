@@ -222,6 +222,7 @@ export class Game {
           divesCompleted: this.divesCompleted,
           ownedUpgradeTiers: this.inventory.getOwnedUpgradeTierCount(),
           mountedPedestals: this.inventory.getMountedPedestalCount(),
+          extraSeconds: stats.extraDiveSeconds,
         },
         stratumDef.hiddenTimer,
       );
@@ -587,11 +588,8 @@ export class Game {
       } else if (id === "identifier") {
         this.modals.openIdentifier();
         this.modals.setGamepadFocus(gpMode);
-      } else if (id === "pedestal_0") {
-        this.modals.openPedestals(0);
-        this.modals.setGamepadFocus(gpMode);
-      } else if (id === "pedestal_1") {
-        this.modals.openPedestals(1);
+      } else if (id === "pedestal_0" || id === "pedestal_1") {
+        this.modals.openPedestals();
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_sell") {
         this.modals.openMarket("sell");
@@ -880,8 +878,8 @@ export class Game {
       }
     }
 
-    // Simon Says Puzzle Room update
-    this._updatePuzzles(dt);
+    // Simon Says Puzzle Room update (auto-starts when obelisk enters camera frame)
+    this._updatePuzzles(dt, stats);
 
     // Loot pickups
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -915,7 +913,7 @@ export class Game {
       }
     }
 
-    // Nearest tomb interactable: Extraction Rope or Idle Puzzle Obelisk
+    // Nearest tomb interactable: Extraction Rope
     this._nearestInteractable = null;
     const rope = this.tomb.extractionRope;
     if (
@@ -929,23 +927,6 @@ export class Game {
         y: rope.bottomY - 40,
         label: "Climb Extraction Rope (Bank Loot)",
       };
-    } else {
-      for (const pr of this.tomb.puzzleRooms) {
-        if (
-          pr.state === "idle" &&
-          Math.abs(this.player.x - pr.obelisk.x) < 46 &&
-          Math.abs(this.player.y - pr.obelisk.y) < 36
-        ) {
-          this._nearestInteractable = {
-            type: "puzzle",
-            pr,
-            x: pr.obelisk.x,
-            y: pr.obelisk.y - 24,
-            label: "Activate Simon Says Obelisk",
-          };
-          break;
-        }
-      }
     }
 
     if (
@@ -954,29 +935,45 @@ export class Game {
     ) {
       if (this._nearestInteractable.type === "rope") {
         this._extractFromTomb();
-      } else if (this._nearestInteractable.type === "puzzle") {
-        this._startPuzzle(this._nearestInteractable.pr);
       }
     }
   }
 
-  _startPuzzle(pr) {
+  _startPuzzle(pr, stats) {
     if (pr.state !== "idle") return;
+    const mult = stats?.puzzleShowMult || 1;
     pr.state = "showing";
     pr.showStep = 0;
-    pr.showTimer = 0.25;
+    pr.showTimer = 0.3 * mult;
     pr.inputIndex = 0;
     pr.lastSteppedIndex = -1;
-    this.hud.toast("Watch the 3 glyph tones, then step on them in order!", "info", 3200);
+    this.hud.toast("Obelisk awakened! Watch the 3 glyphs and step on them in order!", "info", 3200);
   }
 
-  _updatePuzzles(dt) {
+  _updatePuzzles(dt, stats) {
+    const mult = stats?.puzzleShowMult || 1;
+    const halfW = this.camera.viewWidth / (2 * this.camera.zoom);
+    const halfH = this.camera.viewHeight / (2 * this.camera.zoom);
+    const viewLeft = this.camera.x - halfW;
+    const viewRight = this.camera.x + halfW;
+    const viewTop = this.camera.y - halfH;
+    const viewBottom = this.camera.y + halfH;
+
     for (const pr of this.tomb.puzzleRooms) {
       for (const g of pr.glyphs) {
         if (g.litTimer > 0) g.litTimer = Math.max(0, g.litTimer - dt);
       }
 
-      if (pr.state === "showing") {
+      if (pr.state === "idle") {
+        if (
+          pr.obelisk.x >= viewLeft &&
+          pr.obelisk.x <= viewRight &&
+          pr.obelisk.y >= viewTop &&
+          pr.obelisk.y <= viewBottom + 40
+        ) {
+          this._startPuzzle(pr, stats);
+        }
+      } else if (pr.state === "showing") {
         pr.showTimer -= dt;
         if (pr.showTimer <= 0) {
           if (pr.showStep >= pr.sequence.length) {
@@ -985,10 +982,10 @@ export class Game {
             pr.lastSteppedIndex = -1;
           } else {
             const targetIdx = pr.sequence[pr.showStep];
-            pr.glyphs[targetIdx].litTimer = 0.45;
+            pr.glyphs[targetIdx].litTimer = 0.45 * mult;
             this.sound.chime(targetIdx);
             pr.showStep += 1;
-            pr.showTimer = 0.68;
+            pr.showTimer = 0.68 * mult;
           }
         }
       } else if (pr.state === "input") {
@@ -1085,8 +1082,7 @@ export class Game {
         ctx,
         this.player,
         {
-          satchelRatio:
-            this.inventory.getSatchelUsedSlots() / this.inventory.maxSatchelSlots,
+          satchelRatio: Math.min(1, this.inventory.getSatchelUsedSlots() / 6),
           cursedLoot: this.inventory.hasCursedInSatchel(),
           dreadIntensity,
           aimStick: this.input.getAimStick(),

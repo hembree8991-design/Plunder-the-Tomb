@@ -114,8 +114,9 @@ export class HUD {
     // Bottom center: Satchel (in Tomb) or Surface Compass (on Surface)
     if (mode === "TOMB") {
       const used = inventory.getSatchelUsedSlots();
+      const slotCount = Math.max(6, inventory.satchel.length + 1);
       let slotsHtml = "";
-      for (let i = 0; i < inventory.maxSatchelSlots; i++) {
+      for (let i = 0; i < slotCount; i++) {
         const item = inventory.satchel[i];
         if (item) {
           const icon = getRelicIconSvg(item.defId, { state: "dirty", size: 28 });
@@ -126,7 +127,7 @@ export class HUD {
       }
       this.bottomCenterEl.innerHTML = `
         <div class="satchel-bar">
-          <div class="satchel-label">SATCHEL ${used}/${inventory.maxSatchelSlots}</div>
+          <div class="satchel-label">SATCHEL ${used}</div>
           <div class="satchel-slots">${slotsHtml}</div>
         </div>
       `;
@@ -140,7 +141,7 @@ export class HUD {
       this.controlsEl.textContent =
         inputMode === "gamepad"
           ? "LS Move • A Jump • B/RB Roll • X Pickaxe • LB/LT Flare • RT Grapple • RS Aim • Y Interact • View Drop • Menu Help"
-          : "A/D Move • Space Jump • Shift Roll • Click/J Pickaxe • Q Flare • G Grapple • E Rope/Puzzle • X Drop";
+          : "A/D Move • Space Jump • Shift Roll • Click/J Pickaxe • Q Flare • G Grapple • E Rope • X Drop";
     } else {
       const compoundExtra =
         inventory.dirtyVault.length > 0

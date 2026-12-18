@@ -37,6 +37,14 @@ const ICON_BODIES = {
     <ellipse cx="37" cy="27" rx="3.2" ry="2" fill="#1e1610"/>
     <rect x="29.5" y="46" width="5" height="9" rx="1" fill="#2d4c70" stroke="#1e1610" stroke-width="1.8"/>
   `,
+  bronze_sundial: `
+    <circle cx="32" cy="34" r="19" fill="#d9a13b" stroke="#1e1610" stroke-width="2.6"/>
+    <circle cx="32" cy="34" r="13" fill="#f2c94c" stroke="#1e1610" stroke-width="1.8"/>
+    <polygon points="32,18 37,34 27,34" fill="#8c5a2b" stroke="#1e1610" stroke-width="1.8" stroke-linejoin="round"/>
+    <line x1="17" y1="34" x2="22" y2="34" stroke="#1e1610" stroke-width="2"/>
+    <line x1="42" y1="34" x2="47" y2="34" stroke="#1e1610" stroke-width="2"/>
+    <line x1="32" y1="43" x2="32" y2="48" stroke="#1e1610" stroke-width="2"/>
+  `,
   terracotta_shard: `
     <polygon points="18,16 44,12 49,33 37,51 16,44 21,28" fill="#c7714a" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M22 25 L39 22 M20 35 L42 31" stroke="#7d3b22" stroke-width="2" stroke-linecap="round"/>
@@ -98,7 +106,7 @@ export function drawRelicMiniOnCanvas(ctx, defId, x, y, scale = 1) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#1e1610";
 
-  if (defId === "sun_disc_mirror") {
+  if (defId === "sun_disc_mirror" || defId === "bronze_sundial") {
     ctx.fillStyle = "#e5a23c";
     ctx.beginPath();
     ctx.arc(0, -6, 10, 0, Math.PI * 2);

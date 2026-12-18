@@ -97,6 +97,20 @@
       "curseEligible": true
     },
     {
+      "id": "bronze_sundial",
+      "name": "Gilded Bronze Sundial",
+      "rarity": "gilded",
+      "stratum": 1,
+      "baseGold": 140,
+      "slots": 1,
+      "cleanTime": "medium",
+      "category": "Solar",
+      "boostLabel": "+35% puzzle reveal time & +15s dive time",
+      "effect": { "puzzleShowPct": 0.35, "extraDiveSeconds": 15 },
+      "setTag": "Solar Cult",
+      "curseEligible": false
+    },
+    {
       "id": "terracotta_shard",
       "name": "Chipped Terracotta Shard",
       "rarity": "common",

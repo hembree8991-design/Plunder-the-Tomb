@@ -6,7 +6,7 @@ export class Inventory {
     this.gearData = gearData;
     this.strataData = strataData;
 
-    this.maxSatchelSlots = 6;
+    this.maxSatchelSlots = Infinity;
     this.satchel = [];
     this.dirtyVault = [];
     this.cleaningJob = null;
@@ -34,7 +34,6 @@ export class Inventory {
         curseEligible: false,
         cursed: false,
       },
-      null,
     ];
 
     this.consumables = {
@@ -131,10 +130,8 @@ export class Inventory {
     return this.satchel.reduce((sum, item) => sum + (item.slots || 1), 0);
   }
 
-  canAddToSatchel(relic) {
-    return (
-      this.getSatchelUsedSlots() + (relic.slots || 1) <= this.maxSatchelSlots
-    );
+  canAddToSatchel() {
+    return true;
   }
 
   addToSatchel(relic) {
@@ -248,27 +245,21 @@ export class Inventory {
     return this.revealUnknown(this.unknownChest[0].uid);
   }
 
-  mountPedestal(slotIndex, uid) {
-    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return false;
+  mountPedestal(uid) {
     const idx = this.revealedVault.findIndex((r) => r.uid === uid);
     if (idx === -1) return false;
     const relic = this.revealedVault[idx];
     if (relic.rarity !== "gilded") return false;
 
     this.revealedVault.splice(idx, 1);
-    const existing = this.pedestals[slotIndex];
-    if (existing) {
-      this.revealedVault.push(existing);
-    }
-    this.pedestals[slotIndex] = relic;
+    this.pedestals.push(relic);
     return true;
   }
 
   unmountPedestal(slotIndex) {
     if (slotIndex < 0 || slotIndex >= this.pedestals.length) return null;
-    const existing = this.pedestals[slotIndex];
+    const [existing] = this.pedestals.splice(slotIndex, 1);
     if (!existing) return null;
-    this.pedestals[slotIndex] = null;
     this.revealedVault.push(existing);
     return existing;
   }
