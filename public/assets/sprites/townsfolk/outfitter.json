@@ -1,0 +1,27 @@
+{
+  "name": "outfitter",
+  "cellW": 144,
+  "cellH": 192,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 864,
+  "sheetH": 384,
+  "anchorX": 72,
+  "anchorY": 188,
+  "bodyHeight": 160.11,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 3,
+      "loop": "loop"
+    },
+    "work": {
+      "start": 6,
+      "count": 6,
+      "fps": 4,
+      "loop": "loop"
+    }
+  }
+}

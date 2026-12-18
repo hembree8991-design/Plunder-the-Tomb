@@ -70,7 +70,7 @@ export const ENEMY_DEFS = {
     w: 36,
     h: 62,
     drawH: 88,
-    hp: 10,
+    hp: 20, // 4 full point-blank base shotgun blasts (5 pellets × 1 dmg)
     patrolSpeed: 84,
     chaseSpeed: 172,
     detectX: 380,

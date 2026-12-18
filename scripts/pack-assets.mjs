@@ -637,8 +637,440 @@ async function extractGreenScreenProp(srcRelPath, outName, maxW, maxH) {
   };
 }
 
+function bboxEdgeDistance(a, b) {
+  const dx = a.maxX < b.minX ? b.minX - a.maxX : b.maxX < a.minX ? a.minX - b.maxX : 0;
+  const dy = a.maxY < b.minY ? b.minY - a.maxY : b.maxY < a.minY ? a.minY - b.maxY : 0;
+  return Math.hypot(dx, dy);
+}
+
+async function packTownsfolkSheet({ name, srcPath, outDir, cellW, cellH, clips }) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const w = info.width;
+  const h = info.height;
+  const total = w * h;
+  const sampleOff = (8 * w + 8) * 4;
+  const bgR = data[sampleOff];
+  const bgG = data[sampleOff + 1];
+  const bgB = data[sampleOff + 2];
+
+  const cleared = new Uint8Array(total);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+
+  const isOuterGreen = (idx) => {
+    const o = idx * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    return dist < 90 && g > 140 && g - Math.max(r, b) > 55 && r < 110 && b < 110;
+  };
+
+  const tryPush = (idx) => {
+    if (visited[idx]) return;
+    visited[idx] = 1;
+    if (isOuterGreen(idx)) {
+      queue[qTail++] = idx;
+    }
+  };
+
+  // Pass 1: outer BFS seeded from all 4 edges
+  for (let x = 0; x < w; x++) {
+    tryPush(x);
+    tryPush((h - 1) * w + x);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    tryPush(y * w);
+    tryPush(y * w + (w - 1));
+  }
+
+  while (qHead < qTail) {
+    const idx = queue[qHead++];
+    cleared[idx] = 1;
+    data[idx * 4 + 3] = 0;
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x > 0) tryPush(idx - 1);
+    if (x < w - 1) tryPush(idx + 1);
+    if (y > 0) tryPush(idx - w);
+    if (y < h - 1) tryPush(idx + w);
+  }
+
+  // Pass 2: enclosed pure neon-green pockets (strict thresholds preserve muted greens)
+  for (let idx = 0; idx < total; idx++) {
+    if (cleared[idx]) continue;
+    const o = idx * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    if (dist < 75 && g > 180 && g - Math.max(r, b) > 100 && r < 70 && b < 70) {
+      cleared[idx] = 1;
+      data[o + 3] = 0;
+    }
+  }
+
+  // Pass 3: 1px edge despill & anti-alias feather on pixels touching cleared background
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (cleared[idx]) continue;
+      if (
+        cleared[idx - 1] ||
+        cleared[idx + 1] ||
+        cleared[idx - w] ||
+        cleared[idx + w]
+      ) {
+        const o = idx * 4;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        const maxRB = Math.max(r, b);
+        const excess = g - maxRB;
+        if (excess > 18 && g > 95) {
+          data[o + 1] = Math.min(g, maxRB + 10);
+          if (excess > 35 && g > 115) {
+            const factor = Math.max(0.15, 1 - (excess - 35) / 60);
+            data[o + 3] = Math.round(data[o + 3] * factor);
+          }
+        }
+      }
+    }
+  }
+
+  // Extract 12 frames via per-row connected components (6 columns x 2 rows)
+  const midY = Math.floor(h / 2);
+  const rowRanges = [
+    [0, midY],
+    [midY, h],
+  ];
+  const rawFrames = [];
+
+  for (let rowIdx = 0; rowIdx < rowRanges.length; rowIdx++) {
+    const [y0, y1] = rowRanges[rowIdx];
+    const rowH = y1 - y0;
+    const rowTotal = w * rowH;
+    const labels = new Int32Array(rowTotal);
+    const bfsQueue = new Int32Array(rowTotal);
+    const comps = [];
+    let nextLabel = 1;
+
+    for (let ry = 0; ry < rowH; ry++) {
+      const gy = y0 + ry;
+      for (let x = 0; x < w; x++) {
+        const rIdx = ry * w + x;
+        if (labels[rIdx] !== 0) continue;
+        if (data[(gy * w + x) * 4 + 3] < 40) continue;
+
+        const label = nextLabel++;
+        let head = 0;
+        let tail = 0;
+        labels[rIdx] = label;
+        bfsQueue[tail++] = rIdx;
+
+        let area = 0;
+        let sumX = 0;
+        let minX = w;
+        let maxX = -1;
+        let minY = h;
+        let maxY = -1;
+
+        while (head < tail) {
+          const cur = bfsQueue[head++];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          const cgy = y0 + cy;
+          area++;
+          sumX += cx;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cgy < minY) minY = cgy;
+          if (cgy > maxY) maxY = cgy;
+
+          if (cx > 0) {
+            const ni = cur - 1;
+            if (labels[ni] === 0 && data[(cgy * w + cx - 1) * 4 + 3] >= 40) {
+              labels[ni] = label;
+              bfsQueue[tail++] = ni;
+            }
+          }
+          if (cx < w - 1) {
+            const ni = cur + 1;
+            if (labels[ni] === 0 && data[(cgy * w + cx + 1) * 4 + 3] >= 40) {
+              labels[ni] = label;
+              bfsQueue[tail++] = ni;
+            }
+          }
+          if (cy > 0) {
+            const ni = cur - w;
+            if (labels[ni] === 0 && data[((cgy - 1) * w + cx) * 4 + 3] >= 40) {
+              labels[ni] = label;
+              bfsQueue[tail++] = ni;
+            }
+          }
+          if (cy < rowH - 1) {
+            const ni = cur + w;
+            if (labels[ni] === 0 && data[((cgy + 1) * w + cx) * 4 + 3] >= 40) {
+              labels[ni] = label;
+              bfsQueue[tail++] = ni;
+            }
+          }
+        }
+
+        comps.push({
+          label,
+          area,
+          centroidX: sumX / area,
+          minX,
+          maxX,
+          minY,
+          maxY,
+        });
+      }
+    }
+
+    const bigComps = comps.filter((c) => c.area >= 2000);
+    if (bigComps.length >= 6) {
+      bigComps.sort((a, b) => b.area - a.area);
+      const mainSix = bigComps.slice(0, 6).sort((a, b) => a.centroidX - b.centroidX);
+      const labelToPose = new Int32Array(nextLabel);
+      labelToPose.fill(-1);
+      const poseBounds = mainSix.map((c, idx) => {
+        labelToPose[c.label] = idx;
+        return { minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY };
+      });
+
+      for (const comp of comps) {
+        if (labelToPose[comp.label] !== -1 || comp.area < 4) continue;
+        let bestPose = -1;
+        let bestDist = Infinity;
+        for (let pIdx = 0; pIdx < 6; pIdx++) {
+          const d = bboxEdgeDistance(comp, mainSix[pIdx]);
+          if (d < bestDist) {
+            bestDist = d;
+            bestPose = pIdx;
+          }
+        }
+        if (bestPose !== -1 && bestDist <= 180) {
+          labelToPose[comp.label] = bestPose;
+          const pb = poseBounds[bestPose];
+          if (comp.minX < pb.minX) pb.minX = comp.minX;
+          if (comp.maxX > pb.maxX) pb.maxX = comp.maxX;
+          if (comp.minY < pb.minY) pb.minY = comp.minY;
+          if (comp.maxY > pb.maxY) pb.maxY = comp.maxY;
+        }
+      }
+
+      for (let pIdx = 0; pIdx < 6; pIdx++) {
+        const pb = poseBounds[pIdx];
+        const fw = pb.maxX - pb.minX + 1;
+        const fh = pb.maxY - pb.minY + 1;
+        const fBuf = Buffer.alloc(fw * fh * 4);
+        for (let gy = pb.minY; gy <= pb.maxY; gy++) {
+          const ry = gy - y0;
+          for (let gx = pb.minX; gx <= pb.maxX; gx++) {
+            const lbl = labels[ry * w + gx];
+            if (lbl > 0 && labelToPose[lbl] === pIdx) {
+              const srcOff = (gy * w + gx) * 4;
+              const dstOff = ((gy - pb.minY) * fw + (gx - pb.minX)) * 4;
+              fBuf[dstOff] = data[srcOff];
+              fBuf[dstOff + 1] = data[srcOff + 1];
+              fBuf[dstOff + 2] = data[srcOff + 2];
+              fBuf[dstOff + 3] = data[srcOff + 3];
+            }
+          }
+        }
+        rawFrames.push({ buf: fBuf, w: fw, h: fh });
+      }
+    } else {
+      console.warn(
+        `[packTownsfolkSheet] ${name} row ${rowIdx}: found ${bigComps.length} large components; using vertical minimum-density seam cuts.`,
+      );
+      const cuts = [0];
+      for (let c = 1; c < 6; c++) {
+        const target = Math.round((c * w) / 6);
+        const searchStart = Math.max(1, target - 80);
+        const searchEnd = Math.min(w - 2, target + 80);
+        let bestX = target;
+        let bestCount = Infinity;
+        for (let x = searchStart; x <= searchEnd; x++) {
+          let cnt = 0;
+          for (let gy = y0; gy < y1; gy++) {
+            if (data[(gy * w + x) * 4 + 3] >= 40) cnt++;
+          }
+          if (cnt < bestCount) {
+            bestCount = cnt;
+            bestX = x;
+          }
+        }
+        cuts.push(bestX);
+      }
+      cuts.push(w);
+
+      for (let pIdx = 0; pIdx < 6; pIdx++) {
+        const x0 = cuts[pIdx];
+        const x1 = cuts[pIdx + 1];
+        const fw = x1 - x0;
+        const fh = rowH;
+        const fBuf = Buffer.alloc(fw * fh * 4);
+        for (let gy = y0; gy < y1; gy++) {
+          const srcStart = (gy * w + x0) * 4;
+          const srcEnd = (gy * w + x1) * 4;
+          const dstStart = (gy - y0) * fw * 4;
+          data.copy(fBuf, dstStart, srcStart, srcEnd);
+        }
+        rawFrames.push({ buf: fBuf, w: fw, h: fh });
+      }
+    }
+  }
+
+  // Foot-anchored uniform alignment across all 12 frames
+  const frameStats = rawFrames.map((f) => {
+    let minX = f.w;
+    let minY = f.h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < f.h; y++) {
+      for (let x = 0; x < f.w; x++) {
+        if (f.buf[(y * f.w + x) * 4 + 3] >= 40) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) {
+      return { ...f, minX: 0, minY: 0, maxX: 0, maxY: 0, footY: 0, footCenterX: 0 };
+    }
+    const footY = maxY;
+    const bandTop = Math.max(minY, footY - Math.max(8, Math.round((maxY - minY) * 0.12)));
+    let sumX = 0;
+    let count = 0;
+    for (let y = bandTop; y <= footY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (f.buf[(y * f.w + x) * 4 + 3] >= 40) {
+          sumX += x;
+          count++;
+        }
+      }
+    }
+    const footCenterX = count > 0 ? Math.round(sumX / count) : Math.round((minX + maxX) * 0.5);
+    return { ...f, minX, minY, maxX, maxY, footY, footCenterX };
+  });
+
+  const halfW =
+    Math.max(...frameStats.map((f) => Math.max(f.footCenterX - f.minX, f.maxX - f.footCenterX))) +
+    8;
+  const maxAbove = Math.max(...frameStats.map((f) => f.footY - f.minY)) + 8;
+  const cropW = halfW * 2;
+  const cropH = maxAbove + 6;
+  const scale = Math.min((cellW - 4) / cropW, (cellH - 4) / cropH);
+  const scaledW = Math.max(1, Math.round(cropW * scale));
+  const scaledH = Math.max(1, Math.round(cropH * scale));
+  const pasteLeft = Math.floor((cellW - scaledW) * 0.5);
+  const pasteTop = cellH - 4 - Math.round(maxAbove * scale);
+
+  const anchorX = Number((cellW / 2).toFixed(2));
+  const anchorY = cellH - 4;
+  const bodyHeight = Number(((frameStats[0].footY - frameStats[0].minY) * scale).toFixed(2));
+
+  const gridCols = 6;
+  const gridRows = 2;
+  const sheetW = gridCols * cellW;
+  const sheetH = gridRows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < frameStats.length; i++) {
+    const f = frameStats[i];
+    const aligned = Buffer.alloc(cropW * cropH * 4);
+    const dxOff = halfW - f.footCenterX;
+    const dyOff = maxAbove - f.footY;
+
+    for (let sy = f.minY; sy <= f.maxY; sy++) {
+      const dy = sy + dyOff;
+      if (dy < 0 || dy >= cropH) continue;
+      for (let sx = f.minX; sx <= f.maxX; sx++) {
+        const dx = sx + dxOff;
+        if (dx < 0 || dx >= cropW) continue;
+        const srcOff = (sy * f.w + sx) * 4;
+        if (f.buf[srcOff + 3] === 0) continue;
+        const dstOff = (dy * cropW + dx) * 4;
+        aligned[dstOff] = f.buf[srcOff];
+        aligned[dstOff + 1] = f.buf[srcOff + 1];
+        aligned[dstOff + 2] = f.buf[srcOff + 2];
+        aligned[dstOff + 3] = f.buf[srcOff + 3];
+      }
+    }
+
+    const resized = await sharp(aligned, {
+      raw: { width: cropW, height: cropH, channels: 4 },
+    })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+
+    const col = i % gridCols;
+    const row = Math.floor(i / gridCols);
+    composites.push({
+      input: resized,
+      left: col * cellW + pasteLeft,
+      top: row * cellH + pasteTop,
+    });
+  }
+
+  const outWebp = path.join(outDir, `${name}.webp`);
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name,
+    cellW,
+    cellH,
+    cols: gridCols,
+    rows: gridRows,
+    frameCount: frameStats.length,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips,
+  };
+  const outJson = path.join(outDir, `${name}.json`);
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: frameStats.length,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
 async function main() {
+  const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const outputs = [];
+
+  if (!onlyTownsfolk) {
 
   console.log("Packing main_character sprite sheet...");
   const mc = await packSpriteSheet({
@@ -864,19 +1296,59 @@ async function main() {
   }
 
   console.log("Packing Surface Hub building sprites...");
-  const buildingProps = [
-    ["sliced vireo output/Sprites/props/town/compound.jpeg", "compound.webp", 1600, 420],
-    ["sliced vireo output/Sprites/props/town/pyramid.jpeg", "pyramid.webp", 1100, 720],
-    ["sliced vireo output/Sprites/props/town/market.jpeg", "market.webp", 1100, 480],
-  ];
-  for (const [src, outName, maxW, maxH] of buildingProps) {
-    if (!fs.existsSync(path.join(ROOT, src))) continue;
-    const res = await extractGreenScreenProp(src, outName, maxW, maxH);
-    outputs.push({
-      rel: `public/assets/sprites/${outName}`,
-      info: `${res.width}x${res.height}`,
-      bytes: res.bytes,
-    });
+    const buildingProps = [
+      ["sliced vireo output/Sprites/props/town/compound.jpeg", "compound.webp", 1600, 420],
+      ["sliced vireo output/Sprites/props/town/pyramid.jpeg", "pyramid.webp", 1100, 720],
+      ["sliced vireo output/Sprites/props/town/market.jpeg", "market.webp", 1100, 480],
+    ];
+    for (const [src, outName, maxW, maxH] of buildingProps) {
+      if (!fs.existsSync(path.join(ROOT, src))) continue;
+      const res = await extractGreenScreenProp(src, outName, maxW, maxH);
+      outputs.push({
+        rel: `public/assets/sprites/${outName}`,
+        info: `${res.width}x${res.height}`,
+        bytes: res.bytes,
+      });
+    }
+  } // end !onlyTownsfolk
+
+  const townsfolkDir = path.join(ROOT, "sliced vireo output/Sprites/townsfolk");
+  if (fs.existsSync(townsfolkDir)) {
+    console.log("Packing townsfolk sprite sheets...");
+    const outTownsfolk = path.join(OUT_SPRITES, "townsfolk");
+    const defaultClips = {
+      idle: { start: 0, count: 6, fps: 3, loop: "loop" },
+      work: { start: 6, count: 6, fps: 4, loop: "loop" },
+    };
+    const townsfolkList = [
+      ["accountant", 144, 192],
+      ["antiques_buyer", 144, 192],
+      ["archivist", 144, 192],
+      ["cleaner", 144, 192],
+      ["courier", 192, 192],
+      ["curse_remover", 144, 192],
+      ["identifier", 144, 192],
+      ["outfitter", 144, 192],
+      ["site_guide", 144, 192],
+      ["watchguard", 144, 192],
+    ];
+    for (const [name, cellW, cellH] of townsfolkList) {
+      const srcPath = path.join(townsfolkDir, `${name}.jpeg`);
+      if (!fs.existsSync(srcPath)) continue;
+      const res = await packTownsfolkSheet({
+        name,
+        srcPath,
+        outDir: outTownsfolk,
+        cellW,
+        cellH,
+        clips: defaultClips,
+      });
+      outputs.push({
+        rel: `public/assets/sprites/townsfolk/${name}.webp`,
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
   }
 
   let totalBytes = 0;

@@ -220,7 +220,7 @@ export class WorldRenderer {
     this._drawTombEntrance(ctx, surface.pyramid?.centerX ?? 2250, gY, time, surface, state);
 
     // Right: Cairo Town Market
-    this._drawTownMarket(ctx, gY, time, surface);
+    this._drawTownMarket(ctx, gY, time, surface, state);
 
     // World boundary walls (left tracks milestone-unlocked Compound start)
     const leftWallX = Math.max(0, (surface.getMinWalkX?.() ?? 48) - 48);
@@ -306,9 +306,15 @@ export class WorldRenderer {
     const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 1411;
     const pedX = surface?.getInteractableById?.("pedestal_0")?.x ?? 1236;
     const idX = surface?.getInteractableById?.("identifier")?.x ?? 1105;
+    const teaX = surface?.getInteractableById?.("wing_tea")?.x ?? 887;
+    const schX = surface?.getInteractableById?.("wing_scholar")?.x ?? 713;
+    const courX = surface?.getInteractableById?.("wing_courier")?.x ?? 538;
+    const accX = surface?.getInteractableById?.("wing_accountant")?.x ?? 364;
     const chestX = surface?.unknownChestX ?? 1015;
     const exX = surface?.getInteractableById?.("wing_exorcist")?.x ?? 189;
     const inv = state.inventory;
+    const playerX = state?.player?.x ?? null;
+    const near = (nx, dist = 80) => playerX != null && Math.abs(playerX - nx) <= dist;
 
     const compoundImg = this.atlas?.getImage("compound");
     if (compoundImg) {
@@ -384,36 +390,70 @@ export class WorldRenderer {
       );
     }
 
-    // Hired NPC workers at their stations
-    if (inv.hasStaff("cleaner")) {
-      this._drawCompoundWorker(
-        ctx,
-        cleanX + 28,
-        gY,
-        "cleaner",
-        Boolean(inv.cleaningJob),
+    // Compound station townsfolk NPCs (full preview across unlocked bays; automation still follows inv.hasStaff)
+    if (
+      !this._drawTownsfolkNpc(ctx, exX + 24, gY, "npc_curse_remover", {
+        active: Boolean(inv.exorciseJob),
         time,
-      );
+        targetBodyH: 66,
+        defaultFlipX: true,
+        playerX,
+      }) &&
+      inv.hasStaff("exorcist")
+    ) {
+      this._drawCompoundWorker(ctx, exX + 28, gY, "exorcist", Boolean(inv.exorciseJob), time);
     }
-    if (inv.hasStaff("identifier")) {
-      this._drawCompoundWorker(
-        ctx,
-        idX + 26,
-        gY,
-        "identifier",
-        Boolean(inv.identifyJob),
+    this._drawTownsfolkNpc(ctx, accX + 12, gY, "npc_accountant", {
+      active: near(accX, 80),
+      time,
+      targetBodyH: 66,
+      defaultFlipX: false,
+      playerX,
+    });
+    this._drawTownsfolkNpc(ctx, courX, gY, "npc_courier", {
+      active: near(courX, 90),
+      time,
+      targetBodyH: 92,
+      defaultFlipX: false,
+      playerX,
+    });
+    this._drawTownsfolkNpc(ctx, schX + 12, gY, "npc_archivist", {
+      active: near(schX, 80),
+      time,
+      targetBodyH: 66,
+      defaultFlipX: false,
+      playerX,
+    });
+    this._drawTownsfolkNpc(ctx, teaX + 30, gY, "npc_watchguard", {
+      active: near(teaX, 80),
+      time,
+      targetBodyH: 66,
+      defaultFlipX: false,
+      playerX,
+    });
+    if (
+      !this._drawTownsfolkNpc(ctx, idX + 18, gY, "npc_identifier", {
+        active: Boolean(inv.identifyJob),
         time,
-      );
+        targetBodyH: 66,
+        defaultFlipX: true,
+        playerX,
+      }) &&
+      inv.hasStaff("identifier")
+    ) {
+      this._drawCompoundWorker(ctx, idX + 26, gY, "identifier", Boolean(inv.identifyJob), time);
     }
-    if (inv.hasStaff("exorcist")) {
-      this._drawCompoundWorker(
-        ctx,
-        exX + 28,
-        gY,
-        "exorcist",
-        Boolean(inv.exorciseJob),
+    if (
+      !this._drawTownsfolkNpc(ctx, cleanX + 22, gY, "npc_cleaner", {
+        active: Boolean(inv.cleaningJob),
         time,
-      );
+        targetBodyH: 66,
+        defaultFlipX: true,
+        playerX,
+      }) &&
+      inv.hasStaff("cleaner")
+    ) {
+      this._drawCompoundWorker(ctx, cleanX + 28, gY, "cleaner", Boolean(inv.cleaningJob), time);
     }
 
     // Physical queue stacks (dirty bundles, sealed parcels, cursed orbs)
@@ -577,6 +617,39 @@ export class WorldRenderer {
     ctx.lineTo(x2, y);
     ctx.stroke();
     ctx.restore();
+  }
+
+  _drawTownsfolkNpc(
+    ctx,
+    x,
+    gY,
+    sheetName,
+    { active = false, time = 0, targetBodyH = 66, defaultFlipX = false, playerX = null } = {},
+  ) {
+    if (!this.atlas?.isSheetReady(sheetName)) return false;
+
+    const shadowRX = sheetName === "npc_courier" ? 28 : 18;
+    const shadowRY = sheetName === "npc_courier" ? 6 : 5;
+    ctx.fillStyle = "rgba(30, 22, 16, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(x, gY, shadowRX, shadowRY, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const flipX =
+      !active && playerX != null && Math.abs(playerX - x) <= 140
+        ? playerX < x
+        : defaultFlipX;
+
+    return this.atlas.drawAnim(
+      ctx,
+      sheetName,
+      active ? "work" : "idle",
+      time + x * 0.017,
+      x,
+      gY,
+      targetBodyH,
+      flipX,
+    );
   }
 
   _drawCompoundWorker(ctx, x, gY, role, active, time) {
@@ -878,6 +951,26 @@ export class WorldRenderer {
   }
 
   _drawPyramidGuide(ctx, x, gY, time, state) {
+    const playerX = state?.player?.x ?? null;
+    const offer = state?.inventory?.getNextDelveOffer?.(0);
+    const guideActive = Boolean(
+      offer?.requirementMet || (playerX != null && Math.abs(playerX - x) <= 95),
+    );
+    if (
+      this._drawTownsfolkNpc(ctx, x, gY, "npc_site_guide", {
+        active: guideActive,
+        time,
+        targetBodyH: 68,
+        defaultFlipX: true,
+        playerX,
+      })
+    ) {
+      if (offer?.requirementMet) {
+        this._drawGuideOfferBadge(ctx, x, gY - 82 + Math.sin(time * 4.5) * 3);
+      }
+      return;
+    }
+
     const bob = Math.sin(time * 2.4) * 1.4;
     ctx.save();
     ctx.translate(x, gY);
@@ -963,32 +1056,39 @@ export class WorldRenderer {
     ctx.stroke();
 
     // Subtle pulsing golden '!' diamond when a new delve bracket is ready to unlock
-    const offer = state?.inventory?.getNextDelveOffer?.(0);
     if (offer?.requirementMet) {
-      const pulseY = -74 + bob + Math.sin(time * 4.5) * 3;
-      ctx.fillStyle = PALETTE.gold;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, pulseY - 10);
-      ctx.lineTo(9, pulseY);
-      ctx.lineTo(0, pulseY + 10);
-      ctx.lineTo(-9, pulseY);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#1e1610";
-      ctx.font = "bold 12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("!", 0, pulseY + 4);
+      this._drawGuideOfferBadge(ctx, 0, -74 + bob + Math.sin(time * 4.5) * 3);
     }
 
     ctx.restore();
   }
 
-  _drawTownMarket(ctx, gY, time, surface) {
+  _drawGuideOfferBadge(ctx, x, y) {
+    ctx.save();
+    ctx.fillStyle = PALETTE.gold;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 10);
+    ctx.lineTo(x + 9, y);
+    ctx.lineTo(x, y + 10);
+    ctx.lineTo(x - 9, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#1e1610";
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("!", x, y + 4);
+    ctx.restore();
+  }
+
+  _drawTownMarket(ctx, gY, time, surface, state) {
     const m = surface?.market || { centerX: 3260, width: 640, height: 226 };
     const marketImg = this.atlas?.getImage("market");
+    const playerX = state?.player?.x ?? null;
+    const sellX = surface?.getInteractableById?.("market_sell")?.x ?? 3058;
+    const buyX = surface?.getInteractableById?.("market_buy")?.x ?? 3462;
     if (marketImg) {
       ctx.drawImage(
         marketImg,
@@ -997,6 +1097,20 @@ export class WorldRenderer {
         m.width,
         m.height,
       );
+      this._drawTownsfolkNpc(ctx, sellX, gY, "npc_antiques_buyer", {
+        active: playerX != null && Math.abs(playerX - sellX) <= 85,
+        time,
+        targetBodyH: 66,
+        defaultFlipX: true,
+        playerX,
+      });
+      this._drawTownsfolkNpc(ctx, buyX, gY, "npc_outfitter", {
+        active: playerX != null && Math.abs(playerX - buyX) <= 85,
+        time,
+        targetBodyH: 66,
+        defaultFlipX: true,
+        playerX,
+      });
       return;
     }
 

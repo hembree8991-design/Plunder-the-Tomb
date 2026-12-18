@@ -36,6 +36,16 @@ export class SpriteAtlas {
     this._loadSheet("anubis", "assets/sprites/anubis");
     this._loadSheet("mummy", "assets/sprites/mummy");
     this._loadSheet("scorpion", "assets/sprites/scorpion");
+    this._loadSheet("npc_accountant", "assets/sprites/townsfolk/accountant");
+    this._loadSheet("npc_antiques_buyer", "assets/sprites/townsfolk/antiques_buyer");
+    this._loadSheet("npc_archivist", "assets/sprites/townsfolk/archivist");
+    this._loadSheet("npc_cleaner", "assets/sprites/townsfolk/cleaner");
+    this._loadSheet("npc_courier", "assets/sprites/townsfolk/courier");
+    this._loadSheet("npc_curse_remover", "assets/sprites/townsfolk/curse_remover");
+    this._loadSheet("npc_identifier", "assets/sprites/townsfolk/identifier");
+    this._loadSheet("npc_outfitter", "assets/sprites/townsfolk/outfitter");
+    this._loadSheet("npc_site_guide", "assets/sprites/townsfolk/site_guide");
+    this._loadSheet("npc_watchguard", "assets/sprites/townsfolk/watchguard");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
 
