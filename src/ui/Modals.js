@@ -259,13 +259,13 @@ export class Modals {
       <div class="market-tabs">
         <span class="pad-hint">LB</span>
         <button class="tab-btn ${this._invTab === "items" ? "active" : ""}" data-inv-tab="items" type="button">
-          Relics (${inv.revealedVault.length + inv.cabinet.length + inv.satchel.length})
+          Relics (${inv.revealedVault.length + inv.unknownChest.length + inv.cabinet.length + inv.satchel.length})
         </button>
         <button class="tab-btn ${this._invTab === "gear" ? "active" : ""}" data-inv-tab="gear" type="button">
-          Gear
+          Gear (${inv.ownedGear.size})
         </button>
         <button class="tab-btn ${this._invTab === "stats" ? "active" : ""}" data-inv-tab="stats" type="button">
-          Upgrades &amp; Buffs
+          Upgrades (${inv.getOwnedUpgradeTierCount()})
         </button>
         <span class="pad-hint">RB</span>
         <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
@@ -275,11 +275,13 @@ export class Modals {
     let tabBody = "";
     if (this._invTab === "items") {
       const sourceList =
-        this._invItemFilter === "cabinet"
-          ? inv.cabinet
-          : this._invItemFilter === "satchel"
-            ? inv.satchel
-            : inv.revealedVault;
+        this._invItemFilter === "unidentified"
+          ? inv.unknownChest
+          : this._invItemFilter === "cabinet"
+            ? inv.cabinet
+            : this._invItemFilter === "satchel"
+              ? inv.satchel
+              : inv.revealedVault;
       const paged = this._paginate(sourceList, this._invPage, 6);
       this._invPage = paged.page;
 
@@ -288,6 +290,9 @@ export class Modals {
           <div class="modal-footer-row">
             <button class="tab-btn btn-sm ${this._invItemFilter === "vault" ? "active" : ""}" data-inv-filter="vault" type="button">
               Vault (${inv.revealedVault.length})
+            </button>
+            <button class="tab-btn btn-sm ${this._invItemFilter === "unidentified" ? "active" : ""}" data-inv-filter="unidentified" type="button">
+              Unidentified (${inv.unknownChest.length})
             </button>
             <button class="tab-btn btn-sm ${this._invItemFilter === "cabinet" ? "active" : ""}" data-inv-filter="cabinet" type="button">
               Cabinets (${inv.cabinet.length}/${cabCap})
@@ -303,12 +308,28 @@ export class Modals {
       let cardsHtml = "";
       if (paged.items.length === 0) {
         const emptyMsg =
-          this._invItemFilter === "cabinet"
-            ? `No relics stored in Under-Case Cabinets (${inv.cabinet.length}/${cabCap}).`
-            : this._invItemFilter === "satchel"
-              ? "Your dive satchel is currently empty."
-              : "No identified relics in your vault yet.";
+          this._invItemFilter === "unidentified"
+            ? "No cleaned unidentified relics waiting."
+            : this._invItemFilter === "cabinet"
+              ? `No relics stored in Under-Case Cabinets (${inv.cabinet.length}/${cabCap}).`
+              : this._invItemFilter === "satchel"
+                ? "Your dive satchel is currently empty."
+                : "No identified relics in your vault yet.";
         cardsHtml = `<div class="empty-state"><p class="muted">${emptyMsg}</p></div>`;
+      } else if (this._invItemFilter === "unidentified") {
+        cardsHtml = `<div class="console-grid-2">${paged.items
+          .map(
+            (r) => `
+              <div class="vault-row compact-row">
+                ${getRelicIconSvg(r.defId, { state: "unknown", size: 36 })}
+                <div class="vault-info">
+                  <div><b>Unidentified Relic</b> <span class="badge">Cleaned</span></div>
+                  <div class="muted">Quick-sell at Market for ${inv.getUnidentifiedSellValue(r)}g (40%) or identify for full value</div>
+                </div>
+              </div>
+            `,
+          )
+          .join("")}</div>`;
       } else if (this._invItemFilter === "satchel") {
         cardsHtml = `<div class="console-grid-2">${paged.items
           .map((r) => {
@@ -392,6 +413,22 @@ export class Modals {
       ];
       const canSwap = this._invMode === "SURFACE";
 
+      const coreSlotMap = {
+        boots: ["speed_shoes", "jump_boots"],
+        pickaxe: ["pickaxe"],
+      };
+      const getCoreForSlot = (slotKey) => {
+        const ids = coreSlotMap[slotKey] || [];
+        return ids
+          .map((uid) => {
+            const def = inv.gearData.upgrades.find((u) => u.id === uid);
+            const tNum = inv.ownedUpgrades[uid] || 0;
+            const tier = def?.tiers.find((t) => t.tier === tNum);
+            return tier ? `${tier.name} (T${tNum}/${def.tiers.length})` : null;
+          })
+          .filter(Boolean);
+      };
+
       const slotCards = kineticSlots
         .map((slot) => {
           const equippedId = inv.equippedGear[slot.key];
@@ -399,6 +436,11 @@ export class Modals {
           const ownedInSlot = inv
             .getKineticGearList()
             .filter((g) => g.slot === slot.key && inv.ownedGear.has(g.id));
+          const coreNames = getCoreForSlot(slot.key);
+          const coreTagHtml =
+            coreNames.length > 0
+              ? `<div class="reveal-boost" style="font-size:11px;margin-top:4px;">Core: <b>${coreNames.join(" • ")}</b></div>`
+              : "";
 
           let swapHtml = "";
           if (ownedInSlot.length > 0 && canSwap) {
@@ -415,23 +457,44 @@ export class Modals {
           }
 
           return `
-            <div class="inv-slot-card compact-card ${equippedDef ? "gilded-row" : ""}">
+            <div class="inv-slot-card compact-card ${equippedDef || coreNames.length > 0 ? "gilded-row" : ""}">
               <div class="shop-title">
                 <span>${slot.label}</span>
-                ${equippedDef ? `<span class="badge badge-tier-${equippedDef.tier.toLowerCase()}">${equippedDef.tier}</span>` : `<span class="badge">Empty</span>`}
+                ${
+                  equippedDef
+                    ? `<span class="badge badge-tier-${equippedDef.tier.toLowerCase()}">${equippedDef.tier}</span>`
+                    : coreNames.length > 0
+                      ? `<span class="badge-gold">CORE</span>`
+                      : `<span class="badge">Empty</span>`
+                }
               </div>
               <div class="muted" style="font-size:12px;">
-                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : "Empty — buy at Town Market"}
+                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : coreNames.length > 0 ? "Core upgrade active" : "Empty — buy at Town Market"}
               </div>
+              ${coreTagHtml}
               ${swapHtml}
             </div>
           `;
         })
         .join("");
 
+      const ownedCorePills = inv.gearData.upgrades
+        .map((u) => {
+          const tNum = inv.ownedUpgrades[u.id] || 0;
+          if (tNum <= 0) return "";
+          const tier = u.tiers.find((t) => t.tier === tNum);
+          return `<span class="inv-pipe-pill hired">${u.name}: <b>${tier?.name || `T${tNum}`} (${tNum}/${u.tiers.length})</b></span>`;
+        })
+        .filter(Boolean)
+        .join("");
+
       tabBody = `
         <h4 class="section-sub">Kinetic Expedition Gear (5 Slots)</h4>
         <div class="console-grid-3">${slotCards}</div>
+        <h4 class="section-sub" style="margin-top:8px;">Core Upgrades Owned</h4>
+        <div class="inv-stat-bar">
+          ${ownedCorePills || `<span class="muted" style="font-size:12px;">No Core Upgrades purchased yet — visit the Outfitter at Cairo Market.</span>`}
+        </div>
       `;
     } else {
       const upgCards = inv.gearData.upgrades
@@ -475,6 +538,9 @@ export class Modals {
         <div class="console-grid-3">${upgCards}</div>
         <h4 class="section-sub">Supplies &amp; Active Stats</h4>
         <div class="inv-stat-bar">
+          <span class="inv-pipe-pill">❤ Max HP: <b>${stats.maxHp}</b></span>
+          <span class="inv-pipe-pill">⛏ Pickaxe: <b>${stats.pickaxeDamage} dmg</b></span>
+          <span class="inv-pipe-pill">🔫 Shotgun: <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
           <span class="inv-pipe-pill">🔥 Flares: <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
           <span class="inv-pipe-pill">⚓ Grapple: <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
           <span class="inv-pipe-pill">Move: <b>+${Math.round((stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100)}%</b></span>
