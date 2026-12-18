@@ -18,13 +18,15 @@ export class EntityRenderer {
       const y = item.y - 12 + bob;
 
       // Subtle loot gleam
-      ctx.fillStyle = isMythic
-        ? "rgba(126, 249, 255, 0.34)"
-        : isRoyal
-          ? "rgba(224, 86, 253, 0.32)"
-          : isGilded
-            ? "rgba(242, 201, 76, 0.30)"
-            : "rgba(77, 182, 172, 0.22)";
+      ctx.fillStyle = item.relic.cursed
+        ? "rgba(231, 76, 60, 0.42)"
+        : isMythic
+          ? "rgba(126, 249, 255, 0.34)"
+          : isRoyal
+            ? "rgba(224, 86, 253, 0.32)"
+            : isGilded
+              ? "rgba(242, 201, 76, 0.30)"
+              : "rgba(77, 182, 172, 0.22)";
       ctx.beginPath();
       ctx.arc(x, y, isMythic ? 22 : isRoyal ? 20 : isGilded ? 19 : 15, 0, Math.PI * 2);
       ctx.fill();
@@ -107,6 +109,16 @@ export class EntityRenderer {
         ctx.fillStyle = aura;
         ctx.beginPath();
         ctx.arc(s.cx, s.cy, 44, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (s.isEnhanced && s.alive && !s.perched) {
+        const pulse = 0.28 + 0.14 * Math.sin(time * 10);
+        const aura = ctx.createRadialGradient(s.cx, s.cy, 4, s.cx, s.cy, 42);
+        aura.addColorStop(0, `rgba(231, 76, 60, ${pulse.toFixed(2)})`);
+        aura.addColorStop(0.6, `rgba(242, 201, 76, ${(pulse * 0.65).toFixed(2)})`);
+        aura.addColorStop(1, "rgba(231, 76, 60, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(s.cx, s.cy, 42, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -253,6 +265,27 @@ export class EntityRenderer {
           ctx.stroke();
           ctx.restore();
         }
+        continue;
+      }
+
+      if (p.kind === "solar_fire") {
+        const ang = Math.atan2(p.vy || 0, p.vx || 1);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        const grad = ctx.createLinearGradient(-26, 0, 14, 0);
+        grad.addColorStop(0, "rgba(255, 102, 0, 0)");
+        grad.addColorStop(0.5, "rgba(255, 162, 42, 0.85)");
+        grad.addColorStop(1, "rgba(255, 246, 176, 1)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(-6, 0, 20, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff8d6";
+        ctx.beginPath();
+        ctx.arc(8, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         continue;
       }
 

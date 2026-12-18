@@ -271,6 +271,10 @@ export class Game {
     this.sound.tilePulse();
   }
 
+  _getCurrentStratumId() {
+    return this.inventory.getStratumByIndex(this.tomb?.stratum || 1).id;
+  }
+
   _onEnemyKilled(s) {
     this.sound.enemyDie();
     if (this.mode === "TOMB") {
@@ -299,7 +303,7 @@ export class Game {
     if (s.isElite) {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
       this.economy.earn(40);
-      const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+      const stratumId = this._getCurrentStratumId();
       const bonus = this.inventory.rollRandomLoot(stratumId, { gildedChance: 0.5 });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
       this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
@@ -552,28 +556,41 @@ export class Game {
 
   _collectPickup(item, stats) {
     if (!item || item.collected) return false;
+    let plinthGauntlet = null;
+    if (item.plinthRoomId && this.tomb?.plinthGauntlets) {
+      plinthGauntlet = this.tomb.plinthGauntlets.find((r) => r.id === item.plinthRoomId) || null;
+      if (plinthGauntlet && plinthGauntlet.triggered) return false;
+    }
     if (!this.inventory.addToSatchel(item.relic)) return false;
     item.collected = true;
     this.sound.pickup();
     const color =
-      item.relic.rarity === "mythic"
-        ? "#7ef9ff"
-        : item.relic.rarity === "royal"
-          ? "#e056fd"
-          : item.relic.rarity === "gilded"
-            ? PALETTE.gold
-            : PALETTE.verdigris;
+      item.relic.cursed
+        ? "#e74c3c"
+        : item.relic.rarity === "mythic"
+          ? "#7ef9ff"
+          : item.relic.rarity === "royal"
+            ? "#e056fd"
+            : item.relic.rarity === "gilded"
+              ? PALETTE.gold
+              : PALETTE.verdigris;
     const tag =
-      item.relic.rarity === "mythic"
-        ? "+Mythic Relic!"
-        : item.relic.rarity === "royal"
-          ? "+Royal Relic!"
-          : item.relic.rarity === "gilded"
-            ? "+Gilded Relic!"
-            : "+Relic";
+      item.relic.cursed
+        ? "+CURSED Relic!"
+        : item.relic.rarity === "mythic"
+          ? "+Mythic Relic!"
+          : item.relic.rarity === "royal"
+            ? "+Royal Relic!"
+            : item.relic.rarity === "gilded"
+              ? "+Gilded Relic!"
+              : "+Relic";
     this.particles.burst(item.x, item.y - 12, color, 10, 130, 0.4, 3.5);
     this.particles.floatText(item.x, item.y - 26, tag, color);
     this._onRelicPickedUp(item.relic, stats);
+
+    if (plinthGauntlet && !plinthGauntlet.triggered) {
+      this._triggerPlinthGauntlet(plinthGauntlet, item);
+    }
 
     if (item.risingTideRoomId && this.tomb?.risingTideRooms) {
       const rt = this.tomb.risingTideRooms.find((r) => r.id === item.risingTideRoomId);
@@ -608,9 +625,11 @@ export class Game {
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.tomb.spawn.x, this.tomb.spawn.y, stats.maxHp);
 
-      this.scarabs = this.tomb.scarabSpawns.map(
-        (sp) => new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab"),
-      );
+      this.scarabs = this.tomb.scarabSpawns.map((sp) => {
+        const sc = new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab");
+        sc.plinthRoomId = sp.plinthRoomId || null;
+        return sc;
+      });
       this.pickups = this.tomb.lootSpawns.map((lp) => {
         const pickup = new LootPickup(
           lp.x,
@@ -619,9 +638,14 @@ export class Game {
             guaranteedGilded: lp.guaranteedGilded,
             gildedChance: lp.gildedChance,
             minRarity: lp.minRarity || null,
+            forceCursed: Boolean(lp.forceCursed),
+            forbidCursed: Boolean(lp.forbidCursed),
           }),
         );
         pickup.risingTideRoomId = lp.risingTideRoomId || null;
+        pickup.plinthRoomId = lp.plinthRoomId || null;
+        pickup.plinthTier = lp.plinthTier || null;
+        pickup.plinthIndex = lp.plinthIndex ?? -1;
         return pickup;
       });
       this.projectiles = [];
@@ -662,7 +686,7 @@ export class Game {
     this.diveTimer.stop();
     this.sound.extract();
     const kills = this.diveKills || 0;
-    const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+    const stratumId = this._getCurrentStratumId();
     const killBonus = this.inventory.applyKillRarityBonus(kills, stratumId);
     const banked = this.inventory.bankSatchel();
     this.diveKills = 0;
@@ -1689,6 +1713,27 @@ export class Game {
         }
       }
 
+      // Pogo-Pick bounce off swinging bronze pendulum blades
+      if (canPogo && this.tomb?.pendulums) {
+        for (const p of this.tomb.pendulums) {
+          if (p.latched || this.player.swingHitIds.has(`pogo_pend_${p.id}`)) continue;
+          const bBox = {
+            x: p.bladeX - p.bladeRadius,
+            y: p.bladeY - p.bladeRadius,
+            w: p.bladeRadius * 2,
+            h: p.bladeRadius * 2,
+          };
+          if (rectsOverlap(swingBox, bBox)) {
+            this.player.swingHitIds.add(`pogo_pend_${p.id}`);
+            this.player.vy = stats.jumpVelocity * 0.96;
+            this.player.airJumpsLeft = stats.extraJumps;
+            this.sound.rockHit();
+            this.particles.burst(p.bladeX, p.bladeY, PALETTE.gold, 10, 150, 0.3, 3);
+            this.particles.floatText(p.bladeX, p.bladeY - 24, "POGO!", PALETTE.gold);
+          }
+        }
+      }
+
       // Curse Stalker (unkillable — bounces off harmlessly)
       for (const st of this.stalkers) {
         if (this.player.swingHitIds.has(`st_${st.id}`)) continue;
@@ -1860,23 +1905,54 @@ export class Game {
               ev.enemy._shrapnelCooldown = 0.5;
               this._spawnBoneShrapnel(ev.enemy.cx, ev.enemy.cy);
             }
+          } else if (ev.type === "explode") {
+            this.sound.rockBreak?.();
+            this.camera.shake(7, 0.25);
+            const r = ev.radius || 68;
+            this.shockwaves.push({
+              x: ev.x,
+              y: ev.y,
+              maxRadius: r,
+              color: "#ff6b2b",
+              life: 0.35,
+              maxLife: 0.35,
+            });
+            this.particles.burst(ev.x, ev.y, "#ff9f1a", 18, 220, 0.45, 4);
+            this.particles.burst(ev.x, ev.y, "#ff4d29", 10, 150, 0.35, 3);
+            const dist = Math.hypot(this.player.cx - ev.x, this.player.cy - ev.y);
+            if (dist <= r) {
+              const kDir = this.player.cx >= ev.x ? 1 : -1;
+              this._damagePlayer(ev.damage || 1, kDir * 290, -260, "#ff6b2b", 9);
+            }
           } else if (ev.type === "spit") {
             this.sound.venomSpit();
+            const isSolar = ev.projectileKind === "solar_fire";
             this.projectiles.push({
               x: ev.x,
               y: ev.y,
               vx: ev.vx,
               vy: ev.vy,
-              radius: 6,
+              radius: isSolar ? 7 : 6,
               life: 2.2,
               damage: ev.enemy.damage,
               kind: ev.projectileKind || "venom",
               animTime: 0,
             });
-            this.particles.burst(ev.x, ev.y, "#7dff4f", 6, 90, 0.22, 2.5);
+            this.particles.burst(ev.x, ev.y, isSolar ? "#ffaa33" : "#7dff4f", 6, 90, 0.22, 2.5);
           } else if (ev.type === "melee_strike") {
             this.sound.enemySlash();
             const en = ev.enemy;
+            if (en.def.fieryMelee) {
+              this.particles.burst(
+                en.x + en.facing * 36,
+                en.y - en.h * 0.5,
+                "#ff8822",
+                12,
+                160,
+                0.35,
+                3.5,
+              );
+            }
             const slashBox = {
               x: en.facing > 0 ? en.x : en.x - en.def.attackRange,
               y: en.y - en.h,
@@ -2413,7 +2489,7 @@ export class Game {
             this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
           }
           this.sound.doorOpen();
-          const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+          const stratumId = this._getCurrentStratumId();
           const reward = this.inventory.rollRandomLoot(stratumId);
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
@@ -2428,14 +2504,17 @@ export class Game {
       }
     }
 
-    // Simon Says Puzzle Rooms, Red Arrow / Wave Traps, Water Pits, Rising-Tide Vaults & Locked Tomb Trials
+    // Simon Says Puzzle Rooms, Red Arrow / Wave Traps, Water Pits, Rising-Tide Vaults, Plinth Gauntlets & Locked Tomb Trials
     this._updatePuzzles(dt, stats);
     this._updateArrowTraps(dt, stats);
     this._updateWaterPits(dt);
+    this._updateFlameGrates(dt);
+    this._updatePendulums(dt, stats);
+    this._updatePlinthGauntlets(dt);
     this._updateRisingTideRooms(dt);
     this._updateLockedTombs(dt, stats);
 
-    // Loot pickups (plus Lodestone Jackal Idol magnet pull)
+    // Loot pickups (plus Lodestone Jackal Idol magnet pull — disabled on Plinth Gauntlet pedestals)
     const hasMagnet = stats.passives.has("cursed_magnet");
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const item = this.pickups[i];
@@ -2444,7 +2523,7 @@ export class Game {
       const dx = this.player.cx - item.x;
       const dy = this.player.cy - (item.y - 10);
       const dist = Math.hypot(dx, dy);
-      if (hasMagnet && dist > 26 && dist < 520) {
+      if (hasMagnet && !item.plinthRoomId && dist > 26 && dist < 520) {
         const pull = 380 * dt;
         item.x += (dx / dist) * pull;
         item.y += (dy / dist) * pull;
@@ -2586,7 +2665,7 @@ export class Game {
             if (pr.inputIndex >= pr.sequence.length) {
               pr.state = "solved";
               this.sound.puzzleWin();
-              const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+              const stratumId = this._getCurrentStratumId();
               const reward = this.inventory.rollRandomLoot(stratumId, {
                 minRarity: "royal",
               });
@@ -2814,6 +2893,191 @@ export class Game {
     }
   }
 
+  _triggerPlinthGauntlet(pg, pickedItem) {
+    pg.triggered = true;
+    pg.chosenTier = pickedItem.plinthTier;
+    pg.chosenIndex = pickedItem.plinthIndex;
+
+    // Lock the other two pedestals behind brass cages & remove their pickups
+    for (const pl of pg.plinths) {
+      if (pl.index === pickedItem.plinthIndex) {
+        pl.chosen = true;
+        continue;
+      }
+      pl.locked = true;
+      pl.cageAnim = 0;
+      const otherPickupIdx = this.pickups.findIndex(
+        (lp) => !lp.collected && lp.plinthRoomId === pg.id && lp.plinthIndex === pl.index,
+      );
+      if (otherPickupIdx !== -1) {
+        pl.lockedRelic = this.pickups[otherPickupIdx].relic;
+        this.pickups[otherPickupIdx].collected = true;
+        this.pickups.splice(otherPickupIdx, 1);
+      }
+      this.particles.burst(pl.x, pl.topY - 8, PALETTE.gold, 14, 170, 0.45, 3.5);
+    }
+
+    this.sound.doorSlam();
+    this.camera.shake(pickedItem.plinthTier === "cursed" ? 12 : 8, 0.45);
+
+    // 1. Rare, Mythic, Cursed -> Enhanced Brazier Flame-Grates (alternating wave)
+    for (const g of this.tomb?.flameGrates || []) {
+      if (g.plinthRoomId !== pg.id) continue;
+      g.dormant = false;
+      const cycle = g.telegraphDuration + g.activeDuration + g.dormantDuration;
+      g.phase = g.waveGroup === 0 ? 0 : cycle * 0.5;
+      g.state = "telegraph";
+    }
+
+    // 2. Mythic, Cursed -> Unlatch Bronze Pendulums across mid-air jump lane
+    const wakePendulums =
+      pickedItem.plinthTier === "mythic" || pickedItem.plinthTier === "cursed";
+    if (wakePendulums) {
+      for (const p of this.tomb?.pendulums || []) {
+        if (p.plinthRoomId !== pg.id) continue;
+        p.latched = false;
+        p.snapFlash = 0.35;
+        p.phase = p.startPhase || 0;
+      }
+    }
+
+    // 3. Cursed Only -> Enhanced Bastet-Dancer drops from ceiling rafters with zero leash
+    if (pickedItem.plinthTier === "cursed") {
+      for (const s of this.scarabs) {
+        if (s.plinthRoomId === pg.id && s.alive) {
+          s.wakeFromPerch();
+          this.shockwaves.push({
+            x: s.cx,
+            y: s.cy,
+            maxRadius: 96,
+            color: "#e74c3c",
+            life: 0.45,
+            maxLife: 0.45,
+          });
+        }
+      }
+      this.sound.stalkerSpawn();
+      this.hud.toast(
+        "CURSED RELIC TAKEN! Flame-Grates, Pendulums & Enhanced Bastet-Dancer unleashed — RUN!",
+        "warn",
+        4600,
+      );
+    } else if (pickedItem.plinthTier === "mythic") {
+      this.hud.toast(
+        "MYTHIC RELIC TAKEN! Flame-Grates & Bronze Pendulums snapped free — sprint to the exit!",
+        "warn",
+        4200,
+      );
+    } else {
+      this.hud.toast(
+        "RARE RELIC TAKEN! Enhanced Flame-Grates ignited — reach the open exit shaft!",
+        "warn",
+        3800,
+      );
+    }
+  }
+
+  _updatePlinthGauntlets(dt) {
+    if (!this.tomb?.plinthGauntlets) return;
+    for (const pg of this.tomb.plinthGauntlets) {
+      for (const pl of pg.plinths) {
+        if (pl.locked && pl.cageAnim < 1) {
+          pl.cageAnim = Math.min(1, pl.cageAnim + dt / 0.18);
+        }
+      }
+    }
+  }
+
+  _updateFlameGrates(dt) {
+    if (!this.tomb?.flameGrates) return;
+    const pBox = {
+      x: this.player.left + 3,
+      y: this.player.top + 4,
+      w: this.player.w - 6,
+      h: this.player.bottom - this.player.top - 4,
+    };
+
+    for (const g of this.tomb.flameGrates) {
+      if (g.dormant) {
+        g.state = "dormant";
+        continue;
+      }
+      const cycle = g.telegraphDuration + g.activeDuration + g.dormantDuration;
+      g.phase = (g.phase + dt) % cycle;
+      if (g.phase < g.telegraphDuration) {
+        g.state = "telegraph";
+      } else if (g.phase < g.telegraphDuration + g.activeDuration) {
+        g.state = "active";
+      } else {
+        g.state = "cooldown";
+      }
+
+      if (g.state === "telegraph" || g.state === "active") {
+        g.emberTimer -= dt;
+        if (g.emberTimer <= 0) {
+          g.emberTimer = g.state === "active" ? 0.08 : 0.18;
+          this.particles.burst(
+            g.x + (Math.random() - 0.5) * 26,
+            g.floorY - (g.state === "active" ? 28 : 8),
+            g.state === "active" ? "#ff9f1a" : "#ff6b2b",
+            1,
+            45,
+            0.28,
+            2.2,
+          );
+        }
+      }
+
+      if (g.state === "active") {
+        const fBox = {
+          x: g.x - g.w * 0.45,
+          y: g.floorY - g.h,
+          w: g.w * 0.9,
+          h: g.h,
+        };
+        if (rectsOverlap(pBox, fBox)) {
+          this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7);
+        }
+      }
+    }
+  }
+
+  _updatePendulums(dt) {
+    if (!this.tomb?.pendulums) return;
+    const pBox = {
+      x: this.player.left + 3,
+      y: this.player.top + 4,
+      w: this.player.w - 6,
+      h: this.player.bottom - this.player.top - 4,
+    };
+
+    for (const p of this.tomb.pendulums) {
+      if (p.snapFlash > 0) p.snapFlash = Math.max(0, p.snapFlash - dt);
+      if (p.latched) {
+        p.angle = -p.maxArc;
+        p.bladeX = p.pivotX + Math.sin(p.angle) * p.length;
+        p.bladeY = p.pivotY + Math.cos(p.angle) * p.length;
+        continue;
+      }
+      p.phase += p.speed * dt;
+      p.angle = Math.sin(p.phase) * p.maxArc;
+      p.bladeX = p.pivotX + Math.sin(p.angle) * p.length;
+      p.bladeY = p.pivotY + Math.cos(p.angle) * p.length;
+
+      if (!this.player.isRolling()) {
+        const nearX = Math.max(pBox.x, Math.min(p.bladeX, pBox.x + pBox.w));
+        const nearY = Math.max(pBox.y, Math.min(p.bladeY, pBox.y + pBox.h));
+        const dx = p.bladeX - nearX;
+        const dy = p.bladeY - nearY;
+        const hitR = p.bladeRadius * 0.78;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          const swingDir = Math.cos(p.phase) >= 0 ? 1 : -1;
+          this._damagePlayer(1, swingDir * 310, -270, PALETTE.gold, 8);
+        }
+      }
+    }
+  }
+
   _startLockedTomb(lt, stats) {
     if (!lt || lt.state !== "sealed") return;
     const mult = stats?.tileLitMult || stats?.puzzleShowMult || 1;
@@ -2857,7 +3121,12 @@ export class Game {
     this.sound.tombSeal();
     this.camera.shake(10, 0.38);
 
-    const guardianKind = this.tomb?.stratum === 2 ? "elite_spearcroc" : "elite_anubis";
+    const guardianKind =
+      this.tomb?.stratum === 3
+        ? "elite_gilded_sphinx"
+        : this.tomb?.stratum === 2
+          ? "elite_spearcroc"
+          : "elite_anubis";
     const elite = new Scarab(
       lt.sarcophagus.x,
       lt.sarcophagus.y,
@@ -2961,7 +3230,7 @@ export class Game {
           lt.lastSteppedIndex = -1;
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
-          const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+          const stratumId = this._getCurrentStratumId();
           const r1 = this.inventory.rollRandomLoot(stratumId, {
             minRarity: "royal",
           });

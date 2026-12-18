@@ -53,10 +53,10 @@
       "index": 3,
       "name": "Stratum 3: Noble Tombs",
       "curseChance": 0.15,
-      "playable": false,
-      "requiredStationId": "wing_scholar",
-      "requiredStationName": "Scholar's Archive",
-      "unlockGold": 550,
+      "playable": true,
+      "requiredStationId": null,
+      "requiredStationName": "None (Playtest Open)",
+      "unlockGold": 0,
       "description": "Gilded burial galleries with 15% curse risk on eligible relics.",
       "plannedTheme": "Gilded burial galleries, frescoed halls & armored noble wraiths",
       "tileConfig": {
@@ -64,7 +64,7 @@
         "puzzleLength": 5,
         "tombSteps": 8,
         "tombWindow": 1.38,
-        "summary": "Decoy-glyph puzzles, dual trap plates, longer curse trials"
+        "summary": "Flame-grates, swinging pendulums, Three-Plinth Gauntlet, gilded guardians & 8-step trials"
       }
     },
     {

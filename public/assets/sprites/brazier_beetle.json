@@ -1,0 +1,45 @@
+{
+  "name": "brazier_beetle",
+  "cellW": 160,
+  "cellH": 144,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 640,
+  "sheetH": 432,
+  "anchorX": 80,
+  "anchorY": 140,
+  "bodyHeight": 86.2,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 9,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 14,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 10,
+      "loop": "once"
+    },
+    "death": {
+      "start": 8,
+      "count": 4,
+      "fps": 11,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 4,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

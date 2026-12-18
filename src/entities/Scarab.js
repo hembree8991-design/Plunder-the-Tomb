@@ -244,6 +244,185 @@ export const ENEMY_DEFS = {
     deathDuration: 0.55,
     inflictsDamp: true,
   },
+  brazier_beetle: {
+    sheet: "brazier_beetle",
+    w: 32,
+    h: 22,
+    drawH: 36,
+    hp: 3,
+    patrolSpeed: 96,
+    chaseSpeed: 168,
+    detectX: 280,
+    detectY: 96,
+    damage: 1,
+    knockX: 260,
+    knockY: -240,
+    knockResist: 0.9,
+    attackRange: 44,
+    attackDuration: 0.42,
+    attackHitAt: 0.34,
+    attackCooldown: 1.1,
+    ranged: false,
+    explodeOnAttack: true,
+    explodeOnDeath: true,
+    explodeRadius: 68,
+    deathDuration: 0.45,
+  },
+  painted_ushabti: {
+    sheet: "painted_ushabti",
+    w: 28,
+    h: 52,
+    drawH: 68,
+    hp: 5,
+    patrolSpeed: 54,
+    chaseSpeed: 158,
+    detectX: 270,
+    detectY: 112,
+    damage: 2,
+    knockX: 320,
+    knockY: -260,
+    knockResist: 0.72,
+    attackRange: 64,
+    attackDuration: 0.52,
+    attackHitAt: 0.22,
+    attackCooldown: 1.05,
+    ranged: false,
+    startsDormant: true,
+    wakeDuration: 0.45,
+    deathDuration: 0.55,
+  },
+  censer_mummy: {
+    sheet: "censer_mummy",
+    w: 30,
+    h: 52,
+    drawH: 70,
+    hp: 6,
+    patrolSpeed: 50,
+    chaseSpeed: 98,
+    detectX: 285,
+    detectY: 108,
+    damage: 2,
+    knockX: 330,
+    knockY: -280,
+    knockResist: 0.65,
+    attackRange: 72,
+    attackDuration: 0.62,
+    attackHitAt: 0.28,
+    attackCooldown: 1.15,
+    ranged: false,
+    fieryMelee: true,
+    deathDuration: 0.6,
+  },
+  bastet_dancer: {
+    sheet: "bastet_dancer",
+    w: 28,
+    h: 50,
+    drawH: 68,
+    hp: 5,
+    patrolSpeed: 88,
+    chaseSpeed: 172,
+    detectX: 320,
+    detectY: 132,
+    damage: 1,
+    knockX: 290,
+    knockY: -260,
+    knockResist: 0.85,
+    attackRange: 58,
+    attackDuration: 0.44,
+    attackHitAt: 0.16,
+    attackCooldown: 0.95,
+    ranged: false,
+    pouncer: true,
+    pounceRange: 190,
+    pounceTelegraph: 0.42,
+    pounceVx: 320,
+    pounceVy: -310,
+    deathDuration: 0.55,
+  },
+  enhanced_bastet_dancer: {
+    sheet: "bastet_dancer",
+    enhanced: true,
+    w: 32,
+    h: 54,
+    drawH: 76,
+    hp: 10,
+    patrolSpeed: 108,
+    chaseSpeed: 225,
+    detectX: 9999,
+    detectY: 9999,
+    damage: 2,
+    knockX: 350,
+    knockY: -300,
+    knockResist: 0.6,
+    attackRange: 64,
+    attackDuration: 0.36,
+    attackHitAt: 0.12,
+    attackCooldown: 0.68,
+    ranged: false,
+    pouncer: true,
+    pounceRange: 250,
+    pounceTelegraph: 0.17, // 0.25s faster than standard bastet_dancer
+    pounceVx: 390,
+    pounceVy: -330,
+    startsPerched: true,
+    infiniteChase: true,
+    deathDuration: 0.55,
+  },
+  gilded_sphinx: {
+    sheet: "gilded_sphinx",
+    w: 44,
+    h: 56,
+    drawH: 82,
+    hp: 8,
+    patrolSpeed: 64,
+    chaseSpeed: 134,
+    detectX: 360,
+    detectY: 140,
+    damage: 2,
+    knockX: 360,
+    knockY: -290,
+    knockResist: 0.58,
+    attackRange: 135,
+    rangedMinX: 136,
+    rangedMaxX: 340,
+    attackDuration: 0.58,
+    attackHitAt: 0.26,
+    fireAt: 0.24,
+    attackCooldown: 1.55,
+    ranged: false,
+    hybridFireBreath: true,
+    projectileSpeed: 330,
+    projectileKind: "solar_fire",
+    deathDuration: 0.65,
+  },
+  elite_gilded_sphinx: {
+    sheet: "gilded_sphinx",
+    elite: true,
+    w: 52,
+    h: 66,
+    drawH: 98,
+    hp: 26,
+    patrolSpeed: 76,
+    chaseSpeed: 158,
+    detectX: 420,
+    detectY: 170,
+    damage: 2,
+    knockX: 400,
+    knockY: -320,
+    knockResist: 0.42,
+    attackRange: 155,
+    rangedMinX: 156,
+    rangedMaxX: 380,
+    attackDuration: 0.52,
+    attackHitAt: 0.22,
+    fireAt: 0.2,
+    attackCooldown: 1.25,
+    ranged: false,
+    hybridFireBreath: true,
+    projectileSpeed: 360,
+    projectileKind: "solar_fire",
+    deathDuration: 0.72,
+  },
 };
 
 let _nextScarabId = 1;
@@ -255,6 +434,7 @@ export class Scarab {
     const def = ENEMY_DEFS[kind] || ENEMY_DEFS.scarab;
     this.def = def;
     this.isElite = Boolean(def.elite);
+    this.isEnhanced = Boolean(def.enhanced);
     this.sheet = def.sheet;
     this.x = x;
     this.y = y; // center-bottom
@@ -262,7 +442,7 @@ export class Scarab {
     this.h = def.h;
     this.drawH = def.drawH;
     this.facing = Math.random() < 0.5 ? 1 : -1;
-    this.vx = this.facing * def.patrolSpeed;
+    this.vx = def.startsDormant || def.startsPerched ? 0 : this.facing * def.patrolSpeed;
     this.vy = 0;
 
     this.hp = def.hp;
@@ -270,13 +450,14 @@ export class Scarab {
     this.damage = def.damage;
     this.knockResist = def.knockResist;
     this.roomId = roomId;
+    this.plinthRoomId = null;
 
     this.onGround = false;
     this.stunTimer = 0;
     this.hurtFlash = 0;
     this.fallStartY = y;
     this.animTimer = Math.random() * 10;
-    this.animState = "walk";
+    this.animState = def.startsPerched ? "perch" : def.startsDormant ? "idle" : "walk";
     this.animTime = Math.random() * 2;
     this.chasing = false;
     this.attackAnimTimer = 0;
@@ -289,6 +470,24 @@ export class Scarab {
     this.burnCooldown = 0;
     this._shrapnelCooldown = 0;
     this.hopTimer = 0.4 + Math.random() * 0.6;
+    this.dormant = Boolean(def.startsDormant);
+    this.wakingTimer = 0;
+    this.perched = Boolean(def.startsPerched);
+    this.pounceTelegraphTimer = 0;
+    this.pounceActive = false;
+    this.fireBreathMode = false;
+    this._deathExploded = false;
+  }
+
+  wakeFromPerch() {
+    if (!this.perched) return;
+    this.perched = false;
+    this.chasing = true;
+    this.onGround = false;
+    this.vy = -120;
+    this.pounceTelegraphTimer = 0.08;
+    this.animState = "telegraph";
+    this.animTime = 0;
   }
 
   get cx() {
@@ -325,6 +524,13 @@ export class Scarab {
 
   takeDamage(amount, knockX, knockY) {
     if (!this.alive) return false;
+    if (this.perched) return false;
+    if (this.dormant) {
+      this.dormant = false;
+      this.wakingTimer = this.def.wakeDuration || 0.4;
+      this.animState = "wake";
+      this.animTime = 0;
+    }
     this.hp -= amount;
     this.hurtFlash = 0.16;
     this.vx = knockX * this.knockResist;
@@ -357,6 +563,17 @@ export class Scarab {
     }
 
     if (this.dying) {
+      if (this.def.explodeOnDeath && !this._deathExploded) {
+        this._deathExploded = true;
+        onEnemyEvent?.({
+          type: "explode",
+          x: this.cx,
+          y: this.cy,
+          radius: this.def.explodeRadius || 68,
+          damage: this.def.damage || 1,
+          enemy: this,
+        });
+      }
       this.deathTimer -= dt;
       this.animTime += dt;
       this.vx *= Math.max(0, 1 - dt * 8);
@@ -388,6 +605,17 @@ export class Scarab {
     }
 
     const def = this.def;
+    if (this.perched) {
+      this.vx = 0;
+      this.vy = 0;
+      if (player) {
+        this.facing = player.x >= this.x ? 1 : -1;
+      }
+      this.animState = "perch";
+      this.animTime += dt;
+      return;
+    }
+
     if (this.attackCooldownTimer > 0) {
       this.attackCooldownTimer = Math.max(0, this.attackCooldownTimer - dt);
     }
@@ -395,10 +623,63 @@ export class Scarab {
       this.attackAnimTimer = Math.max(0, this.attackAnimTimer - dt);
     }
 
-    if (this.stunTimer > 0) {
+    if (this.dormant) {
+      this.vx = 0;
+      const dx = player.x - this.x;
+      const dy = Math.abs(player.y - this.y);
+      if (Math.abs(dx) < def.detectX && dy < def.detectY) {
+        this.dormant = false;
+        this.facing = dx >= 0 ? 1 : -1;
+        this.wakingTimer = def.wakeDuration || 0.45;
+        this.animState = "wake";
+        this.animTime = 0;
+      } else {
+        this.animState = "idle";
+        this.animTime += dt;
+        // Still apply gravity to stay grounded
+        this.vy = Math.min(760, this.vy + 1300 * dt);
+        const ty = Math.floor((this.y + this.vy * dt) / TILE);
+        const tx = Math.floor(this.x / TILE);
+        if (tileMap.isSolid(tx, ty) || tileMap.isPlatform(tx, ty)) {
+          this.y = ty * TILE;
+          this.vy = 0;
+          this.onGround = true;
+        } else {
+          this.y += this.vy * dt;
+        }
+        return;
+      }
+    }
+
+    if (this.wakingTimer > 0) {
+      this.wakingTimer = Math.max(0, this.wakingTimer - dt);
+      this.vx = 0;
+      this.animState = "wake";
+      this.animTime += dt;
+      return;
+    }
+
+    if (this.pounceTelegraphTimer > 0) {
+      this.pounceTelegraphTimer = Math.max(0, this.pounceTelegraphTimer - dt);
+      this.vx *= Math.max(0, 1 - dt * 10);
+      this.facing = player.x >= this.x ? 1 : -1;
+      if (this.pounceTelegraphTimer <= 0) {
+        this.pounceActive = true;
+        this.vx = this.facing * (def.pounceVx || 320);
+        this.vy = def.pounceVy || -310;
+        this.onGround = false;
+        this.attackCooldownTimer = def.attackCooldown;
+        this.animState = "pounce";
+        this.animTime = 0;
+      } else {
+        this.animState = "telegraph";
+        this.animTime += dt;
+      }
+    } else if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
       this.attackAnimTimer = 0;
       this.attackTriggered = false;
+      this.pounceActive = false;
       this.chasing = false;
       this.vx *= Math.max(0, 1 - dt * 8);
     } else if (this.attackAnimTimer > 0) {
@@ -412,10 +693,10 @@ export class Scarab {
           : player;
 
       if (!this.attackTriggered) {
-        if (def.ranged && elapsed >= def.fireAt) {
+        if ((def.ranged || this.fireBreathMode) && elapsed >= def.fireAt) {
           this.attackTriggered = true;
-          const sx = this.x + this.facing * 14;
-          const sy = this.y - 22;
+          const sx = this.x + this.facing * (this.kind.includes("sphinx") ? 28 : 14);
+          const sy = this.y - (this.kind.includes("sphinx") ? 40 : 22);
           const dx = target.cx - sx;
           const dy = target.cy - sy;
           const rawAngle = Math.atan2(dy, dx);
@@ -423,7 +704,7 @@ export class Scarab {
           let rel = rawAngle - baseAngle;
           while (rel > Math.PI) rel -= Math.PI * 2;
           while (rel < -Math.PI) rel += Math.PI * 2;
-          rel = Math.max(-0.38, Math.min(0.38, rel));
+          rel = Math.max(-0.42, Math.min(0.42, rel));
           const aim = baseAngle + rel;
           onEnemyEvent?.({
             type: "spit",
@@ -434,20 +715,51 @@ export class Scarab {
             projectileKind: def.projectileKind || "venom",
             enemy: this,
           });
-        } else if (!def.ranged && def.attackRange > 0 && elapsed >= def.attackHitAt) {
+        } else if (!def.ranged && !this.fireBreathMode && def.attackRange > 0 && elapsed >= def.attackHitAt) {
           this.attackTriggered = true;
-          if (
-            this.kind === "anubis" ||
-            this.kind === "croc" ||
-            this.kind === "spearcroc" ||
-            this.kind === "elite_spearcroc"
-          ) {
-            this.vx = this.facing * def.chaseSpeed * 0.6;
+          if (def.explodeOnAttack) {
+            this._deathExploded = true;
+            this.hp = 0;
+            this._beginDeath();
+            onEnemyEvent?.({
+              type: "explode",
+              x: this.cx,
+              y: this.cy,
+              radius: def.explodeRadius || 68,
+              damage: def.damage || 1,
+              enemy: this,
+            });
+          } else {
+            if (
+              this.kind === "anubis" ||
+              this.kind === "croc" ||
+              this.kind === "spearcroc" ||
+              this.kind === "elite_spearcroc" ||
+              this.kind === "painted_ushabti" ||
+              this.kind === "gilded_sphinx" ||
+              this.kind === "elite_gilded_sphinx"
+            ) {
+              this.vx = this.facing * def.chaseSpeed * 0.72;
+            }
+            onEnemyEvent?.({ type: "melee_strike", enemy: this });
           }
-          onEnemyEvent?.({ type: "melee_strike", enemy: this });
         }
       }
       this.vx *= Math.max(0, 1 - dt * 7);
+    } else if (this.pounceActive) {
+      // Mid-air pounce lunge checks for slash strike near player
+      const absDx = Math.abs(player.x - this.x);
+      const absDy = Math.abs(player.y - this.y);
+      if (absDx <= (def.attackRange || 60) && absDy < 54) {
+        this.pounceActive = false;
+        this.attackAnimTimer = def.attackDuration;
+        this.attackTriggered = false;
+        this.fireBreathMode = false;
+        this.animState = "attack";
+        this.animTime = 0;
+      } else if (this.onGround && Math.abs(this.vy) < 1) {
+        this.pounceActive = false;
+      }
     } else if (this.onGround) {
       const target =
         decoy &&
@@ -459,14 +771,66 @@ export class Scarab {
       const dx = target.x - this.x;
       const dy = Math.abs(target.y - this.y);
       const absDx = Math.abs(dx);
-      const chasing = absDx < def.detectX && dy < def.detectY;
+      const chasing = Boolean(def.infiniteChase) || (absDx < def.detectX && dy < def.detectY);
       this.chasing = chasing;
 
-      if (chasing && def.ranged) {
+      if (chasing && def.hybridFireBreath) {
+        if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
+        if (
+          this.attackCooldownTimer <= 0 &&
+          absDx >= (def.rangedMinX || 136) &&
+          absDx <= (def.rangedMaxX || 340) &&
+          dy < 150
+        ) {
+          this.fireBreathMode = true;
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.vx = 0;
+          this.animState = "fire_breath";
+          this.animTime = 0;
+        } else if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.fireBreathMode = false;
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.vx = this.facing * def.chaseSpeed * 0.45;
+          this.vy = -210;
+          this.onGround = false;
+          this.animState = "attack";
+          this.animTime = 0;
+        } else {
+          this.vx = this.facing * def.chaseSpeed;
+        }
+      } else if (chasing && def.pouncer) {
+        if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
+        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.fireBreathMode = false;
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.vx = 0;
+          this.animState = "attack";
+          this.animTime = 0;
+        } else if (
+          this.attackCooldownTimer <= 0 &&
+          absDx > def.attackRange &&
+          absDx <= (def.pounceRange || 190) &&
+          (def.infiniteChase || dy < 120)
+        ) {
+          this.pounceTelegraphTimer = def.pounceTelegraph ?? 0.42;
+          this.vx = 0;
+          this.animState = "telegraph";
+          this.animTime = 0;
+        } else {
+          this.vx = this.facing * def.chaseSpeed;
+        }
+      } else if (chasing && def.ranged) {
         if (absDx > 8) {
           this.facing = dx >= 0 ? 1 : -1;
         }
         if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.fireBreathMode = false;
           this.attackAnimTimer = def.attackDuration;
           this.attackCooldownTimer = def.attackCooldown;
           this.attackTriggered = false;
@@ -488,6 +852,7 @@ export class Scarab {
           this.facing = dx >= 0 ? 1 : -1;
         }
         if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.fireBreathMode = false;
           this.attackAnimTimer = def.attackDuration;
           this.attackCooldownTimer = def.attackCooldown;
           this.attackTriggered = false;
@@ -618,13 +983,19 @@ export class Scarab {
     const nextAnimState =
       this.stunTimer > 0
         ? "stun"
-        : this.attackAnimTimer > 0
-          ? "attack"
-          : Math.abs(this.vx) < 8 && (this.kind === "anubis" || this.kind === "mummy")
-            ? "idle"
-            : this.chasing
-              ? "chase"
-              : "walk";
+        : this.pounceTelegraphTimer > 0
+          ? "telegraph"
+          : this.pounceActive
+            ? "pounce"
+            : this.attackAnimTimer > 0
+              ? this.fireBreathMode
+                ? "fire_breath"
+                : "attack"
+              : Math.abs(this.vx) < 8 && (this.kind === "anubis" || this.kind === "mummy" || this.kind === "gilded_sphinx" || this.kind === "elite_gilded_sphinx")
+                ? "idle"
+                : this.chasing
+                  ? "chase"
+                  : "walk";
     if (nextAnimState !== this.animState) {
       this.animState = nextAnimState;
       this.animTime = 0;

@@ -1,0 +1,21 @@
+{
+  "name": "swinging_blade",
+  "cellW": 224,
+  "cellH": 256,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1344,
+  "sheetH": 256,
+  "anchorX": 112,
+  "anchorY": 6,
+  "bodyHeight": 168.82,
+  "clips": {
+    "swing": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "pingpong"
+    }
+  }
+}

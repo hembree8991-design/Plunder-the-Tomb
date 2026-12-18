@@ -1,0 +1,45 @@
+{
+  "name": "fire_grates",
+  "cellW": 128,
+  "cellH": 256,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 768,
+  "sheetH": 256,
+  "anchorX": 64,
+  "anchorY": 252,
+  "bodyHeight": 31.08,
+  "clips": {
+    "dormant": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "telegraph": {
+      "start": 1,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "ignite": {
+      "start": 2,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "active": {
+      "start": 3,
+      "count": 2,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "cooldown": {
+      "start": 5,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

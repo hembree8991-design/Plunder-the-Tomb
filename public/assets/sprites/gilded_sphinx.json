@@ -1,0 +1,57 @@
+{
+  "name": "gilded_sphinx",
+  "cellW": 224,
+  "cellH": 168,
+  "cols": 4,
+  "rows": 4,
+  "frameCount": 16,
+  "sheetW": 896,
+  "sheetH": 672,
+  "anchorX": 112,
+  "anchorY": 164,
+  "bodyHeight": 138.55,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "fire_breath": {
+      "start": 1,
+      "count": 3,
+      "fps": 8,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 4,
+      "count": 4,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 4,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 8,
+      "count": 4,
+      "fps": 10,
+      "loop": "once"
+    },
+    "death": {
+      "start": 12,
+      "count": 4,
+      "fps": 7,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 12,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

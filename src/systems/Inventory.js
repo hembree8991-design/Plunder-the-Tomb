@@ -88,7 +88,7 @@ export class Inventory {
       "identifier",
       "unknown_chest",
     ]);
-    this.unlockedStratum = 2; // Playtest: Stage 2 open without restrictions
+    this.unlockedStratum = 3; // Playtest: Stages 1-3 open without cost
     this.selectedStratum = 1;
     this._nextUid = 1;
     this.refreshShopStock();
@@ -182,15 +182,24 @@ export class Inventory {
     return list[1] || list[0];
   }
 
-  createRelicInstance(relicDef, stratumDef, rng = Math.random) {
+  createRelicInstance(
+    relicDef,
+    stratumDef,
+    rng = Math.random,
+    { forceCursed = false, forbidCursed = false } = {},
+  ) {
     const condition = this._rollCondition(rng);
     const cleanSeconds =
       this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
-    const value = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
+    const baseValue = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
     const curseRate =
       stratumDef?.curseChance || stratumDef?.testCurseChance || 0;
-    const cursed =
-      Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
+    const cursed = forceCursed
+      ? true
+      : forbidCursed
+        ? false
+        : Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
+    const value = forceCursed ? Math.round(baseValue * 1.35) : baseValue;
     const curseList = this.relicsData.curses || [];
     const curseDef =
       cursed && curseList.length > 0
@@ -231,6 +240,8 @@ export class Inventory {
       guaranteedGilded = false,
       gildedChance = DEFAULT_PASSIVE_RELIC_CHANCE,
       minRarity = null,
+      forceCursed = false,
+      forbidCursed = false,
       rng = Math.random,
     } = {},
   ) {
@@ -284,7 +295,10 @@ export class Inventory {
     }
 
     const def = chosenPool[Math.floor(rng() * chosenPool.length)];
-    return this.createRelicInstance(def, stratumDef, rng);
+    return this.createRelicInstance(def, stratumDef, rng, {
+      forceCursed,
+      forbidCursed,
+    });
   }
 
   getSatchelUsedSlots() {

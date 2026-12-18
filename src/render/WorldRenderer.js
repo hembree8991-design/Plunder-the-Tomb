@@ -30,6 +30,13 @@ const ROOM_THEMES = {
     wash: "rgba(0, 180, 200, 0.08)",
     shape: "drop",
   },
+  PLINTH_GAUNTLET: {
+    color: "#f2c94c",
+    dark: "#6b2d14",
+    glow: "rgba(242, 201, 76, 0.44)",
+    wash: "rgba(214, 120, 42, 0.08)",
+    shape: "star",
+  },
   EXTRACTION: {
     color: "#f2c94c",
     dark: "#7a5f14",
@@ -1294,13 +1301,18 @@ export class WorldRenderer {
     ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
 
     const isStage2 = tomb.stratum === 2;
-    const bgImg = this.atlas?.getImage(isStage2 ? "stage2_bg" : "pyramid_bg");
-    const bgPat = isStage2
-      ? this.atlas?.getStage2BgPattern(ctx)
-      : this.atlas?.getPyramidBgPattern(ctx);
+    const isStage3 = tomb.stratum === 3;
+    const bgImg = this.atlas?.getImage(
+      isStage3 ? "stage3_bg" : isStage2 ? "stage2_bg" : "pyramid_bg",
+    );
+    const bgPat = isStage3
+      ? this.atlas?.getStage3BgPattern(ctx)
+      : isStage2
+        ? this.atlas?.getStage2BgPattern(ctx)
+        : this.atlas?.getPyramidBgPattern(ctx);
     if (bgPat && bgImg) {
       ctx.save();
-      const pScale = isStage2 ? 0.68 : 0.62;
+      const pScale = isStage3 ? 0.68 : isStage2 ? 0.68 : 0.62;
       const tw = bgImg.width || 1024;
       const th = bgImg.height || 576;
       const offX = -((camera.x * 0.42) % (tw * pScale));
@@ -1316,8 +1328,12 @@ export class WorldRenderer {
       );
       ctx.restore();
 
-      // Subtle dark slate veil so carved hieroglyphs stay rich while player/loot/walls pop cleanly
-      ctx.fillStyle = isStage2 ? "rgba(16, 20, 26, 0.50)" : "rgba(22, 24, 30, 0.56)";
+      // Subtle dark veil so carved murals stay rich while player/loot/walls pop cleanly
+      ctx.fillStyle = isStage3
+        ? "rgba(22, 16, 12, 0.50)"
+        : isStage2
+          ? "rgba(16, 20, 26, 0.50)"
+          : "rgba(22, 24, 30, 0.56)";
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     }
 
@@ -1372,7 +1388,11 @@ export class WorldRenderer {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
         continue;
       }
-      ctx.fillStyle = isStage2 ? "rgba(45, 118, 126, 0.28)" : "rgba(158, 130, 90, 0.25)";
+      ctx.fillStyle = isStage3
+        ? "rgba(218, 168, 72, 0.28)"
+        : isStage2
+          ? "rgba(45, 118, 126, 0.28)"
+          : "rgba(158, 130, 90, 0.25)";
       ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
       ctx.strokeStyle = "rgba(30, 22, 16, 0.35)";
       ctx.lineWidth = 2;
@@ -1384,7 +1404,7 @@ export class WorldRenderer {
       if (b.x < rect.left || b.x > rect.right || b.y < rect.top || b.y > rect.bottom) {
         continue;
       }
-      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05, isStage2);
+      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05, isStage2, isStage3);
     }
 
     // Decorative tomb props (floor-resting and ceiling-hanging)
@@ -1414,7 +1434,7 @@ export class WorldRenderer {
 
     // Puzzle room features (Obelisk & 3 Simon Says glyph tiles)
     for (const pr of tomb.puzzleRooms) {
-      this._drawPuzzleRoom(ctx, pr, time, isStage2);
+      this._drawPuzzleRoom(ctx, pr, time, isStage2, isStage3);
     }
 
     // Locked Tomb quick-reaction trial rooms
@@ -1424,6 +1444,13 @@ export class WorldRenderer {
 
     // Rising-Tide Treasury floor drain grates (behind water & player)
     this._drawRisingTideDrains(ctx, tomb, rect, time);
+
+    // Stage 3 Three-Plinth Treasure Gauntlet pedestals & brass cages
+    this._drawPlinthGauntletRooms(ctx, tomb, rect, time);
+
+    // Stage 3 Brazier Flame-Grates & Swinging Bronze Pendulums
+    this._drawFlameGrates(ctx, tomb, rect, time);
+    this._drawPendulums(ctx, tomb, rect, time);
 
     // Extraction Rope & Sunlight Beam
     this._drawExtractionRope(ctx, tomb.extractionRope, time);
@@ -1438,7 +1465,16 @@ export class WorldRenderer {
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
-          if (isStage2) {
+          if (isStage3) {
+            ctx.fillStyle =
+              t === TILES.BEDROCK
+                ? "#221914"
+                : h > 0.65
+                  ? "#543e2d"
+                  : h > 0.28
+                    ? "#423023"
+                    : "#35261c";
+          } else if (isStage2) {
             ctx.fillStyle =
               t === TILES.BEDROCK
                 ? "#12242a"
@@ -1461,7 +1497,9 @@ export class WorldRenderer {
 
           // Top highlight if air is above
           if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            if (isStage2) {
+            if (isStage3) {
+              ctx.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
+            } else if (isStage2) {
               ctx.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
             } else {
               ctx.fillStyle =
@@ -1474,9 +1512,9 @@ export class WorldRenderer {
           ctx.lineWidth = 1.5;
           ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
         } else if (t === TILES.PLATFORM) {
-          ctx.fillStyle = isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
+          ctx.fillStyle = isStage3 ? "#5e2028" : isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
           ctx.fillRect(wx, wy, TILE, 9);
-          ctx.fillStyle = isStage2 ? "#e5b84b" : PALETTE.tombAmber;
+          ctx.fillStyle = isStage3 ? "#f2c94c" : isStage2 ? "#e5b84b" : PALETTE.tombAmber;
           ctx.fillRect(wx + 2, wy + 2, TILE - 4, 2);
           ctx.strokeStyle = PALETTE.ink;
           ctx.lineWidth = 1.8;
@@ -1500,7 +1538,19 @@ export class WorldRenderer {
           ctx.fillRect(wx + 14, wy + 11, 2, 3);
           ctx.fillRect(wx + 25, wy + 11, 2, 3);
         } else if (t === TILES.DOOR_LOCKED) {
-          if (isStage2) {
+          if (isStage3) {
+            ctx.fillStyle = "#2b1a14";
+            ctx.fillRect(wx, wy, TILE, TILE);
+            ctx.fillStyle = "#d9a94e";
+            ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+            ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+            ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+            ctx.fillStyle = "#8c1d2c";
+            ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
+            ctx.strokeStyle = PALETTE.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+          } else if (isStage2) {
             ctx.fillStyle = "#142c33";
             ctx.fillRect(wx, wy, TILE, TILE);
             ctx.fillStyle = "#2d5a63";
@@ -1794,18 +1844,18 @@ export class WorldRenderer {
     }
   }
 
-  _drawPuzzleRoom(ctx, pr, time, isStage2 = false) {
+  _drawPuzzleRoom(ctx, pr, time, isStage2 = false, isStage3 = false) {
     // Obelisk
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    const obeliskImg = isStage2 ? null : this.atlas?.getImage("prop_obelisk");
+    const obeliskImg = isStage2 || isStage3 ? null : this.atlas?.getImage("prop_obelisk");
     if (obeliskImg) {
       const dh = 74;
       const dw = (obeliskImg.width / obeliskImg.height) * dh;
       ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
     } else {
-      ctx.fillStyle = isStage2 ? "#2d5a63" : PALETTE.tombSandstone;
-      ctx.strokeStyle = PALETTE.ink;
+      ctx.fillStyle = isStage3 ? "#2b211e" : isStage2 ? "#2d5a63" : PALETTE.tombSandstone;
+      ctx.strokeStyle = isStage3 ? "#f2c94c" : PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ox - 12, oy);
@@ -1816,8 +1866,8 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (isStage2) {
-        ctx.strokeStyle = "#5bb8a9";
+      if (isStage2 || isStage3) {
+        ctx.strokeStyle = isStage3 ? "#f2c94c" : "#5bb8a9";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(ox - 7, oy - 4);
@@ -1832,9 +1882,11 @@ export class WorldRenderer {
         ? PALETTE.curseEmerald
         : pr.state === "failed"
           ? "#5a3236"
-          : isStage2
-            ? "#00d2d3"
-            : PALETTE.verdigris;
+          : isStage3
+            ? "#f2c94c"
+            : isStage2
+              ? "#00d2d3"
+              : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
@@ -2336,8 +2388,268 @@ export class WorldRenderer {
     ctx.stroke();
   }
 
-  _drawBrazier(ctx, x, y, time, isStage2 = false) {
+  _drawPlinthGauntletRooms(ctx, tomb, rect, time) {
+    if (!tomb.plinthGauntlets) return;
+    for (const pg of tomb.plinthGauntlets) {
+      if (
+        pg.x + pg.w < rect.left - 80 ||
+        pg.x > rect.right + 80 ||
+        pg.y + pg.h < rect.top - 80 ||
+        pg.y > rect.bottom + 80
+      ) {
+        continue;
+      }
+
+      // Room banner hint at top above pedestals
+      ctx.save();
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = pg.triggered ? "rgba(255, 190, 120, 0.9)" : "rgba(242, 201, 76, 0.85)";
+      ctx.fillText(
+        pg.triggered ? "ESCAPE TO THE OPEN SHAFT ▶" : "PICK ONE — LOCK THE REST",
+        pg.x + 13.5 * TILE,
+        pg.y + 1.15 * TILE,
+      );
+      ctx.restore();
+
+      for (const pl of pg.plinths) {
+        const px = pl.x;
+        const fy = pl.floorY;
+        const ty = pl.topY;
+
+        // Overhead brass cage suspended on taut chain (slams down when locked)
+        const cageRestY = pg.y + 18;
+        const cageBotY = pl.locked
+          ? cageRestY + (fy - cageRestY) * Math.min(1, pl.cageAnim * pl.cageAnim)
+          : cageRestY + 34 + Math.sin(time * 2.2 + pl.index) * 1.5;
+
+        ctx.strokeStyle = "#8a6d3b";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px, pg.y);
+        ctx.lineTo(px, cageBotY - 58);
+        ctx.stroke();
+
+        // Gilded pressure pedestal base
+        ctx.fillStyle = "#4d3820";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.fillRect(px - 22, ty, 44, fy - ty);
+        ctx.strokeRect(px - 22, ty, 44, fy - ty);
+
+        // Glowing tier band & top plate
+        ctx.fillStyle = pl.color;
+        ctx.fillRect(px - 24, ty - 2, 48, 6);
+        ctx.strokeRect(px - 24, ty - 2, 48, 6);
+
+        ctx.fillStyle = "#f2c94c";
+        ctx.fillRect(px - 18, ty + 8, 36, 3);
+
+        // Soft aura beneath active (unpicked) pedestal
+        if (!pg.triggered) {
+          const glow = ctx.createRadialGradient(px, ty - 14, 4, px, ty - 14, 34);
+          glow.addColorStop(0, `${pl.color}55`);
+          glow.addColorStop(1, `${pl.color}00`);
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(px, ty - 14, 34, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Color-coded tier tag directly beneath the pedestal lip
+        ctx.fillStyle = "rgba(24, 16, 12, 0.88)";
+        ctx.fillRect(px - 24, fy - 15, 48, 12);
+        ctx.fillStyle = pl.color;
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(pl.label, px, fy - 6);
+
+        // Locked relic preview behind slammed brass bars
+        if (pl.locked && pl.lockedRelic) {
+          const iconKey = pl.lockedRelic.cursed
+            ? "relic_cursed"
+            : pl.lockedRelic.rarity === "mythic"
+              ? "relic_mythic"
+              : "relic_royal";
+          const img = this.atlas?.getImage(iconKey);
+          if (img) {
+            ctx.save();
+            ctx.globalAlpha = 0.65;
+            const sc = Math.min(28 / img.width, 28 / img.height);
+            const dw = img.width * sc;
+            const dh = img.height * sc;
+            ctx.drawImage(img, px - dw * 0.5, ty - dh - 4, dw, dh);
+            ctx.restore();
+          }
+        }
+
+        // Brass cage body (bars + top & bottom rings)
+        const cageTopY = cageBotY - 58;
+        ctx.strokeStyle = pl.locked ? "#f2c94c" : "#b8904a";
+        ctx.lineWidth = 3;
+        ctx.fillStyle = "rgba(30, 20, 12, 0.24)";
+        ctx.fillRect(px - 24, cageTopY, 48, 58);
+        ctx.strokeRect(px - 24, cageTopY, 48, 58);
+        for (const bx of [-14, -5, 5, 14]) {
+          ctx.beginPath();
+          ctx.moveTo(px + bx, cageTopY);
+          ctx.lineTo(px + bx, cageBotY);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#5c431f";
+        ctx.fillRect(px - 26, cageTopY - 3, 52, 6);
+      }
+
+      // Exit shaft glow marker on far right so players always spot the escape lane
+      const exX = pg.exitShaftX + pg.exitShaftW * 0.5;
+      const exGrad = ctx.createLinearGradient(exX, pg.y + pg.h - 110, exX, pg.y + pg.h);
+      exGrad.addColorStop(0, "rgba(242, 201, 76, 0)");
+      exGrad.addColorStop(1, "rgba(242, 201, 76, 0.28)");
+      ctx.fillStyle = exGrad;
+      ctx.fillRect(pg.exitShaftX, pg.y + pg.h - 110, pg.exitShaftW, 110);
+    }
+  }
+
+  _drawFlameGrates(ctx, tomb, rect, time) {
+    if (!tomb.flameGrates) return;
+    const ready = this.atlas?.isSheetReady("fire_grates");
+    for (const g of tomb.flameGrates) {
+      if (
+        g.x < rect.left - 80 ||
+        g.x > rect.right + 80 ||
+        g.floorY < rect.top - 140 ||
+        g.floorY > rect.bottom + 80
+      ) {
+        continue;
+      }
+
+      if (g.state === "active") {
+        const glow = ctx.createRadialGradient(g.x, g.floorY - 36, 8, g.x, g.floorY - 36, 56);
+        glow.addColorStop(0, "rgba(255, 150, 40, 0.42)");
+        glow.addColorStop(1, "rgba(255, 80, 10, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(g.x, g.floorY - 36, 56, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (g.state === "telegraph") {
+        ctx.fillStyle = "rgba(255, 95, 35, 0.26)";
+        ctx.fillRect(g.x - 18, g.floorY - 14, 36, 14);
+      }
+
+      if (ready) {
+        const frame =
+          g.state === "dormant"
+            ? 0
+            : g.state === "telegraph"
+              ? 1
+              : g.state === "active"
+                ? Math.floor(time * 10) % 2 === 0
+                  ? 3
+                  : 4
+                : 5;
+        this.atlas.drawFrame(ctx, "fire_grates", frame, g.x, g.floorY + 2, 16, false);
+      } else {
+        ctx.fillStyle = g.state === "active" ? "#ff7722" : g.state === "telegraph" ? "#c94a38" : "#44362e";
+        ctx.fillRect(g.x - 18, g.floorY - 10, 36, 10);
+        if (g.state === "active") {
+          ctx.fillStyle = "#ffcc44";
+          ctx.fillRect(g.x - 12, g.floorY - g.h, 24, g.h - 10);
+        }
+      }
+    }
+  }
+
+  _drawPendulums(ctx, tomb, rect, time) {
+    if (!tomb.pendulums) return;
+    const ready = this.atlas?.isSheetReady("swinging_blade");
+    for (const p of tomb.pendulums) {
+      if (
+        p.pivotX < rect.left - 220 ||
+        p.pivotX > rect.right + 220 ||
+        p.pivotY > rect.bottom + 80
+      ) {
+        continue;
+      }
+
+      if (p.latched) {
+        // Draw taut ceiling latch chain holding blade high
+        ctx.save();
+        ctx.strokeStyle = "#d9a94e";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p.pivotX - 110, p.pivotY + 2);
+        ctx.lineTo(p.bladeX, p.bladeY - 16);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (p.snapFlash > 0) {
+        ctx.strokeStyle = `rgba(255, 220, 120, ${(p.snapFlash / 0.35).toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.pivotX, p.pivotY + 8, 20 + (0.35 - p.snapFlash) * 60, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (ready) {
+        const norm = Math.max(-1, Math.min(1, p.angle / Math.max(0.01, p.maxArc)));
+        const frame = Math.max(0, Math.min(5, Math.round(((norm + 1) * 0.5) * 5)));
+        this.atlas.drawFrame(
+          ctx,
+          "swinging_blade",
+          frame,
+          p.pivotX,
+          p.pivotY,
+          p.length + 14,
+          false,
+        );
+      } else {
+        ctx.strokeStyle = "#6e5a3f";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(p.pivotX, p.pivotY);
+        ctx.lineTo(p.bladeX, p.bladeY);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(p.bladeX, p.bladeY);
+        ctx.rotate(-p.angle);
+        ctx.fillStyle = "#c89b3c";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.bladeRadius, 0, Math.PI, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle golden glint when swinging to telegraph Pogo-Pick bounce target
+      if (!p.latched && Math.sin(time * 8 + p.startPhase) > 0.5) {
+        ctx.fillStyle = "rgba(242, 201, 76, 0.45)";
+        ctx.beginPath();
+        ctx.arc(p.bladeX, p.bladeY + 8, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawBrazier(ctx, x, y, time, isStage2 = false, isStage3 = false) {
     const flicker = Math.sin(time * 11) * 1.8;
+    if (isStage3) {
+      const sImg = this.atlas?.getImage("prop_s3_lotus_sconce");
+      ctx.fillStyle = "rgba(255, 168, 56, 0.28)";
+      ctx.beginPath();
+      ctx.arc(x, y - 16, 26 + flicker, 0, Math.PI * 2);
+      ctx.fill();
+      if (sImg) {
+        const th = 42;
+        const tw = (sImg.width / sImg.height) * th;
+        ctx.drawImage(sImg, x - tw * 0.5, y - th * 0.58, tw, th);
+        return;
+      }
+    }
     if (isStage2) {
       ctx.fillStyle = "#1b4f58";
       ctx.strokeStyle = PALETTE.ink;

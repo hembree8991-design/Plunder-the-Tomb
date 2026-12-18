@@ -1393,6 +1393,7 @@ async function packStage2GridSheet({
   cellH,
   clips,
   refFrame = 0,
+  despillFire = false,
 }) {
   const meta = await sharp(srcPath).metadata();
   const srcCellW = Math.floor(meta.width / gridCols);
@@ -1412,6 +1413,27 @@ async function packStage2GridSheet({
       .toBuffer();
 
     chromaKeyStrictGreen(buf, srcCellW, h);
+    if (despillFire) {
+      for (let p = 0; p < srcCellW * h; p++) {
+        const o = p * 4;
+        if (buf[o + 3] === 0) continue;
+        const r = buf[o];
+        const g = buf[o + 1];
+        const b = buf[o + 2];
+        const maxRB = Math.max(r, b);
+        const excess = g - maxRB;
+        if (excess > 16 && g > 70 && b < 115) {
+          if (r < 115 && g > r + 24) {
+            buf[o + 3] = 0;
+          } else if (excess > 20 && r < 200) {
+            buf[o + 3] = Math.round(buf[o + 3] * Math.max(0, 1 - (excess - 20) / 34));
+            buf[o + 1] = Math.min(g, r + 10);
+          } else {
+            buf[o + 1] = Math.min(g, maxRB + 8);
+          }
+        }
+      }
+    }
     const bounds = measureOpaqueBounds(buf, srcCellW, h);
     cells.push({ buf, w: srcCellW, h, bounds });
   }
@@ -1981,14 +2003,297 @@ async function packEliteCoffin(srcPath, outDir) {
   };
 }
 
+async function packFireGratesSheet(srcPath) {
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  chromaKeyStrictGreen(data, W, H);
+  // Strip green glow halo around orange fire flames (and dark green smoke fringe)
+  for (let i = 0; i < W * H; i++) {
+    const o = i * 4;
+    if (data[o + 3] === 0) continue;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const maxRB = Math.max(r, b);
+    const excess = g - maxRB;
+    if (excess > 18 && g > 70 && b < 115) {
+      if (r < 115 && g > r + 28) {
+        data[o + 3] = 0;
+      } else if (excess > 24 && r < 185) {
+        data[o + 3] = Math.round(data[o + 3] * Math.max(0, 1 - (excess - 24) / 38));
+        data[o + 1] = Math.min(g, r + 14);
+      } else {
+        data[o + 1] = Math.min(g, maxRB + 10);
+      }
+    }
+  }
+
+  // Detect 6 grate horizontal spans cleanly
+  const hasFg = new Uint8Array(W);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y += 2) {
+      if (data[(y * W + x) * 4 + 3] >= 40) {
+        hasFg[x] = 1;
+        break;
+      }
+    }
+  }
+  const segs = [];
+  let inSeg = false;
+  let start = 0;
+  for (let x = 0; x < W; x++) {
+    if (hasFg[x] && !inSeg) {
+      inSeg = true;
+      start = x;
+    } else if (!hasFg[x] && inSeg) {
+      inSeg = false;
+      if (x - start > 60) segs.push({ x0: Math.max(0, start - 6), x1: Math.min(W - 1, x + 5) });
+    }
+  }
+  if (inSeg && W - start > 60) segs.push({ x0: Math.max(0, start - 6), x1: W - 1 });
+
+  const cellW = 128;
+  const cellH = 256;
+  const cols = segs.length;
+  const rows = 1;
+  const sheetW = cols * cellW;
+  const sheetH = rows * cellH;
+  const globalMinY = 56;
+  const globalMaxY = 1236;
+  const maxSpanH = globalMaxY - globalMinY + 1;
+  const maxSpanW = Math.max(...segs.map((s) => s.x1 - s.x0 + 1));
+  const scale = Math.min((cellW - 8) / maxSpanW, (cellH - 8) / maxSpanH);
+  const anchorX = Number((cellW * 0.5).toFixed(2));
+  const anchorY = Number((cellH - 4).toFixed(2));
+
+  // Measure base grate height from frame 0
+  let f0MinY = H;
+  let f0MaxY = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = segs[0].x0; x <= segs[0].x1; x++) {
+      if (data[(y * W + x) * 4 + 3] >= 40) {
+        if (y < f0MinY) f0MinY = y;
+        if (y > f0MaxY) f0MaxY = y;
+      }
+    }
+  }
+  const bodyHeight = Number(((f0MaxY - f0MinY + 1) * scale).toFixed(2));
+  const composites = [];
+
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const cw = s.x1 - s.x0 + 1;
+    const ch = maxSpanH;
+    const sw = Math.max(1, Math.round(cw * scale));
+    const sh = Math.max(1, Math.round(ch * scale));
+    const resized = await sharp(data, { raw: { width: W, height: H, channels: 4 } })
+      .extract({ left: s.x0, top: globalMinY, width: cw, height: ch })
+      .resize(sw, sh, { fit: "fill" })
+      .png()
+      .toBuffer();
+    const destX = Math.max(0, Math.min(cellW - sw, Math.round(anchorX - sw * 0.5)));
+    const destY = Math.max(0, Math.min(cellH - sh, Math.round(anchorY - sh)));
+    composites.push({ input: resized, left: i * cellW + destX, top: destY });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, "fire_grates.webp");
+  await sharp({
+    create: { width: sheetW, height: sheetH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "fire_grates",
+    cellW,
+    cellH,
+    cols,
+    rows,
+    frameCount: cols,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips: {
+      dormant: { start: 0, count: 1, fps: 1, loop: "once" },
+      telegraph: { start: 1, count: 1, fps: 1, loop: "once" },
+      ignite: { start: 2, count: 1, fps: 1, loop: "once" },
+      active: { start: 3, count: 2, fps: 10, loop: "loop" },
+      cooldown: { start: 5, count: 1, fps: 1, loop: "once" },
+    },
+  };
+  const outJson = path.join(OUT_SPRITES, "fire_grates.json");
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+  return { outWebp, outJson, sheetW, sheetH, frameCount: cols, bytes: fs.statSync(outWebp).size };
+}
+
+async function packSwingingBladeSheet(srcPath) {
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  chromaKeyStrictGreen(data, W, H);
+  // Strip green glow halo around orange fire flames (and dark green smoke fringe)
+  for (let i = 0; i < W * H; i++) {
+    const o = i * 4;
+    if (data[o + 3] === 0) continue;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const maxRB = Math.max(r, b);
+    const excess = g - maxRB;
+    if (excess > 18 && g > 70 && b < 115) {
+      if (r < 115 && g > r + 28) {
+        data[o + 3] = 0;
+      } else if (excess > 24 && r < 185) {
+        data[o + 3] = Math.round(data[o + 3] * Math.max(0, 1 - (excess - 24) / 38));
+        data[o + 1] = Math.min(g, r + 14);
+      } else {
+        data[o + 1] = Math.min(g, maxRB + 10);
+      }
+    }
+  }
+
+  // Locate each of the 6 ceiling ring mounts along the top band
+  const hasFg = new Uint8Array(W);
+  for (let x = 0; x < W; x++) {
+    for (let y = 100; y < 145; y++) {
+      if (data[(y * W + x) * 4 + 3] >= 40) {
+        hasFg[x] = 1;
+        break;
+      }
+    }
+  }
+  const mounts = [];
+  let inSeg = false;
+  let start = 0;
+  for (let x = 0; x < W; x++) {
+    if (hasFg[x] && !inSeg) {
+      inSeg = true;
+      start = x;
+    } else if (!hasFg[x] && inSeg) {
+      inSeg = false;
+      if (x - start > 30) mounts.push({ mx0: start, mx1: x - 1, mcx: Math.round((start + x - 1) * 0.5) });
+    }
+  }
+
+  // Extract each pendulum independently via connected-component flood-fill from its ceiling mount
+  const visited = new Uint8Array(W * H);
+  const extracted = [];
+  let maxHalfX = 1;
+  let maxBelowY = 1;
+
+  for (const m of mounts) {
+    const q = [];
+    for (let x = m.mx0; x <= m.mx1; x++) {
+      const idx = 120 * W + x;
+      if (data[idx * 4 + 3] >= 20 && !visited[idx]) {
+        visited[idx] = 1;
+        q.push(idx);
+      }
+    }
+    let minX = W, maxX = 0, minY = H, maxY = 0;
+    let head = 0;
+    while (head < q.length) {
+      const cur = q[head++];
+      const cy = (cur / W) | 0;
+      const cx = cur - cy * W;
+      if (cx < minX) minX = cx;
+      if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy;
+      if (cy > maxY) maxY = cy;
+      if (cx > 0 && !visited[cur - 1] && data[(cur - 1) * 4 + 3] >= 20) { visited[cur - 1] = 1; q.push(cur - 1); }
+      if (cx < W - 1 && !visited[cur + 1] && data[(cur + 1) * 4 + 3] >= 20) { visited[cur + 1] = 1; q.push(cur + 1); }
+      if (cy > 0 && !visited[cur - W] && data[(cur - W) * 4 + 3] >= 20) { visited[cur - W] = 1; q.push(cur - W); }
+      if (cy < H - 1 && !visited[cur + W] && data[(cur + W) * 4 + 3] >= 20) { visited[cur + W] = 1; q.push(cur + W); }
+    }
+    maxHalfX = Math.max(maxHalfX, m.mcx - minX, maxX - m.mcx);
+    maxBelowY = Math.max(maxBelowY, maxY - minY);
+    extracted.push({ m, pixels: q, minX, maxX, minY, maxY });
+  }
+
+  const cellW = 224;
+  const cellH = 256;
+  const cols = extracted.length;
+  const rows = 1;
+  const sheetW = cols * cellW;
+  const sheetH = rows * cellH;
+  const anchorX = Number((cellW * 0.5).toFixed(2));
+  const anchorY = 6;
+  const scale = Math.min((cellW - 24) / (maxHalfX * 2 + 1), (cellH - 16) / (maxBelowY + 1));
+  const cropW = maxHalfX * 2 + 4;
+  const cropH = maxBelowY + 4;
+  const scaledW = Math.max(1, Math.round(cropW * scale));
+  const scaledH = Math.max(1, Math.round(cropH * scale));
+  const bodyHeight = Number(((extracted[2]?.maxY - extracted[2]?.minY || maxBelowY) * scale).toFixed(2));
+  const composites = [];
+
+  for (let i = 0; i < extracted.length; i++) {
+    const e = extracted[i];
+    const buf = Buffer.alloc(cropW * cropH * 4);
+    const ox = Math.floor(cropW * 0.5) - e.m.mcx;
+    const oy = -e.minY;
+    for (const cur of e.pixels) {
+      const sy = (cur / W) | 0;
+      const sx = cur - sy * W;
+      const dx = sx + ox;
+      const dy = sy + oy;
+      if (dx < 0 || dx >= cropW || dy < 0 || dy >= cropH) continue;
+      const so = cur * 4;
+      const doff = (dy * cropW + dx) * 4;
+      buf[doff] = data[so];
+      buf[doff + 1] = data[so + 1];
+      buf[doff + 2] = data[so + 2];
+      buf[doff + 3] = data[so + 3];
+    }
+    const resized = await sharp(buf, { raw: { width: cropW, height: cropH, channels: 4 } })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+    const destX = Math.max(0, Math.min(cellW - scaledW, Math.round(anchorX - scaledW * 0.5)));
+    composites.push({ input: resized, left: i * cellW + destX, top: Math.round(anchorY) });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, "swinging_blade.webp");
+  await sharp({
+    create: { width: sheetW, height: sheetH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "swinging_blade",
+    cellW,
+    cellH,
+    cols,
+    rows,
+    frameCount: cols,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips: {
+      swing: { start: 0, count: cols, fps: 8, loop: "pingpong" },
+    },
+  };
+  const outJson = path.join(OUT_SPRITES, "swinging_blade.json");
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+  return { outWebp, outJson, sheetW, sheetH, frameCount: cols, bytes: fs.statSync(outWebp).size };
+}
+
 async function main() {
   const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const onlyNew = process.argv.includes("--only-new");
   const onlyBg = process.argv.includes("--only-bg");
   const onlyStage2 = process.argv.includes("--only-stage2");
+  const onlyStage3 = process.argv.includes("--stage3");
   const outputs = [];
 
-  if (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2) {
+  if (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2 && !onlyStage3) {
 
   console.log("Packing main_character sprite sheet...");
   const mc = await packSpriteSheet({
@@ -2230,7 +2535,7 @@ async function main() {
     }
   } // end !onlyTownsfolk && !onlyNew && !onlyBg
 
-  if ((!onlyTownsfolk || onlyNew || onlyBg) && !onlyStage2) {
+  if ((!onlyTownsfolk || onlyNew || onlyBg) && !onlyStage2 && !onlyStage3) {
     const townBkgSrc = path.join(ROOT, "sliced vireo output/Textures/town_bkg.jpeg");
     if (fs.existsSync(townBkgSrc)) {
       console.log("Compressing town background texture...");
@@ -2262,7 +2567,7 @@ async function main() {
     }
   }
 
-  if ((!onlyTownsfolk || onlyNew) && !onlyBg && !onlyStage2) {
+  if ((!onlyTownsfolk || onlyNew) && !onlyBg && !onlyStage2 && !onlyStage3) {
 
     const coffinSrc = path.join(ROOT, "sliced vireo output/Sprites/props/tomb/elite_coffin.jpeg");
     if (fs.existsSync(coffinSrc)) {
@@ -2362,7 +2667,7 @@ async function main() {
     }
   }
 
-  if (!onlyNew && !onlyBg && !onlyStage2) {
+  if (!onlyNew && !onlyBg && !onlyStage2 && !onlyStage3) {
     const townsfolkDir = path.join(ROOT, "sliced vireo output/Sprites/townsfolk");
   if (fs.existsSync(townsfolkDir)) {
     console.log("Packing townsfolk sprite sheets...");
@@ -2403,7 +2708,7 @@ async function main() {
   }
   } // end !onlyNew
 
-  if (onlyStage2 || (!onlyTownsfolk && !onlyNew && !onlyBg)) {
+  if (onlyStage2 || (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage3)) {
     const s2PropsSrc = "sliced vireo output/Sprites/props/tomb/stage2_props.jpeg";
     if (fs.existsSync(path.join(ROOT, s2PropsSrc))) {
       console.log("Extracting Stage 2 flooded vault props...");
@@ -2627,6 +2932,230 @@ async function main() {
       const res = await packToadSheet(toadSrc);
       outputs.push({
         rel: "public/assets/sprites/toad.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+  }
+
+  if (onlyStage3 || (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2)) {
+    const stage3BkgSrc = path.join(ROOT, "sliced vireo output/Textures/stage3_background.jpeg");
+    if (fs.existsSync(stage3BkgSrc)) {
+      console.log("Compressing stage 3 background texture...");
+      const stage3BgOut = path.join(OUT_TEXTURES, "stage3_background.webp");
+      const info = await sharp(stage3BkgSrc)
+        .resize(1024, 1820, { fit: "fill" })
+        .webp({ quality: 82, effort: 5 })
+        .toFile(stage3BgOut);
+      outputs.push({
+        rel: "public/assets/textures/stage3_background.webp",
+        info: `${info.width}x${info.height}`,
+        bytes: fs.statSync(stage3BgOut).size,
+      });
+    }
+
+    const fireGratesSrc = path.join(ROOT, "sliced vireo output/Textures/fire_grates.jpeg");
+    if (fs.existsSync(fireGratesSrc)) {
+      console.log("Packing fire_grates sprite sheet...");
+      const res = await packFireGratesSheet(fireGratesSrc);
+      outputs.push({
+        rel: "public/assets/sprites/fire_grates.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const bladeSrc = path.join(ROOT, "sliced vireo output/Textures/swinging_blade.jpeg");
+    if (fs.existsSync(bladeSrc)) {
+      console.log("Packing swinging_blade sprite sheet...");
+      const res = await packSwingingBladeSheet(bladeSrc);
+      outputs.push({
+        rel: "public/assets/sprites/swinging_blade.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const s3PropsSrc = "sliced vireo output/Sprites/props/tomb/stage3_props.jpeg";
+    if (fs.existsSync(path.join(ROOT, s3PropsSrc))) {
+      console.log("Extracting Stage 3 noble tomb props...");
+      const s3Names = [
+        "props/prop_s3_banquet_table.webp",
+        "props/prop_s3_canopic_trio.webp",
+        "props/prop_s3_brazier_stand.webp",
+        "props/prop_s3_chests_baskets.webp",
+        "props/prop_s3_royal_stool.webp",
+        "props/prop_s3_broken_amphorae.webp",
+        "props/prop_s3_royal_banner.webp",
+        "props/prop_s3_lotus_sconce.webp",
+        "props/prop_s3_weapon_rack.webp",
+        "props/prop_s3_chandelier.webp",
+        "props/prop_s3_gold_chains.webp",
+        "props/prop_s3_crimson_drape.webp",
+      ];
+      const cellW = 576;
+      const cellH = 576;
+      for (let i = 0; i < s3Names.length; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const res = await extractStrictGreenRect(
+          s3PropsSrc,
+          { left: col * cellW, top: row * cellH, width: cellW, height: cellH },
+          s3Names[i],
+          200,
+        );
+        outputs.push({
+          rel: `public/assets/sprites/${s3Names[i]}`,
+          info: `${res.width}x${res.height}`,
+          bytes: res.bytes,
+        });
+      }
+    }
+
+    const sphinxSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/guilded_sphinx.jpeg");
+    if (fs.existsSync(sphinxSrc)) {
+      console.log("Packing gilded_sphinx sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "gilded_sphinx",
+        srcPath: sphinxSrc,
+        gridCols: 4,
+        gridRows: 4,
+        maxRows: 4,
+        rowBands: [
+          { top: 0, height: 508 },
+          { top: 508, height: 472 },
+          { top: 980, height: 404 },
+          { top: 1384, height: 344 },
+        ],
+        cellW: 224,
+        cellH: 168,
+        refFrame: 0,
+        despillFire: true,
+        clips: {
+          idle: { start: 0, count: 1, fps: 1, loop: "once" },
+          fire_breath: { start: 1, count: 3, fps: 8, loop: "once" },
+          walk: { start: 4, count: 4, fps: 8, loop: "loop" },
+          chase: { start: 4, count: 4, fps: 12, loop: "loop" },
+          attack: { start: 8, count: 4, fps: 10, loop: "once" },
+          death: { start: 12, count: 4, fps: 7, loop: "once" },
+          stun: { start: 12, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/gilded_sphinx.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const bastetSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/bastet_dancer.jpeg");
+    if (fs.existsSync(bastetSrc)) {
+      console.log("Packing bastet_dancer sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "bastet_dancer",
+        srcPath: bastetSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 176,
+        cellH: 176,
+        refFrame: 6,
+        clips: {
+          perch: { start: 0, count: 2, fps: 3, loop: "pingpong" },
+          telegraph: { start: 2, count: 2, fps: 8, loop: "once" },
+          walk: { start: 4, count: 2, fps: 8, loop: "loop" },
+          chase: { start: 4, count: 2, fps: 12, loop: "loop" },
+          pounce: { start: 4, count: 2, fps: 10, loop: "loop" },
+          attack: { start: 6, count: 2, fps: 10, loop: "once" },
+          death: { start: 8, count: 4, fps: 8, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/bastet_dancer.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const censerSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/censer_mummy.jpeg");
+    if (fs.existsSync(censerSrc)) {
+      console.log("Packing censer_mummy sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "censer_mummy",
+        srcPath: censerSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 176,
+        cellH: 176,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 7, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 10, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 9, loop: "once" },
+          death: { start: 8, count: 4, fps: 8, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/censer_mummy.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const ushabtiSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/Painted_Ushabti.jpeg");
+    if (fs.existsSync(ushabtiSrc)) {
+      console.log("Packing painted_ushabti sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "painted_ushabti",
+        srcPath: ushabtiSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 176,
+        cellH: 176,
+        refFrame: 0,
+        clips: {
+          idle: { start: 0, count: 1, fps: 1, loop: "once" },
+          wake: { start: 0, count: 4, fps: 9, loop: "once" },
+          walk: { start: 2, count: 2, fps: 6, loop: "pingpong" },
+          chase: { start: 4, count: 2, fps: 10, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 11, loop: "once" },
+          death: { start: 8, count: 4, fps: 9, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/painted_ushabti.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const beetleSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/brazier_beetle.jpeg");
+    if (fs.existsSync(beetleSrc)) {
+      console.log("Packing brazier_beetle sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "brazier_beetle",
+        srcPath: beetleSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 160,
+        cellH: 144,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 9, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 14, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 10, loop: "once" },
+          death: { start: 8, count: 4, fps: 11, loop: "once" },
+          stun: { start: 4, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/brazier_beetle.webp",
         info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
         bytes: res.bytes,
       });

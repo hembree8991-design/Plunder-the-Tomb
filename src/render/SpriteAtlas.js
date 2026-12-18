@@ -72,6 +72,18 @@ const PROP_FILES = {
   prop_s2_tree_stump: "assets/sprites/props/prop_s2_tree_stump.webp",
   prop_s2_vines_a: "assets/sprites/props/prop_s2_vines_a.webp",
   prop_s2_vines_b: "assets/sprites/props/prop_s2_vines_b.webp",
+  prop_s3_banquet_table: "assets/sprites/props/prop_s3_banquet_table.webp",
+  prop_s3_canopic_trio: "assets/sprites/props/prop_s3_canopic_trio.webp",
+  prop_s3_brazier_stand: "assets/sprites/props/prop_s3_brazier_stand.webp",
+  prop_s3_chests_baskets: "assets/sprites/props/prop_s3_chests_baskets.webp",
+  prop_s3_royal_stool: "assets/sprites/props/prop_s3_royal_stool.webp",
+  prop_s3_broken_amphorae: "assets/sprites/props/prop_s3_broken_amphorae.webp",
+  prop_s3_royal_banner: "assets/sprites/props/prop_s3_royal_banner.webp",
+  prop_s3_lotus_sconce: "assets/sprites/props/prop_s3_lotus_sconce.webp",
+  prop_s3_weapon_rack: "assets/sprites/props/prop_s3_weapon_rack.webp",
+  prop_s3_chandelier: "assets/sprites/props/prop_s3_chandelier.webp",
+  prop_s3_gold_chains: "assets/sprites/props/prop_s3_gold_chains.webp",
+  prop_s3_crimson_drape: "assets/sprites/props/prop_s3_crimson_drape.webp",
 };
 
 export class SpriteAtlas {
@@ -86,6 +98,8 @@ export class SpriteAtlas {
     this._pyramidBgPatternCtx = null;
     this._stage2BgPattern = null;
     this._stage2BgPatternCtx = null;
+    this._stage3BgPattern = null;
+    this._stage3BgPatternCtx = null;
   }
 
   loadAll() {
@@ -114,9 +128,17 @@ export class SpriteAtlas {
     this._loadSheet("snake", "assets/sprites/snake");
     this._loadSheet("snake_venom", "assets/sprites/snake_venom");
     this._loadSheet("toad", "assets/sprites/toad");
+    this._loadSheet("fire_grates", "assets/sprites/fire_grates");
+    this._loadSheet("swinging_blade", "assets/sprites/swinging_blade");
+    this._loadSheet("gilded_sphinx", "assets/sprites/gilded_sphinx");
+    this._loadSheet("bastet_dancer", "assets/sprites/bastet_dancer");
+    this._loadSheet("censer_mummy", "assets/sprites/censer_mummy");
+    this._loadSheet("painted_ushabti", "assets/sprites/painted_ushabti");
+    this._loadSheet("brazier_beetle", "assets/sprites/brazier_beetle");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
     this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");
+    this._loadImage("stage3_bg", "assets/textures/stage3_background.webp");
     this._loadImage("town_bg", "assets/textures/town_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
@@ -205,6 +227,41 @@ export class SpriteAtlas {
     this._stage2BgPattern = pat;
     this._stage2BgPatternCtx = ctx;
     return pat;
+  }
+
+  getStage3BgPattern(ctx) {
+    const img = this.getImage("stage3_bg");
+    if (!img) return null;
+    if (this._stage3BgPattern && this._stage3BgPatternCtx === ctx) {
+      return this._stage3BgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._stage3BgPattern = pat;
+    this._stage3BgPatternCtx = ctx;
+    return pat;
+  }
+
+  drawFrame(ctx, sheetName, frameIdx, x, y, targetBodyH, flipX = false) {
+    const s = this.sheets[sheetName];
+    if (!s || !s.imgLoaded || !s.manifest) return false;
+    const m = s.manifest;
+    const idx = Math.max(0, Math.min(m.frameCount - 1, Math.floor(frameIdx)));
+    const col = idx % m.cols;
+    const row = Math.floor(idx / m.cols);
+    const sx = col * m.cellW;
+    const sy = row * m.cellH;
+    const scale = targetBodyH / (m.bodyHeight || m.cellH);
+    const dw = m.cellW * scale;
+    const dh = m.cellH * scale;
+    const ax = m.anchorX * scale;
+    const ay = m.anchorY * scale;
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (flipX) ctx.scale(-1, 1);
+    ctx.drawImage(s.img, sx, sy, m.cellW, m.cellH, -ax, -ay, dw, dh);
+    ctx.restore();
+    return true;
   }
 
   drawAnim(ctx, sheetName, animName, animTime, x, y, targetBodyH, flipX = false) {
