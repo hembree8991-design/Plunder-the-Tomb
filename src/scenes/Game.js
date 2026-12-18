@@ -1106,7 +1106,7 @@ export class Game {
     this.camera.update(
       dt,
       this.player.x,
-      this.player.cy,
+      this.mode === "SURFACE" ? this.surface.groundY - 40 : this.player.cy,
       this._getWorldBounds(),
     );
     this._syncHud();

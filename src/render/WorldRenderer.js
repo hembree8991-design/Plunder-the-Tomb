@@ -91,27 +91,22 @@ export class WorldRenderer {
     const viewW = camera.viewWidth;
     const viewH = camera.viewHeight;
 
-    // Full-bleed painted town background parallax (fallback to procedural sky & dunes)
+    // Full-bleed static town background (screen-locked so jumping/walking never shifts it)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
     const townBg = this.atlas?.getImage("town_bg");
     if (townBg) {
-      const groundScreenY = viewH * 0.5 + (surface.groundY - camera.y) * camera.zoom;
-      const scale = Math.max(
-        (viewW * 1.08) / townBg.width,
-        (groundScreenY + 24) / townBg.height,
-      );
+      const scale = Math.max(viewW / townBg.width, viewH / townBg.height);
       const dw = townBg.width * scale;
       const dh = townBg.height * scale;
-      const halfW = viewW / (2 * camera.zoom);
-      const minCamX = halfW;
-      const maxCamX = Math.max(minCamX + 1, surface.width - halfW);
-      const panFrac = Math.max(0, Math.min(1, (camera.x - minCamX) / (maxCamX - minCamX)));
-      const dx = -(dw - viewW) * panFrac;
-      // Align the background's dune horizon (~37% down the image) above groundY so golden dunes
-      // fill behind the hub structures and the distant pyramids rise cleanly in the sky.
-      const targetHorizonY = groundScreenY - 260 * camera.zoom;
-      const minDy = groundScreenY + 16 - dh;
-      const dy = Math.max(minDy, Math.min(0, targetHorizonY - dh * 0.37));
+      const dx = -(dw - viewW) * 0.5;
+      const halfH = viewH / (2 * camera.zoom);
+      const restCamY =
+        surface.height <= halfH * 2
+          ? surface.height * 0.5
+          : Math.max(halfH, Math.min(surface.height - halfH, surface.groundY - 18));
+      const baseGroundScreenY = viewH * 0.5 + (surface.groundY - restCamY) * camera.zoom;
+      const targetHorizonY = baseGroundScreenY - 260 * camera.zoom;
+      const dy = Math.max(viewH - dh, Math.min(0, targetHorizonY - dh * 0.37));
       ctx.drawImage(townBg, dx, dy, dw, dh);
     } else {
       // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
@@ -994,7 +989,13 @@ export class WorldRenderer {
     const p = surface?.pyramid || { centerX: x, width: 720, height: 411 };
     const pyrImg = this.atlas?.getImage("pyramid");
     if (pyrImg) {
-      ctx.drawImage(pyrImg, x - p.width * 0.5, gY - p.height, p.width, p.height);
+      const sinkY = 30;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x - p.width * 0.5, gY - p.height, p.width, p.height + 3);
+      ctx.clip();
+      ctx.drawImage(pyrImg, x - p.width * 0.5, gY - p.height + sinkY, p.width, p.height);
+      ctx.restore();
       this._drawPyramidGuide(ctx, surface?.guide?.x ?? x + 145, gY, time, state);
       return;
     }
