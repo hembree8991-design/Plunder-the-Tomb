@@ -55,6 +55,17 @@ export class EntityRenderer {
       const sheet = s.sheet || "scarab";
       const drawH = s.drawH || 34;
 
+      if (s.isElite && s.alive) {
+        const aura = ctx.createRadialGradient(s.cx, s.cy, 6, s.cx, s.cy, 44);
+        aura.addColorStop(0, "rgba(242, 201, 76, 0.38)");
+        aura.addColorStop(0.55, "rgba(142, 68, 173, 0.35)");
+        aura.addColorStop(1, "rgba(142, 68, 173, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(s.cx, s.cy, 44, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       if (this.atlas?.isSheetReady(sheet)) {
         if (s.hurtFlash > 0) {
           ctx.save();
@@ -124,8 +135,32 @@ export class EntityRenderer {
         ctx.restore();
       }
 
-      // Damage pips if injured
-      if (s.alive && s.hp < s.maxHp) {
+      // Elite crown & wider gold-bordered HP bar (always visible)
+      if (s.alive && s.isElite) {
+        const cy = s.y - s.h - 20;
+        ctx.fillStyle = PALETTE.gold;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(s.x - 8, cy + 5);
+        ctx.lineTo(s.x - 9, cy - 3);
+        ctx.lineTo(s.x - 4, cy + 1);
+        ctx.lineTo(s.x, cy - 5);
+        ctx.lineTo(s.x + 4, cy + 1);
+        ctx.lineTo(s.x + 9, cy - 3);
+        ctx.lineTo(s.x + 8, cy + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#1e1610";
+        ctx.fillRect(s.x - 21, s.y - s.h - 13, 42, 6);
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(s.x - 21, s.y - s.h - 13, 42, 6);
+        ctx.fillStyle = "#c0392b";
+        ctx.fillRect(s.x - 19, s.y - s.h - 11.5, 38 * (s.hp / s.maxHp), 3);
+      } else if (s.alive && s.hp < s.maxHp) {
         ctx.fillStyle = "#1e1610";
         ctx.fillRect(s.x - 12, s.y - s.h - 14, 24, 4);
         ctx.fillStyle = "#e74c3c";
@@ -175,6 +210,56 @@ export class EntityRenderer {
         ctx.beginPath();
         ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2);
         ctx.fill();
+        continue;
+      }
+
+      if (p.kind === "arrow") {
+        const dir = Math.sign(p.vx || 1);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (dir < 0) ctx.scale(-1, 1);
+
+        // Pale trailing streak
+        ctx.strokeStyle = "rgba(255, 244, 214, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-30, 0);
+        ctx.lineTo(-10, 0);
+        ctx.stroke();
+
+        // Wooden shaft
+        ctx.strokeStyle = "#8c5a2b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(8, 0);
+        ctx.stroke();
+
+        // Crimson fletching
+        ctx.fillStyle = "#c0392b";
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(-19, -4);
+        ctx.lineTo(-11, -4);
+        ctx.lineTo(-9, 0);
+        ctx.lineTo(-11, 4);
+        ctx.lineTo(-19, 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Steel arrowhead
+        ctx.fillStyle = "#dfe6e9";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(13, 0);
+        ctx.lineTo(5, -4);
+        ctx.lineTo(5, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
         continue;
       }
 

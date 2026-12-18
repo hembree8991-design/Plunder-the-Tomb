@@ -115,6 +115,7 @@ export class Game {
     this._transitioning = false;
     this._nearestInteractable = null;
     this._lastInputMode = "keyboard";
+    this._lastTilePulseAt = -1;
 
     this.resize();
     this.camera.snap(this.player.x, this.player.y - 60, this._getWorldBounds());
@@ -193,12 +194,49 @@ export class Game {
     }, 240);
   }
 
+  _playTilePulse() {
+    if (this.time - this._lastTilePulseAt < 0.08) return;
+    this._lastTilePulseAt = this.time;
+    this.sound.tilePulse();
+  }
+
+  _onEnemyKilled(s) {
+    this.sound.enemyDie();
+    const burstColor = s.isElite
+      ? PALETTE.gold
+      : s.kind === "scorpion"
+        ? "#66ff66"
+        : s.kind === "anubis" || s.kind === "mummy"
+          ? PALETTE.curseViolet
+          : PALETTE.verdigris;
+    this.particles.burst(
+      s.cx,
+      s.cy,
+      burstColor,
+      s.isElite ? 22 : 14,
+      s.isElite ? 210 : 170,
+      0.5,
+      4,
+    );
+    if (s.isElite) {
+      this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
+      this.economy.add(40);
+      const bonus = this.inventory.rollRandomLoot("outer_sand", { gildedChance: 0.5 });
+      this.pickups.push(new LootPickup(s.x, s.y, bonus));
+      this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
+      this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
+      this._syncHud();
+    }
+  }
+
   _enterTomb() {
     this._fadeTransition(() => {
       this.mode = "TOMB";
+      const stratumDef = this.inventory.getStratumDef("outer_sand");
       this.tomb = TombGenerator.generate({
         seed: Date.now() ^ Math.floor(Math.random() * 999999),
         upgradeTierCount: this.inventory.getOwnedUpgradeTierCount(),
+        tileConfig: stratumDef.tileConfig,
       });
 
       const stats = this._getCurrentStats();
@@ -225,7 +263,6 @@ export class Game {
       this.grapples = [];
       this.particles.clear();
 
-      const stratumDef = this.inventory.getStratumDef("outer_sand");
       this.diveTimer.start(
         {
           divesCompleted: this.divesCompleted,
@@ -237,7 +274,7 @@ export class Game {
       );
 
       this.hud.toast(
-        "Entered Stratum 1: Outer Sand. Reach the Extraction Rope at the bottom!",
+        "Entered Stratum 1: Outer Sand. Reach the Extraction Rope to bank your loot!",
         "info",
         3800,
       );
@@ -653,6 +690,9 @@ export class Game {
       this.input.clearAll();
       if (id === "tomb_entrance") {
         this._enterTomb();
+      } else if (id === "pyramid_guide") {
+        this.modals.openPyramidGuide();
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "unknown_chest") {
         this.modals.openUnknownChest();
         this.modals.setGamepadFocus(gpMode);
@@ -670,10 +710,15 @@ export class Game {
         this.modals.setGamepadFocus(gpMode);
       } else if (this._nearestInteractable.comingSoon) {
         this.sound.pickup();
+        const reqStratum = this.inventory
+          .getAllStrata()
+          .find((s) => s.requiredStationId === id);
         this.hud.toast(
-          `${this._nearestInteractable.label} — an NPC specialist will staff this wing once unlocked!`,
+          reqStratum
+            ? `${this._nearestInteractable.label} — unlock this wing to open ${reqStratum.name} via the Pyramid Guide!`
+            : `${this._nearestInteractable.label} — an NPC specialist will staff this wing once unlocked!`,
           "info",
-          2800,
+          3200,
         );
       }
     }
@@ -743,14 +788,7 @@ export class Game {
             -210,
           );
           if (died) {
-            this.sound.enemyDie();
-            const burstColor =
-              s.kind === "scorpion"
-                ? "#66ff66"
-                : s.kind === "anubis" || s.kind === "mummy"
-                  ? PALETTE.curseViolet
-                  : PALETTE.verdigris;
-            this.particles.burst(s.cx, s.cy, burstColor, 14, 170, 0.5, 4);
+            this._onEnemyKilled(s);
           } else {
             this.sound.enemyHit();
             this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
@@ -843,14 +881,7 @@ export class Game {
         (scarab, dmg) => {
           this.particles.floatText(scarab.x, scarab.y - scarab.h - 6, `FALL -${dmg}`, "#ff9470");
           if (!scarab.alive) {
-            this.sound.enemyDie();
-            const burstColor =
-              scarab.kind === "scorpion"
-                ? "#66ff66"
-                : scarab.kind === "anubis" || scarab.kind === "mummy"
-                  ? PALETTE.curseViolet
-                  : PALETTE.verdigris;
-            this.particles.burst(scarab.cx, scarab.cy, burstColor, 14, 170, 0.5, 4);
+            this._onEnemyKilled(scarab);
           } else {
             this.sound.enemyHit();
           }
@@ -932,10 +963,10 @@ export class Game {
       if (s.dead) this.scarabs.splice(i, 1);
     }
 
-    // Projectiles (shotgun pellets & scorpion venom spit)
+    // Projectiles (shotgun pellets, scorpion venom spit & wall trap arrows)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      const steps = p.kind === "pellet" ? 2 : 1;
+      const steps = p.kind === "pellet" || p.kind === "arrow" ? 2 : 1;
       const stepDt = dt / steps;
       let removed = false;
 
@@ -951,7 +982,9 @@ export class Game {
           this.particles.burst(
             p.x,
             p.y,
-            p.kind === "pellet" ? PALETTE.tombSandstone : "#7dff4f",
+            p.kind === "pellet" || p.kind === "arrow"
+              ? PALETTE.tombSandstone
+              : "#7dff4f",
             p.kind === "pellet" ? 4 : 6,
             95,
             0.22,
@@ -976,14 +1009,7 @@ export class Game {
               const dir = Math.sign(p.vx || 1);
               const died = s.takeDamage(p.damage, dir * 95, -55);
               if (died) {
-                this.sound.enemyDie();
-                const burstColor =
-                  s.kind === "scorpion"
-                    ? "#66ff66"
-                    : s.kind === "anubis" || s.kind === "mummy"
-                      ? PALETTE.curseViolet
-                      : PALETTE.verdigris;
-                this.particles.burst(s.cx, s.cy, burstColor, 14, 170, 0.5, 4);
+                this._onEnemyKilled(s);
               } else {
                 this.sound.enemyHit();
                 this.particles.burst(p.x, p.y, PALETTE.gold, 5, 110, 0.24, 2.5);
@@ -1020,7 +1046,15 @@ export class Game {
             if (this.player.takeDamage(p.damage, Math.sign(p.vx || 1) * 200, -200)) {
               this.sound.hurt();
               this.camera.shake(5, 0.18);
-              this.particles.burst(p.x, p.y, "#7dff4f", 9, 130, 0.3, 3);
+              this.particles.burst(
+                p.x,
+                p.y,
+                p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
+                9,
+                130,
+                0.3,
+                3,
+              );
             }
             removed = true;
             break;
@@ -1128,8 +1162,10 @@ export class Game {
       }
     }
 
-    // Simon Says Puzzle Room update (auto-starts when obelisk enters camera frame)
+    // Simon Says Puzzle Rooms, Red Arrow Traps & Locked Tomb Trials
     this._updatePuzzles(dt, stats);
+    this._updateArrowTraps(dt, stats);
+    this._updateLockedTombs(dt, stats);
 
     // Loot pickups
     for (let i = this.pickups.length - 1; i >= 0; i--) {
@@ -1163,7 +1199,7 @@ export class Game {
       }
     }
 
-    // Nearest tomb interactable: Extraction Rope
+    // Nearest tomb interactable: Extraction Rope or Sealed Sarcophagus
     this._nearestInteractable = null;
     const rope = this.tomb.extractionRope;
     if (
@@ -1177,6 +1213,23 @@ export class Game {
         y: rope.bottomY - 40,
         label: "Climb Extraction Rope (Bank Loot)",
       };
+    } else {
+      for (const lt of this.tomb.lockedTombs || []) {
+        if (lt.state !== "sealed") continue;
+        if (
+          Math.abs(this.player.x - lt.sarcophagus.x) < 52 &&
+          Math.abs(this.player.y - lt.sarcophagus.y) < 60
+        ) {
+          this._nearestInteractable = {
+            type: "locked_tomb",
+            tomb: lt,
+            x: lt.sarcophagus.x,
+            y: lt.sarcophagus.y - 60,
+            label: "Lift Cursed Tomb Lid (Trial)",
+          };
+          break;
+        }
+      }
     }
 
     if (
@@ -1185,6 +1238,8 @@ export class Game {
     ) {
       if (this._nearestInteractable.type === "rope") {
         this._extractFromTomb();
+      } else if (this._nearestInteractable.type === "locked_tomb") {
+        this._startLockedTomb(this._nearestInteractable.tomb, stats);
       }
     }
   }
@@ -1293,6 +1348,184 @@ export class Game {
         } else if (steppedIdx === -1) {
           pr.lastSteppedIndex = -1;
         }
+      }
+    }
+  }
+
+  _updateArrowTraps(dt, stats) {
+    const mult = stats?.tileLitMult || stats?.puzzleShowMult || 1;
+    const halfW = this.camera.viewWidth / (2 * this.camera.zoom);
+    const halfH = this.camera.viewHeight / (2 * this.camera.zoom);
+    const viewLeft = this.camera.x - halfW;
+    const viewRight = this.camera.x + halfW;
+    const viewTop = this.camera.y - halfH;
+    const viewBottom = this.camera.y + halfH;
+
+    for (const trap of this.tomb.arrowTraps || []) {
+      if (trap.litTimer > 0) trap.litTimer = Math.max(0, trap.litTimer - dt);
+      if (trap.cooldownTimer > 0) trap.cooldownTimer = Math.max(0, trap.cooldownTimer - dt);
+      if (trap.fireFlashTimer > 0) trap.fireFlashTimer = Math.max(0, trap.fireFlashTimer - dt);
+
+      if (
+        !trap.revealed &&
+        trap.padX >= viewLeft + 24 &&
+        trap.padX <= viewRight - 24 &&
+        trap.padY >= viewTop + 24 &&
+        trap.padY <= viewBottom - 16
+      ) {
+        trap.revealed = true;
+        trap.litTimer = 1.6 * mult;
+        this._playTilePulse();
+      }
+
+      const onPad =
+        this.player.onGround &&
+        !this.player.isRolling() &&
+        Math.abs(this.player.x - trap.padX) < 20 &&
+        Math.abs(this.player.y - trap.padY) < 16;
+
+      if (onPad && !trap.playerOnPad && trap.cooldownTimer <= 0) {
+        this.projectiles.push({
+          x: trap.emitterX + trap.dir * 6,
+          y: trap.emitterY,
+          vx: trap.dir * 520,
+          vy: 0,
+          radius: 5,
+          life: 2.0,
+          damage: 1,
+          kind: "arrow",
+          fromPlayer: false,
+        });
+        trap.cooldownTimer = 1.75;
+        trap.litTimer = 0.55;
+        trap.fireFlashTimer = 0.28;
+        this.sound.arrowFire();
+        this.particles.burst(
+          trap.emitterX + trap.dir * 8,
+          trap.emitterY,
+          PALETTE.tombSandstone,
+          6,
+          110,
+          0.22,
+          2.5,
+        );
+      }
+      trap.playerOnPad = onPad;
+    }
+  }
+
+  _startLockedTomb(lt, stats) {
+    if (!lt || lt.state !== "sealed") return;
+    const mult = stats?.tileLitMult || stats?.puzzleShowMult || 1;
+    lt.state = "active";
+    lt.stepIndex = 0;
+    lt.activeTileIndex = lt.sequence[0];
+    lt.stepDuration = lt.baseWindow * mult;
+    lt.stepTimer = lt.stepDuration;
+    this._playTilePulse();
+    this.camera.shake(4, 0.2);
+    this.hud.toast(
+      "Cursed Sarcophagus stirred! Step on each glowing glyph before the light shifts!",
+      "warn",
+      3200,
+    );
+  }
+
+  _updateLockedTombs(dt, stats) {
+    const mult = stats?.tileLitMult || stats?.puzzleShowMult || 1;
+    for (const lt of this.tomb.lockedTombs || []) {
+      for (const g of lt.glyphs) {
+        if (g.litTimer > 0) g.litTimer = Math.max(0, g.litTimer - dt);
+      }
+
+      if (lt.state === "opened") {
+        lt.lidOffset = Math.min(1, lt.lidOffset + dt * 2.5);
+        continue;
+      }
+      if (lt.state !== "active") continue;
+
+      lt.stepTimer -= dt;
+      const targetGlyph = lt.glyphs[lt.activeTileIndex];
+      const steppedTarget =
+        targetGlyph &&
+        this.player.onGround &&
+        Math.abs(this.player.x - targetGlyph.x) < 24 &&
+        Math.abs(this.player.y - targetGlyph.y) < 20;
+
+      if (steppedTarget) {
+        targetGlyph.litTimer = 0.35;
+        this.particles.burst(targetGlyph.x, targetGlyph.y - 10, "#c39bd3", 8, 120, 0.3, 3);
+        this._playTilePulse();
+        lt.stepIndex += 1;
+
+        if (lt.stepIndex >= lt.sequence.length) {
+          lt.state = "opened";
+          lt.activeTileIndex = -1;
+          this.sound.tombUnlock();
+          this.camera.shake(7, 0.3);
+          const r1 = this.inventory.rollRandomLoot("outer_sand", {
+            guaranteedGilded: true,
+          });
+          const r2 = this.inventory.rollRandomLoot("outer_sand", {
+            gildedChance: 0.25,
+          });
+          this.pickups.push(
+            new LootPickup(lt.sarcophagus.x - 22, lt.sarcophagus.y - 44, r1),
+          );
+          this.pickups.push(
+            new LootPickup(lt.sarcophagus.x + 22, lt.sarcophagus.y - 44, r2),
+          );
+          this.particles.burst(
+            lt.sarcophagus.x,
+            lt.sarcophagus.y - 24,
+            PALETTE.gold,
+            22,
+            200,
+            0.55,
+            4,
+          );
+          this.hud.toast(
+            "Curse broken! Two ancient relics rise from the sarcophagus!",
+            "good",
+            3600,
+          );
+        } else {
+          lt.activeTileIndex = lt.sequence[lt.stepIndex];
+          lt.stepDuration = lt.baseWindow * mult;
+          lt.stepTimer = lt.stepDuration;
+        }
+      } else if (lt.stepTimer <= 0) {
+        lt.state = "failed";
+        lt.activeTileIndex = -1;
+        this.sound.tombSeal();
+        this.camera.shake(10, 0.38);
+        const elite = new Scarab(
+          lt.sarcophagus.x,
+          lt.sarcophagus.y,
+          null,
+          "elite_anubis",
+        );
+        this.scarabs.push(elite);
+        this.particles.burst(
+          lt.sarcophagus.x,
+          lt.sarcophagus.y - 24,
+          PALETTE.curseViolet,
+          24,
+          210,
+          0.6,
+          4.5,
+        );
+        this.particles.floatText(
+          lt.sarcophagus.x,
+          lt.sarcophagus.y - 68,
+          "ELITE AWAKENED!",
+          "#e74c3c",
+        );
+        this.hud.toast(
+          "Too slow! The crypt seals shut and an Elite Guardian awakens!",
+          "danger",
+          3800,
+        );
       }
     }
   }

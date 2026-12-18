@@ -64,6 +64,28 @@ export const ENEMY_DEFS = {
     ranged: false,
     deathDuration: 1.3,
   },
+  elite_anubis: {
+    sheet: "anubis",
+    elite: true,
+    w: 36,
+    h: 62,
+    drawH: 88,
+    hp: 10,
+    patrolSpeed: 84,
+    chaseSpeed: 172,
+    detectX: 380,
+    detectY: 140,
+    damage: 2,
+    knockX: 370,
+    knockY: -310,
+    knockResist: 0.45,
+    attackRange: 66,
+    attackDuration: 0.88,
+    attackHitAt: 0.24,
+    attackCooldown: 0.85,
+    ranged: false,
+    deathDuration: 1.4,
+  },
   scorpion: {
     sheet: "scorpion",
     w: 34,
@@ -97,6 +119,7 @@ export class Scarab {
     this.kind = kind;
     const def = ENEMY_DEFS[kind] || ENEMY_DEFS.scarab;
     this.def = def;
+    this.isElite = Boolean(def.elite);
     this.sheet = def.sheet;
     this.x = x;
     this.y = y; // center-bottom

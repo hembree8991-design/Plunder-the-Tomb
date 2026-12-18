@@ -16,6 +16,13 @@ const ROOM_THEMES = {
     wash: "rgba(77, 182, 172, 0.07)",
     shape: "diamond",
   },
+  LOCKED_TOMB: {
+    color: "#a569bd",
+    dark: "#4a235a",
+    glow: "rgba(165, 105, 189, 0.42)",
+    wash: "rgba(142, 68, 173, 0.08)",
+    shape: "ring",
+  },
   EXTRACTION: {
     color: "#f2c94c",
     dark: "#7a5f14",
@@ -209,8 +216,8 @@ export class WorldRenderer {
     // Compound Background Facade & 8 Wings
     this._drawCompoundArchitecture(ctx, gY, time, state, surface);
 
-    // Center: Pyramid Tomb Entrance
-    this._drawTombEntrance(ctx, surface.pyramid?.centerX ?? 2250, gY, time, surface);
+    // Center: Pyramid Tomb Entrance & Pyramid Guide NPC
+    this._drawTombEntrance(ctx, surface.pyramid?.centerX ?? 2250, gY, time, surface, state);
 
     // Right: Cairo Town Market
     this._drawTownMarket(ctx, gY, time, surface);
@@ -384,11 +391,12 @@ export class WorldRenderer {
     }
   }
 
-  _drawTombEntrance(ctx, x, gY, time, surface) {
+  _drawTombEntrance(ctx, x, gY, time, surface, state) {
     const p = surface?.pyramid || { centerX: x, width: 720, height: 411 };
     const pyrImg = this.atlas?.getImage("pyramid");
     if (pyrImg) {
       ctx.drawImage(pyrImg, x - p.width * 0.5, gY - p.height, p.width, p.height);
+      this._drawPyramidGuide(ctx, surface?.guide?.x ?? x + 145, gY, time, state);
       return;
     }
 
@@ -423,6 +431,116 @@ export class WorldRenderer {
     // Twin flickering braziers
     this._drawBrazier(ctx, x - 74, gY - 24, time);
     this._drawBrazier(ctx, x + 74, gY - 24, time + 1.5);
+    this._drawPyramidGuide(ctx, surface?.guide?.x ?? x + 145, gY, time, state);
+  }
+
+  _drawPyramidGuide(ctx, x, gY, time, state) {
+    const bob = Math.sin(time * 2.4) * 1.4;
+    ctx.save();
+    ctx.translate(x, gY);
+
+    // Subtle ground shadow
+    ctx.fillStyle = "rgba(30, 22, 16, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 18, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wooden staff with softly glowing brass lantern
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(-16, -62 + bob);
+    ctx.stroke();
+    ctx.strokeStyle = "#8c5a2b";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(-16, -62 + bob);
+    ctx.stroke();
+
+    const glow = ctx.createRadialGradient(-16, -65 + bob, 2, -16, -65 + bob, 16);
+    glow.addColorStop(0, "rgba(243, 193, 105, 0.85)");
+    glow.addColorStop(1, "rgba(243, 193, 105, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(-16, -65 + bob, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.tombAmberBright;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-16, -65 + bob, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Desert cloak & sash
+    ctx.fillStyle = "#2c6b74";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-12, 0);
+    ctx.lineTo(-10, -40 + bob);
+    ctx.lineTo(10, -40 + bob);
+    ctx.lineTo(13, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Ochre vest panel & crimson sash
+    ctx.fillStyle = "#d4b483";
+    ctx.fillRect(-5, -38 + bob, 10, 32);
+    ctx.fillStyle = PALETTE.crimsonVelvet;
+    ctx.fillRect(-10, -22 + bob, 20, 5);
+
+    // Head & keffiyeh headscarf with gold headband
+    ctx.fillStyle = "#c98b5b";
+    ctx.beginPath();
+    ctx.arc(0, -48 + bob, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#efe0c0";
+    ctx.beginPath();
+    ctx.arc(0, -50 + bob, 9.5, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.lineTo(10, -41 + bob);
+    ctx.lineTo(6, -45 + bob);
+    ctx.lineTo(-6, -45 + bob);
+    ctx.lineTo(-10, -41 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-8, -53 + bob);
+    ctx.lineTo(8, -53 + bob);
+    ctx.stroke();
+
+    // Subtle pulsing golden '!' diamond when a new delve bracket is ready to unlock
+    const offer = state?.inventory?.getNextDelveOffer?.(0);
+    if (offer?.requirementMet) {
+      const pulseY = -74 + bob + Math.sin(time * 4.5) * 3;
+      ctx.fillStyle = PALETTE.gold;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, pulseY - 10);
+      ctx.lineTo(9, pulseY);
+      ctx.lineTo(0, pulseY + 10);
+      ctx.lineTo(-9, pulseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#1e1610";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("!", 0, pulseY + 4);
+    }
+
+    ctx.restore();
   }
 
   _drawTownMarket(ctx, gY, time, surface) {
@@ -620,6 +738,11 @@ export class WorldRenderer {
       this._drawPuzzleRoom(ctx, pr, time);
     }
 
+    // Locked Tomb quick-reaction trial rooms
+    for (const lt of tomb.lockedTombs || []) {
+      this._drawLockedTomb(ctx, lt, time);
+    }
+
     // Extraction Rope & Sunlight Beam
     this._drawExtractionRope(ctx, tomb.extractionRope, time);
 
@@ -694,6 +817,9 @@ export class WorldRenderer {
 
     // Color-coded parallel wall & corner trims at tomb room entrances
     this._drawRoomEntranceTrims(ctx, tomb, rect, time);
+
+    // Red-telegraphed Arrow Traps (emitters & universal floor pads)
+    this._drawArrowTraps(ctx, tomb.arrowTraps || [], rect, time);
 
     // Room status badges
     for (const fr of tomb.fightRooms) {
@@ -850,6 +976,13 @@ export class WorldRenderer {
       ctx.lineTo(3.5, 3);
       ctx.closePath();
       ctx.fill();
+    } else if (s === "ring") {
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.4, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillRect(-4, -1.5, 8, 3);
     }
@@ -903,10 +1036,10 @@ export class WorldRenderer {
       this._drawRoomEmblem(ctx, sx + sw + 14, sy + 14, theme, pulse);
     }
 
-    // Horizontal Puzzle Room doorways
-    const puzzleTheme = ROOM_THEMES.PUZZLE;
+    // Horizontal Puzzle Room & Locked Tomb doorways
     for (const r of rooms) {
-      if (r.type !== ROOM_TYPES.PUZZLE) continue;
+      if (r.type !== ROOM_TYPES.PUZZLE && r.type !== ROOM_TYPES.LOCKED_TOMB) continue;
+      const doorTheme = getRoomTheme(r);
       const dx = r.doorX * TILE;
       const dy = r.doorY * TILE;
       const dw = TILE;
@@ -922,15 +1055,15 @@ export class WorldRenderer {
 
       const pulse = 0.68 + 0.24 * Math.sin(time * 3 + dy * 0.01);
       // Parallel top lintel & bottom threshold
-      this._drawTrimStrip(ctx, dx, dy - 10, dw, 10, puzzleTheme, pulse, trimImg, false);
-      this._drawTrimStrip(ctx, dx, dy + dh, dw, 10, puzzleTheme, pulse, trimImg, false);
+      this._drawTrimStrip(ctx, dx, dy - 10, dw, 10, doorTheme, pulse, trimImg, false);
+      this._drawTrimStrip(ctx, dx, dy + dh, dw, 10, doorTheme, pulse, trimImg, false);
       // Parent-side vertical corner jamb
       const jambX = r.side === "right" ? dx - 8 : dx + dw;
-      this._drawTrimStrip(ctx, jambX, dy, 8, dh, puzzleTheme, pulse, trimImg, true);
+      this._drawTrimStrip(ctx, jambX, dy, 8, dh, doorTheme, pulse, trimImg, true);
 
       const emblemX = jambX + 4;
-      this._drawRoomEmblem(ctx, emblemX, dy - 5, puzzleTheme, pulse);
-      this._drawRoomEmblem(ctx, emblemX, dy + dh + 5, puzzleTheme, pulse);
+      this._drawRoomEmblem(ctx, emblemX, dy - 5, doorTheme, pulse);
+      this._drawRoomEmblem(ctx, emblemX, dy + dh + 5, doorTheme, pulse);
     }
   }
 
@@ -984,6 +1117,217 @@ export class WorldRenderer {
       ctx.textAlign = "center";
       const sym = g.index === 0 ? "☥" : g.index === 1 ? "◈" : "✦";
       ctx.fillText(sym, g.x, g.y - 16);
+    }
+  }
+
+  _drawArrowTraps(ctx, traps, rect, time) {
+    for (const trap of traps) {
+      const minX = Math.min(trap.padX, trap.emitterX);
+      const maxX = Math.max(trap.padX, trap.emitterX);
+      if (
+        maxX + 48 < rect.left ||
+        minX - 48 > rect.right ||
+        trap.padY + 32 < rect.top ||
+        trap.padY - 64 > rect.bottom
+      ) {
+        continue;
+      }
+
+      // Wall arrow-slit emitter
+      const emW = 10;
+      const emH = 18;
+      const emX = trap.dir === 1 ? trap.emitterX : trap.emitterX - emW;
+      const emY = trap.emitterY - emH * 0.5;
+      ctx.fillStyle = trap.fireFlashTimer > 0 ? "#8c1d2c" : "#5a4632";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(emX, emY, emW, emH);
+      ctx.strokeRect(emX, emY, emW, emH);
+
+      ctx.fillStyle = trap.fireFlashTimer > 0 ? "#ff6b57" : "#1a1410";
+      ctx.fillRect(emX + 2, trap.emitterY - 3, emW - 4, 6);
+
+      if (trap.fireFlashTimer > 0) {
+        ctx.fillStyle = "rgba(231, 76, 60, 0.45)";
+        ctx.beginPath();
+        ctx.arc(trap.emitterX + trap.dir * 6, trap.emitterY, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Universal floor pressure tile (lights up red for trap when entering frame)
+      const lit = trap.litTimer > 0;
+      const alpha = lit ? Math.min(1, trap.litTimer / 0.3) : 0;
+      ctx.fillStyle = lit ? "#e74c3c" : "#3b424a";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(trap.padX - 18, trap.padY - 8, 36, 8);
+      ctx.strokeRect(trap.padX - 18, trap.padY - 8, 36, 8);
+
+      if (!lit) {
+        ctx.fillStyle = "rgba(231, 76, 60, 0.45)";
+        ctx.fillRect(trap.padX - 12, trap.padY - 5, 24, 2);
+      } else {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "rgba(231, 76, 60, 0.34)";
+        ctx.beginPath();
+        ctx.arc(trap.padX, trap.padY - 14, 21 + Math.sin(time * 9) * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff7675";
+        ctx.font = "bold 12px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText("▲", trap.padX, trap.padY - 14);
+        ctx.restore();
+      }
+    }
+  }
+
+  _drawLockedTomb(ctx, lt, time) {
+    const sx = lt.sarcophagus.x;
+    const sy = lt.sarcophagus.y;
+    const w = 78;
+    const h = 44;
+
+    // Sarcophagus stone base
+    ctx.fillStyle = "#373f47";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.fillRect(sx - w * 0.5, sy - 14, w, 14);
+    ctx.strokeRect(sx - w * 0.5, sy - 14, w, 14);
+
+    // Interior cavity glow when opened
+    if (lt.state === "opened") {
+      ctx.fillStyle = "#1c1714";
+      ctx.fillRect(sx - w * 0.44, sy - h + 8, w * 0.88, h - 22);
+      const glow = ctx.createRadialGradient(sx, sy - 24, 4, sx, sy - 24, 34);
+      glow.addColorStop(0, "rgba(242, 201, 76, 0.55)");
+      glow.addColorStop(1, "rgba(242, 201, 76, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sx, sy - 24, 34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sarcophagus body
+    ctx.fillStyle = lt.state === "failed" ? "#2e2830" : "#6c5238";
+    ctx.fillRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
+    ctx.strokeRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
+
+    // Sliding stone lid
+    const lidX = sx - w * 0.5 + lt.lidOffset * 52;
+    const lidY = sy - h;
+    ctx.fillStyle =
+      lt.state === "failed"
+        ? "#453a47"
+        : lt.state === "opened"
+          ? PALETTE.tombSandstone
+          : "#8c6d4a";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(lidX, lidY, w, 14, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gold trim along lid
+    ctx.fillStyle = lt.state === "failed" ? "#6d5b6f" : PALETTE.gold;
+    ctx.fillRect(lidX + 6, lidY + 4, w - 12, 3);
+
+    // Curse seal bands across sealed/active sarcophagus
+    if (lt.state === "sealed" || lt.state === "active") {
+      const pulse = 0.65 + 0.35 * Math.sin(time * 5);
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = lt.state === "active" ? "#d2a8ff" : "#a569bd";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx - 24, sy - h - 2);
+      ctx.lineTo(sx - 12, sy - 8);
+      ctx.moveTo(sx + 24, sy - h - 2);
+      ctx.lineTo(sx + 12, sy - 8);
+      ctx.stroke();
+      ctx.restore();
+    } else if (lt.state === "failed") {
+      ctx.strokeStyle = "#8c1d2c";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 14, lidY + 2);
+      ctx.lineTo(sx + 2, lidY + 12);
+      ctx.lineTo(sx + 16, lidY + 3);
+      ctx.stroke();
+    }
+
+    // Progress diamonds above sarcophagus during quick-reaction trial
+    if (lt.state === "active") {
+      const count = lt.sequence.length;
+      const gap = 14;
+      const startX = sx - ((count - 1) * gap) * 0.5;
+      const dy = sy - h - 18;
+      for (let i = 0; i < count; i++) {
+        const px = startX + i * gap;
+        ctx.fillStyle =
+          i < lt.stepIndex
+            ? PALETTE.gold
+            : i === lt.stepIndex
+              ? "#d2a8ff"
+              : "#2b3138";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px, dy - 5);
+        ctx.lineTo(px + 5, dy);
+        ctx.lineTo(px, dy + 5);
+        ctx.lineTo(px - 5, dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 4 universal floor glyph pads
+    for (const g of lt.glyphs) {
+      const isTarget = lt.state === "active" && g.index === lt.activeTileIndex;
+      const failed = lt.state === "failed";
+      const solved = lt.state === "opened";
+
+      ctx.fillStyle = failed
+        ? "#2a2325"
+        : isTarget
+          ? "#c39bd3"
+          : solved
+            ? PALETTE.gold
+            : g.litTimer > 0
+              ? "#a569bd"
+              : "#3b424a";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(g.x - 18, g.y - 8, 36, 8);
+      ctx.strokeRect(g.x - 18, g.y - 8, 36, 8);
+
+      if (isTarget) {
+        ctx.fillStyle = "rgba(195, 155, 211, 0.36)";
+        ctx.beginPath();
+        ctx.arc(g.x, g.y - 16, 22 + Math.sin(time * 10) * 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#f2c94c";
+        ctx.font = "bold 14px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText("✦", g.x, g.y - 16);
+
+        // Shrinking reaction window bar above active tile
+        const ratio = Math.max(0, Math.min(1, lt.stepTimer / Math.max(0.1, lt.stepDuration)));
+        ctx.fillStyle = "rgba(30, 22, 16, 0.9)";
+        ctx.fillRect(g.x - 18, g.y - 38, 36, 5);
+        ctx.fillStyle = ratio < 0.35 ? "#e74c3c" : "#f2c94c";
+        ctx.fillRect(g.x - 17, g.y - 37, 34 * ratio, 3);
+      } else {
+        ctx.fillStyle = failed ? "#5c4a4c" : solved ? PALETTE.gold : PALETTE.tombOchre;
+        ctx.font = "bold 13px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText("◈", g.x, g.y - 15);
+      }
     }
   }
 

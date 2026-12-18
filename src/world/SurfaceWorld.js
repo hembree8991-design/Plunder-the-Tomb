@@ -21,6 +21,11 @@ export class SurfaceWorld {
       height: 411,
     };
 
+    this.guide = {
+      x: 2395,
+      y: this.groundY,
+    };
+
     this.market = {
       centerX: 3260,
       width: 640,
@@ -135,6 +140,15 @@ export class SurfaceWorld {
         zone: "TOMB",
       },
       {
+        id: "pyramid_guide",
+        x: 2395,
+        y: this.groundY - 82,
+        w: 68,
+        h: 82,
+        label: "Speak with Pyramid Guide",
+        zone: "TOMB",
+      },
+      {
         id: "market_sell",
         x: 3058,
         y: this.groundY - 110,
@@ -156,6 +170,7 @@ export class SurfaceWorld {
 
     this.npcAnchors = [
       ...this.compoundBays.map((b) => ({ id: b.id, x: b.x, y: this.groundY })),
+      { id: "pyramid_guide", x: 2395, y: this.groundY },
       { id: "market_sell", x: 3058, y: this.groundY },
       { id: "market_buy", x: 3462, y: this.groundY },
     ];

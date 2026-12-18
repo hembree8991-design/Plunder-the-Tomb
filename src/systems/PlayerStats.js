@@ -30,6 +30,7 @@ export class PlayerStats {
       if (fx.extraRolls) extraRolls += fx.extraRolls;
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
       if (fx.puzzleShowPct) puzzleShowMult += fx.puzzleShowPct;
+      if (fx.tileLitPct) puzzleShowMult += fx.tileLitPct;
       if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
     }
 
@@ -46,6 +47,7 @@ export class PlayerStats {
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
       if (fx.theftReductionPct) theftReductionPct += fx.theftReductionPct;
       if (fx.puzzleShowPct) puzzleShowMult += fx.puzzleShowPct;
+      if (fx.tileLitPct) puzzleShowMult += fx.tileLitPct;
       if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
     }
 
@@ -78,6 +80,7 @@ export class PlayerStats {
       saleTipChance: saleTipChancePct,
       theftReduction: theftReductionPct,
       puzzleShowMult,
+      tileLitMult: puzzleShowMult,
       extraDiveSeconds,
     };
   }

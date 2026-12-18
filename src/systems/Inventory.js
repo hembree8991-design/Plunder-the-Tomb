@@ -42,7 +42,57 @@ export class Inventory {
       grapple: gearData.consumables.grapple.start,
     };
     this.ownedUpgrades = {};
+    this.unlockedStations = new Set([
+      "cleaning_station",
+      "pedestal_0",
+      "identifier",
+      "unknown_chest",
+    ]);
+    this.unlockedStratum = 1;
+    this.selectedStratum = 1;
     this._nextUid = 1;
+  }
+
+  getAllStrata() {
+    return this.strataData.strata;
+  }
+
+  isStationUnlocked(stationId) {
+    return !stationId || this.unlockedStations.has(stationId);
+  }
+
+  unlockStation(stationId) {
+    if (stationId) this.unlockedStations.add(stationId);
+  }
+
+  getNextStratumToUnlock() {
+    return (
+      this.strataData.strata.find((s) => s.index === this.unlockedStratum + 1) ||
+      null
+    );
+  }
+
+  getNextDelveOffer(gold = 0) {
+    const next = this.getNextStratumToUnlock();
+    const requirementMet = Boolean(
+      next && this.isStationUnlocked(next.requiredStationId),
+    );
+    const canAfford = Boolean(next && gold >= (next.unlockGold || 0));
+    return { next, requirementMet, canAfford };
+  }
+
+  unlockNextDelve(economy) {
+    const { next, requirementMet } = this.getNextDelveOffer(economy.gold);
+    if (!next) return { ok: false, reason: "maxed", stratum: null };
+    if (!requirementMet) {
+      return { ok: false, reason: "requirement", stratum: next };
+    }
+    const cost = next.unlockGold || 0;
+    if (!economy.spend(cost)) {
+      return { ok: false, reason: "gold", stratum: next };
+    }
+    this.unlockedStratum += 1;
+    return { ok: true, stratum: next };
   }
 
   getStratumDef(stratumId = "outer_sand") {

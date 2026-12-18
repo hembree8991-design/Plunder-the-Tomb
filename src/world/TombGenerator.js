@@ -32,41 +32,69 @@ function pickOne(arr, rng) {
 }
 
 export class TombGenerator {
-  static generate({ seed = Date.now(), upgradeTierCount = 0 } = {}) {
+  static generate({ seed = Date.now(), upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
+    const maxArrowTraps = tileConfig?.maxArrowTraps ?? 7;
+    const puzzleLength = tileConfig?.puzzleLength ?? 4;
+    const tombSteps = tileConfig?.tombSteps ?? 5;
+    const tombWindow = tileConfig?.tombWindow ?? 2.1;
 
     const stratumPool = getLinesForStratum(1);
     const usedIds = new Set();
+    const runDir = rng() < 0.5 ? 1 : -1;
 
     // Pick 1 sculpted Fight Arena
     const fightLine = pickOne(FIGHT_LINES, rng);
     usedIds.add(fightLine.id);
 
-    // Pick 1 chamber/line compatible with a side Puzzle Room
+    // Pick 2 distinct chambers compatible with horizontal side rooms (Puzzle + Locked Tomb)
     const puzzleCandidates = stratumPool.filter(
       (l) => l.puzzleDoor && !usedIds.has(l.id),
     );
     const puzzleLine = pickOne(puzzleCandidates, rng);
     usedIds.add(puzzleLine.id);
 
-    // Pick 3 unique speedrun lines, favoring variety across sprint / drop / gauntlet
-    const preferredCats = shuffle(["sprint", "drop", "gauntlet"], rng);
+    const lockedTombCandidates = stratumPool.filter(
+      (l) => l.puzzleDoor && !usedIds.has(l.id),
+    );
+    const lockedTombLine = pickOne(lockedTombCandidates, rng);
+    usedIds.add(lockedTombLine.id);
+
+    // Pick 2 wide horizontal speedrun lines for a sideways-sweeping delve
     const speedSlots = [];
-    for (const cat of preferredCats) {
-      const candidates = stratumPool.filter(
-        (l) => l.category === cat && !usedIds.has(l.id),
-      );
-      if (candidates.length > 0) {
-        const picked = pickOne(candidates, rng);
-        usedIds.add(picked.id);
-        speedSlots.push({
-          type: ROOM_TYPES.CHAMBER,
-          line: picked,
-          isPuzzlePair: false,
-        });
-      }
+    const sprintCandidates = stratumPool.filter(
+      (l) => l.category === "sprint" && !usedIds.has(l.id),
+    );
+    if (sprintCandidates.length > 0) {
+      const picked = pickOne(sprintCandidates, rng);
+      usedIds.add(picked.id);
+      speedSlots.push({
+        type: ROOM_TYPES.CHAMBER,
+        line: picked,
+        isPuzzlePair: false,
+        isLockedTombPair: false,
+      });
     }
-    while (speedSlots.length < 3) {
+
+    const wideCandidates = stratumPool.filter((l) => {
+      if (usedIds.has(l.id)) return false;
+      if (l.category === "sprint") return true;
+      if (l.category !== "gauntlet") return false;
+      const p = parseLine(l, { mirror: false });
+      return p.xCol !== null && Math.abs(p.xCol - p.eCol) >= 20;
+    });
+    if (wideCandidates.length > 0) {
+      const picked = pickOne(wideCandidates, rng);
+      usedIds.add(picked.id);
+      speedSlots.push({
+        type: ROOM_TYPES.CHAMBER,
+        line: picked,
+        isPuzzlePair: false,
+        isLockedTombPair: false,
+      });
+    }
+
+    while (speedSlots.length < 2) {
       const fallback = stratumPool.filter((l) => !usedIds.has(l.id));
       if (fallback.length === 0) break;
       const picked = pickOne(fallback, rng);
@@ -75,22 +103,49 @@ export class TombGenerator {
         type: ROOM_TYPES.CHAMBER,
         line: picked,
         isPuzzlePair: false,
+        isLockedTombPair: false,
       });
     }
 
     const midSlots = shuffle(
       [
-        { type: ROOM_TYPES.CHAMBER, line: puzzleLine, isPuzzlePair: true },
-        { type: ROOM_TYPES.FIGHT, line: fightLine, isPuzzlePair: false },
+        {
+          type: ROOM_TYPES.CHAMBER,
+          line: puzzleLine,
+          isPuzzlePair: true,
+          isLockedTombPair: false,
+        },
+        {
+          type: ROOM_TYPES.CHAMBER,
+          line: lockedTombLine,
+          isPuzzlePair: false,
+          isLockedTombPair: true,
+        },
+        {
+          type: ROOM_TYPES.FIGHT,
+          line: fightLine,
+          isPuzzlePair: false,
+          isLockedTombPair: false,
+        },
         ...speedSlots,
       ],
       rng,
     );
 
     const tierSpecs = [
-      { type: ROOM_TYPES.ENTRY, line: ENTRY_LINE, isPuzzlePair: false },
+      {
+        type: ROOM_TYPES.ENTRY,
+        line: ENTRY_LINE,
+        isPuzzlePair: false,
+        isLockedTombPair: false,
+      },
       ...midSlots,
-      { type: ROOM_TYPES.EXTRACTION, line: EXTRACTION_LINE, isPuzzlePair: false },
+      {
+        type: ROOM_TYPES.EXTRACTION,
+        line: EXTRACTION_LINE,
+        isPuzzlePair: false,
+        isLockedTombPair: false,
+      },
     ];
 
     const rooms = [];
@@ -99,11 +154,61 @@ export class TombGenerator {
 
     let currentY = 6;
     let prevExitX = 24;
+    let prevMainRoom = null;
 
     for (let t = 0; t < tierSpecs.length; t++) {
       const spec = tierSpecs[t];
-      const parsed = parseLine(spec.line, { mirror: rng() < 0.5 });
+      let parsed = parseLine(spec.line, { mirror: false });
+      if (spec.line.mirrorable !== false) {
+        if (parsed.xCol !== null && parsed.xCol !== parsed.eCol) {
+          if (Math.sign(parsed.xCol - parsed.eCol) !== runDir) {
+            parsed = parseLine(spec.line, { mirror: true });
+          }
+        } else if (rng() < 0.5) {
+          parsed = parseLine(spec.line, { mirror: true });
+        }
+      }
       lineIds.push(`${parsed.id}${parsed.mirrored ? ":m" : ""}`);
+
+      if (
+        t > 0 &&
+        prevMainRoom &&
+        prevMainRoom.type !== ROOM_TYPES.FIGHT &&
+        spec.type !== ROOM_TYPES.FIGHT &&
+        t % 2 === 1
+      ) {
+        const corrW = 16;
+        const corrH = 4;
+        const corrY = currentY;
+        const corrX = runDir === 1 ? prevExitX - 3 : prevExitX - 13;
+        const corrExitX = runDir === 1 ? corrX + 13 : corrX + 3;
+        const corridor = {
+          id: `corr_${t}`,
+          tier: t,
+          type: ROOM_TYPES.CORRIDOR,
+          category: "sprint",
+          x: corrX,
+          y: corrY,
+          w: corrW,
+          h: corrH,
+          entryX: prevExitX,
+          exitX: corrExitX,
+          entryShaftX: prevExitX - 2,
+          exitShaftX: corrExitX - 2,
+        };
+        shafts.push({
+          x: prevExitX - 2,
+          y: corrY - 2,
+          w: 4,
+          h: 2,
+          fromRoomId: prevMainRoom.id,
+          toRoomId: corridor.id,
+        });
+        rooms.push(corridor);
+        prevExitX = corrExitX;
+        prevMainRoom = corridor;
+        currentY += corrH + 2;
+      }
 
       const x = t === 0 ? 10 : prevExitX - parsed.eCol;
       const entryX = x + parsed.eCol;
@@ -127,34 +232,34 @@ export class TombGenerator {
       };
       rooms.push(room);
 
-      if (t > 0) {
+      if (t > 0 && prevMainRoom) {
         shafts.push({
           x: entryX - 2,
           y: currentY - 2,
           w: 4,
           h: 2,
-          fromRoomId: rooms[t - 1].id,
+          fromRoomId: prevMainRoom.id,
           toRoomId: room.id,
         });
       }
 
-      // Attach unlocked Simon Says Puzzle Room horizontally on the paired tier
-      if (spec.isPuzzlePair) {
-        let side = "right";
+      // Attach horizontal side room (Simon Says Puzzle Room or Locked Tomb)
+      if (spec.isPuzzlePair || spec.isLockedTombPair) {
+        let side = runDir === 1 ? "right" : "left";
         if (parsed.puzzleDoor === "left") side = "left";
         else if (parsed.puzzleDoor === "right") side = "right";
-        else side = rng() < 0.5 ? "right" : "left";
 
-        const pw = 16;
-        const ph = 8;
+        const isTomb = spec.isLockedTombPair;
+        const pw = isTomb ? 20 : 16;
+        const ph = isTomb ? 9 : 8;
         const py = room.y + room.h - ph;
         const px = side === "right" ? room.x + room.w + 1 : room.x - pw - 1;
         const doorX = side === "right" ? room.x + room.w : px + pw;
 
         rooms.push({
-          id: `puzzle_${t}`,
+          id: isTomb ? `locked_tomb_${t}` : `puzzle_${t}`,
           tier: t,
-          type: ROOM_TYPES.PUZZLE,
+          type: isTomb ? ROOM_TYPES.LOCKED_TOMB : ROOM_TYPES.PUZZLE,
           x: px,
           y: py,
           w: pw,
@@ -171,6 +276,7 @@ export class TombGenerator {
         prevExitX = exitX;
       }
       currentY += parsed.h + 2;
+      prevMainRoom = room;
     }
 
     // Normalize coordinates so minX >= 6 and minY >= 6
@@ -230,6 +336,8 @@ export class TombGenerator {
     const props = [];
     const fightRooms = [];
     const puzzleRooms = [];
+    const lockedTombs = [];
+    const arrowTraps = [];
 
     let spawn = { x: 0, y: 0 };
     let extractionRope = { x: 0, topY: 0, bottomY: 0 };
@@ -241,9 +349,16 @@ export class TombGenerator {
       { key: "tomb_mummy_niche", scale: 0.6 },
     ];
 
-    // Stamp blueprints and carve puzzle rooms + connecting shafts
+    // Stamp blueprints and carve corridors, puzzle rooms, locked tombs + connecting shafts
     for (const r of rooms) {
-      if (r.type === ROOM_TYPES.PUZZLE) {
+      if (r.type === ROOM_TYPES.CORRIDOR) {
+        tileMap.fillRect(r.x, r.y, r.w, r.h, TILES.EMPTY);
+        braziers.push({ x: (r.x + 4) * TILE, y: (r.y + 1.5) * TILE });
+        braziers.push({ x: (r.x + r.w - 4) * TILE, y: (r.y + 1.5) * TILE });
+        continue;
+      }
+
+      if (r.type === ROOM_TYPES.PUZZLE || r.type === ROOM_TYPES.LOCKED_TOMB) {
         tileMap.fillRect(r.x, r.y, r.w, r.h, TILES.EMPTY);
         tileMap.fillRect(r.doorX, r.doorY, 1, r.doorH, TILES.EMPTY);
         // Clear 2 tiles inside parent room at doorway height so transition is unobstructed
@@ -485,7 +600,7 @@ export class TombGenerator {
       ];
 
       const sequence = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < puzzleLength; i++) {
         sequence.push(Math.floor(rng() * 3));
       }
 
@@ -513,6 +628,150 @@ export class TombGenerator {
       });
     }
 
+    // Populate Locked Tomb quick-reaction trial rooms
+    for (const r of rooms) {
+      if (r.type !== ROOM_TYPES.LOCKED_TOMB) continue;
+      const floorY = r.y + r.h;
+      const centerTx = r.x + r.w * 0.5;
+      const centerX = centerTx * TILE;
+      const offsets = [-6.5, -3.2, 3.2, 6.5];
+      const glyphs = offsets.map((off, index) => ({
+        index,
+        color: "#c39bd3",
+        x: (centerTx + off) * TILE,
+        y: floorY * TILE,
+        litTimer: 0,
+      }));
+
+      const sequence = [];
+      for (let i = 0; i < tombSteps; i++) {
+        let pick = Math.floor(rng() * 4);
+        if (i > 0 && pick === sequence[i - 1]) {
+          pick = (pick + 1 + Math.floor(rng() * 3)) % 4;
+        }
+        sequence.push(pick);
+      }
+
+      braziers.push({ x: (r.x + 3) * TILE, y: (r.y + 3) * TILE });
+      braziers.push({ x: (r.x + r.w - 3) * TILE, y: (r.y + 3) * TILE });
+
+      lockedTombs.push({
+        id: r.id,
+        x: r.x * TILE,
+        y: r.y * TILE,
+        w: r.w * TILE,
+        h: r.h * TILE,
+        sarcophagus: { x: centerX, y: floorY * TILE },
+        glyphs,
+        sequence,
+        baseWindow: tombWindow,
+        state: "sealed", // sealed | active | opened | failed
+        stepIndex: 0,
+        activeTileIndex: -1,
+        stepTimer: 0,
+        stepDuration: 0,
+        lidOffset: 0,
+      });
+    }
+
+    // Populate red-telegraphed Arrow Traps in Chambers & Corridors
+    const doorXsByParent = new Map();
+    for (const r of rooms) {
+      if (r.parentRoomId && r.doorX !== undefined) {
+        if (!doorXsByParent.has(r.parentRoomId)) {
+          doorXsByParent.set(r.parentRoomId, []);
+        }
+        doorXsByParent.get(r.parentRoomId).push(r.doorX);
+      }
+    }
+
+    for (const r of rooms) {
+      if (arrowTraps.length >= maxArrowTraps) break;
+      if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
+      const attachedDoors = doorXsByParent.get(r.id) || [];
+      const candidates = [];
+
+      for (let floorTy = r.y + 2; floorTy <= r.y + r.h; floorTy++) {
+        const ty = floorTy - 1;
+        for (let tx = r.x + 1; tx < r.x + r.w - 1; tx++) {
+          const floorTile = tileMap.get(tx, floorTy);
+          if (floorTile !== TILES.SOLID && floorTile !== TILES.BEDROCK) continue;
+          if (tileMap.get(tx, ty) !== TILES.EMPTY) continue;
+          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+
+          if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) {
+            continue;
+          }
+          if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) {
+            continue;
+          }
+          if (attachedDoors.some((dx) => Math.abs(tx - dx) < 3)) {
+            continue;
+          }
+          if (tileMap.isSpike(tx - 1, ty) || tileMap.isSpike(tx + 1, ty)) {
+            continue;
+          }
+
+          let bestWall = null;
+          for (const d of [-1, 1]) {
+            for (let dist = 1; dist <= 12; dist++) {
+              const cx = tx + d * dist;
+              const t = tileMap.get(cx, ty);
+              if (t === TILES.SOLID || t === TILES.BEDROCK) {
+                if (dist >= 3 && cx >= r.x - 1 && cx <= r.x + r.w) {
+                  if (!bestWall || dist < bestWall.dist) {
+                    bestWall = { wallTx: cx, dir: -d, dist };
+                  }
+                }
+                break;
+              }
+              if (t !== TILES.EMPTY) break;
+            }
+          }
+
+          if (bestWall) {
+            candidates.push({
+              tx,
+              floorTy,
+              wallTx: bestWall.wallTx,
+              dir: bestWall.dir,
+            });
+          }
+        }
+      }
+
+      const shuffled = shuffle(candidates, rng);
+      const roomCap = r.type === ROOM_TYPES.CORRIDOR ? 1 : 2;
+      const pickedInRoom = [];
+      for (const c of shuffled) {
+        if (arrowTraps.length >= maxArrowTraps || pickedInRoom.length >= roomCap) {
+          break;
+        }
+        if (
+          pickedInRoom.some(
+            (p) => Math.abs(p.tx - c.tx) < 6 && Math.abs(p.floorTy - c.floorTy) <= 2,
+          )
+        ) {
+          continue;
+        }
+        pickedInRoom.push(c);
+        const emitterX = c.dir === 1 ? (c.wallTx + 1) * TILE : c.wallTx * TILE;
+        arrowTraps.push({
+          id: `trap_${arrowTraps.length}`,
+          padX: (c.tx + 0.5) * TILE,
+          padY: c.floorTy * TILE,
+          emitterX,
+          emitterY: (c.floorTy - 1) * TILE + 12,
+          dir: c.dir,
+          revealed: false,
+          litTimer: 0,
+          cooldownTimer: 0,
+          fireFlashTimer: 0,
+          playerOnPad: false,
+        });
+      }
+    }
+
     return {
       tileMap,
       rooms,
@@ -527,6 +786,8 @@ export class TombGenerator {
       props,
       fightRooms,
       puzzleRooms,
+      lockedTombs,
+      arrowTraps,
       pixelWidth: mapWidth * TILE,
       pixelHeight: mapHeight * TILE,
     };

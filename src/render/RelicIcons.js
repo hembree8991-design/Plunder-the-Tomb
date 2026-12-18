@@ -45,6 +45,14 @@ const ICON_BODIES = {
     <line x1="42" y1="34" x2="47" y2="34" stroke="#1e1610" stroke-width="2"/>
     <line x1="32" y1="43" x2="32" y2="48" stroke="#1e1610" stroke-width="2"/>
   `,
+  lapis_seer_lens: `
+    <circle cx="30" cy="26" r="15" fill="#d9a13b" stroke="#1e1610" stroke-width="2.5"/>
+    <circle cx="30" cy="26" r="10.5" fill="#2e5cb8" stroke="#1e1610" stroke-width="1.8"/>
+    <circle cx="30" cy="26" r="6.5" fill="#5dade2" opacity="0.72"/>
+    <polygon points="28,19 32,23 28,27 24,23" fill="#d6eaf8"/>
+    <rect x="40" y="34" width="6" height="17" rx="2.5" transform="rotate(-38 40 34)" fill="#8c5a2b" stroke="#1e1610" stroke-width="2.2"/>
+    <circle cx="51" cy="49" r="3" fill="#f2c94c" stroke="#1e1610" stroke-width="1.8"/>
+  `,
   terracotta_shard: `
     <polygon points="18,16 44,12 49,33 37,51 16,44 21,28" fill="#c7714a" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M22 25 L39 22 M20 35 L42 31" stroke="#7d3b22" stroke-width="2" stroke-linecap="round"/>
@@ -150,6 +158,20 @@ export function drawRelicMiniOnCanvas(ctx, defId, x, y, scale = 1) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  } else if (defId === "lapis_seer_lens") {
+    ctx.fillStyle = "#d9a13b";
+    ctx.beginPath();
+    ctx.arc(0, -4, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#2e5cb8";
+    ctx.beginPath();
+    ctx.arc(0, -4, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d6eaf8";
+    ctx.beginPath();
+    ctx.arc(-2, -6, 2, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Painted Linen Mask Fragment or fallback
     ctx.fillStyle = "#2d4c70";

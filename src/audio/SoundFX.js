@@ -1,5 +1,3 @@
-const PENTATONIC = [440, 523.25, 659.25];
-
 export class SoundFX {
   constructor() {
     this.ctx = null;
@@ -201,9 +199,31 @@ export class SoundFX {
     this._tone(360, 0.2, "triangle", 0.09, 480, 0.1);
   }
 
-  chime(index) {
-    const freq = PENTATONIC[index % PENTATONIC.length];
-    this._tone(freq, 0.26, "sine", 0.12);
+  tilePulse() {
+    this._tone(216, 0.28, "triangle", 0.085, 198);
+    this._tone(324, 0.24, "sine", 0.05, 312, 0.015);
+    this._noise(0.14, 0.035, 720);
+  }
+
+  chime() {
+    this.tilePulse();
+  }
+
+  arrowFire() {
+    this._noise(0.11, 0.1, 2100);
+    this._tone(340, 0.09, "triangle", 0.07, 160);
+  }
+
+  tombUnlock() {
+    this._noise(0.32, 0.1, 320);
+    this._tone(260, 0.2, "triangle", 0.1, 390, 0.05);
+    this._tone(520, 0.34, "sine", 0.11, 620, 0.18);
+  }
+
+  tombSeal() {
+    this._noise(0.34, 0.15, 240);
+    this._tone(135, 0.32, "sawtooth", 0.11, 62);
+    this._tone(92, 0.4, "sine", 0.1, 52, 0.08);
   }
 
   puzzleWin() {

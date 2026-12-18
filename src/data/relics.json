@@ -105,10 +105,24 @@
       "slots": 1,
       "cleanTime": "medium",
       "category": "Solar",
-      "boostLabel": "+35% puzzle reveal time & +15s dive time",
+      "boostLabel": "+35% tile glow duration & +15s dive time",
       "effect": { "puzzleShowPct": 0.35, "extraDiveSeconds": 15 },
       "setTag": "Solar Cult",
       "curseEligible": false
+    },
+    {
+      "id": "lapis_seer_lens",
+      "name": "Lapis Seer's Lens",
+      "rarity": "gilded",
+      "stratum": 1,
+      "baseGold": 155,
+      "slots": 1,
+      "cleanTime": "slow",
+      "category": "Arcane",
+      "boostLabel": "+50% tile glow & trap-warning duration",
+      "effect": { "tileLitPct": 0.5 },
+      "setTag": "Outer Masonry",
+      "curseEligible": true
     },
     {
       "id": "terracotta_shard",

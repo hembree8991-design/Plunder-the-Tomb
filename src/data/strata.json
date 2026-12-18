@@ -6,7 +6,17 @@
       "name": "Stratum 1: Outer Sand",
       "curseChance": 0,
       "playable": true,
+      "requiredStationId": null,
+      "requiredStationName": null,
+      "unlockGold": 0,
       "description": "Sun-baked upper corridors. All recovered relics are curse-free.",
+      "tileConfig": {
+        "maxArrowTraps": 7,
+        "puzzleLength": 4,
+        "tombSteps": 5,
+        "tombWindow": 2.1,
+        "summary": "4-glyph Simon Says, red arrow trap tiles, 5-step cursed crypts"
+      },
       "hiddenTimer": {
         "baseSeconds": 135,
         "perDiveDelta": -5,
@@ -24,7 +34,18 @@
       "name": "Stratum 2: Flooded Vaults",
       "curseChance": 0.05,
       "playable": false,
-      "description": "Submerged masonry with 5% minor curse risk on eligible relics."
+      "requiredStationId": "wing_tea",
+      "requiredStationName": "Tea House & Guards",
+      "unlockGold": 250,
+      "description": "Submerged masonry with 5% minor curse risk on eligible relics.",
+      "plannedTheme": "Submerged sandstone vaults, tide-worn murals & amphibious guardians",
+      "tileConfig": {
+        "maxArrowTraps": 10,
+        "puzzleLength": 5,
+        "tombSteps": 6,
+        "tombWindow": 1.85,
+        "summary": "5-glyph sequences, faster crypt trials, crossfire arrow tiles"
+      }
     },
     {
       "id": "noble_tombs",
@@ -32,7 +53,18 @@
       "name": "Stratum 3: Noble Tombs",
       "curseChance": 0.15,
       "playable": false,
-      "description": "Gilded burial galleries with 15% curse risk on eligible relics."
+      "requiredStationId": "wing_scholar",
+      "requiredStationName": "Scholar's Archive",
+      "unlockGold": 550,
+      "description": "Gilded burial galleries with 15% curse risk on eligible relics.",
+      "plannedTheme": "Gilded burial galleries, frescoed halls & armored noble wraiths",
+      "tileConfig": {
+        "maxArrowTraps": 12,
+        "puzzleLength": 5,
+        "tombSteps": 7,
+        "tombWindow": 1.7,
+        "summary": "Decoy-glyph puzzles, dual trap plates, longer curse trials"
+      }
     },
     {
       "id": "deep_catacombs",
@@ -40,7 +72,18 @@
       "name": "Stratum 4: Deep Catacombs",
       "curseChance": 0.3,
       "playable": false,
-      "description": "Tight stone ossuaries with 30% moderate/lethal curse risk."
+      "requiredStationId": "wing_courier",
+      "requiredStationName": "Courier Post",
+      "unlockGold": 1000,
+      "description": "Tight stone ossuaries with 30% moderate/lethal curse risk.",
+      "plannedTheme": "Tight limestone ossuaries, bone-lined arches & stalking horrors",
+      "tileConfig": {
+        "maxArrowTraps": 14,
+        "puzzleLength": 6,
+        "tombSteps": 8,
+        "tombWindow": 1.55,
+        "summary": "6-glyph sequences, chained trap corridors, rapid-seal crypts"
+      }
     },
     {
       "id": "royal_necropolis",
@@ -48,7 +91,18 @@
       "name": "Stratum 5: Royal Necropolis",
       "curseChance": 0.5,
       "playable": false,
-      "description": "Deepest royal sanctum with 50%+ lethal curse risk."
+      "requiredStationId": "wing_exorcist",
+      "requiredStationName": "Exorcist Shrine",
+      "unlockGold": 1800,
+      "description": "Deepest royal sanctum with 50%+ lethal curse risk.",
+      "plannedTheme": "Obsidian & gold royal sanctum, starlit ceilings & pharaonic bosses",
+      "tileConfig": {
+        "maxArrowTraps": 16,
+        "puzzleLength": 7,
+        "tombSteps": 9,
+        "tombWindow": 1.4,
+        "summary": "Master-tier universal tile gauntlets, mirrored curses & deadly traps"
+      }
     }
   ]
 }

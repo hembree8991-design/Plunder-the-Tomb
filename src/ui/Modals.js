@@ -67,6 +67,7 @@ export class Modals {
       return;
     }
     const preferredIds = [
+      "guide-unlock-btn",
       "flip-next-card",
       "summary-ok-btn",
       "lost-ok-btn",
@@ -655,6 +656,112 @@ export class Modals {
     );
 
     this.modalLayer.querySelector("#lost-ok-btn")?.addEventListener("click", () => this.close());
+  }
+
+  openPyramidGuide() {
+    this.activeType = "guide";
+    this.locked = false;
+
+    const offer = this.inventory.getNextDelveOffer(this.economy.gold);
+    const strata = this.inventory.getAllStrata();
+
+    let dialogueHtml = "";
+    if (!offer.next) {
+      dialogueHtml = `
+        <div class="vault-row gilded-row" style="margin-bottom:12px;">
+          <div class="vault-info">
+            <div><b>“Every passage beneath the Great Pyramid is charted, Antiquarian.”</b></div>
+            <div class="muted">You have unlocked every delve bracket through ${strata[strata.length - 1]?.name || "the Royal Necropolis"}.</div>
+          </div>
+        </div>
+      `;
+    } else if (offer.requirementMet) {
+      const cost = offer.next.unlockGold || 0;
+      dialogueHtml = `
+        <div class="vault-row gilded-row" style="margin-bottom:12px;">
+          <div class="vault-info">
+            <div><b>“Your ${offer.next.requiredStationName} is ready — I can guide you deeper into ${offer.next.name}.”</b></div>
+            <div class="muted">Charting the lower shaft takes <b>${cost}g</b> for ropes, survey torches, and clearance.</div>
+          </div>
+          <div class="vault-actions">
+            <button class="btn btn-gold" id="guide-unlock-btn" type="button" ${offer.canAfford ? "" : "disabled"}>
+              Chart Passage (${cost}g)
+            </button>
+          </div>
+        </div>
+      `;
+    } else {
+      dialogueHtml = `
+        <div class="vault-row" style="margin-bottom:12px;">
+          <div class="vault-info">
+            <div><b>“I stay on the surface, friend — I only guide crews prepared for what lies below.”</b></div>
+            <div class="muted">Unlock <b>${offer.next.requiredStationName}</b> in your Compound first, and I will offer passage into <b>${offer.next.name}</b>.</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const listHtml = strata
+      .map((s) => {
+        const isUnlocked = s.index <= this.inventory.unlockedStratum;
+        const isNextReady = offer.next && offer.next.index === s.index && offer.requirementMet;
+        let statusBadge = `<span class="badge">LOCKED</span>`;
+        if (isUnlocked && s.playable) {
+          statusBadge = `<span class="badge-gold">OPEN</span>`;
+        } else if (isUnlocked && !s.playable) {
+          statusBadge = `<span class="badge" style="background:rgba(242,201,76,0.2);color:#f2c94c;">COMING SOON</span>`;
+        } else if (isNextReady) {
+          statusBadge = `<span class="badge" style="background:rgba(77,182,172,0.25);color:#4db6ac;">READY (${s.unlockGold}g)</span>`;
+        }
+
+        const reqText = s.requiredStationName
+          ? `Requires: <b>${s.requiredStationName}</b>`
+          : "Starting Bracket";
+        const tileSummary = s.tileConfig?.summary
+          ? `<div class="muted">Universal Tiles: ${s.tileConfig.summary}</div>`
+          : "";
+        const themeLine =
+          !s.playable && s.plannedTheme
+            ? `<div class="muted">Biome &amp; Foes: ${s.plannedTheme}</div>`
+            : "";
+
+        return `
+          <div class="vault-row ${isUnlocked ? "gilded-row" : ""}">
+            <div class="vault-info">
+              <div><b>${s.name}</b> ${statusBadge}</div>
+              <div class="muted">${reqText} &bull; ${s.description}</div>
+              ${tileSummary}
+              ${themeLine}
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    this._showFrame(
+      "Pyramid Expedition Guide",
+      `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
+      `${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–5)</h4><div class="vault-list">${listHtml}</div>`,
+      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
+    );
+
+    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelector("#guide-unlock-btn")?.addEventListener("click", () => {
+      const res = this.inventory.unlockNextDelve(this.economy);
+      if (res.ok) {
+        this.sound.coin();
+        this.sound.doorOpen();
+        this.hud.toast(
+          `${res.stratum.name} charted! (Full biome & enemies coming in a future update.)`,
+          "good",
+          3600,
+        );
+        this.onStateChange?.();
+        this.openPyramidGuide();
+      } else {
+        this.sound.error();
+      }
+    });
   }
 
   openHelp({ divesCompleted, mode }) {
