@@ -1399,7 +1399,16 @@ export class WorldRenderer {
         const dw = img.width * (p.scale || 0.6);
         const dh = img.height * (p.scale || 0.6);
         const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh + (p.sinkY || 0);
-        ctx.drawImage(img, p.x - dw * 0.5, drawY, dw, dh);
+        if (p.anchor !== "top" && (p.sinkY || 0) > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(p.x - dw * 0.55, p.bottomY - dh - 4, dw * 1.1, dh + 5);
+          ctx.clip();
+          ctx.drawImage(img, p.x - dw * 0.5, drawY, dw, dh);
+          ctx.restore();
+        } else {
+          ctx.drawImage(img, p.x - dw * 0.5, drawY, dw, dh);
+        }
       }
     }
 

@@ -34,13 +34,30 @@ function pickOne(arr, rng) {
 const STAGE2_ENEMY_CYCLE = ["spearcroc", "snake", "damp_mummy", "toad", "croc"];
 
 function pickStage2Enemy(rng, tier = 1) {
-  const spearChance = tier >= 3 ? 0.22 : 0.14;
+  const spearChance = tier >= 3 ? 0.28 : 0.20;
   const roll = rng();
   if (roll < spearChance) return "spearcroc";
-  if (roll < spearChance + 0.20) return "snake";
-  if (roll < spearChance + 0.42) return "damp_mummy";
-  if (roll < spearChance + 0.62) return "toad";
+  if (roll < spearChance + 0.22) return "snake";
+  if (roll < spearChance + 0.42) return "toad";
+  if (roll < spearChance + 0.60) return "damp_mummy";
   return "croc";
+}
+
+function canSupportFloorProp(tileMap, tx, floorTy, wide = false) {
+  const supported = (x, y) => tileMap.isSolid(x, y) || tileMap.isPlatform(x, y);
+  if (!supported(tx, floorTy)) return false;
+  if (tileMap.isSolid(tx, floorTy - 1) || tileMap.isWaterPit(tx, floorTy - 1)) {
+    return false;
+  }
+  if (wide) {
+    for (const nx of [tx - 1, tx + 1]) {
+      if (!supported(nx, floorTy)) return false;
+      if (tileMap.isSolid(nx, floorTy - 1) || tileMap.isWaterPit(nx, floorTy - 1)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
@@ -128,12 +145,16 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
     x: (toWorldTx(2) + 0.5) * TILE,
     bottomY: (r.y + ph) * TILE,
     scale: 0.34,
+    sinkY: 2,
+    wide: true,
   });
   props.push({
     key: "prop_s2_moss_rocks",
     x: (toWorldTx(19) + 0.5) * TILE,
     bottomY: (r.y + ph) * TILE,
     scale: 0.36,
+    sinkY: 2,
+    wide: true,
   });
 
   const drains = [4, 17].map((cx) => ({
@@ -760,20 +781,20 @@ export class TombGenerator {
 
     const propChoices = isStage2
       ? [
-          { key: "prop_s2_cattail", scale: 0.34 },
-          { key: "prop_s2_reed_tall", scale: 0.34 },
-          { key: "prop_s2_papyrus", scale: 0.36 },
-          { key: "prop_s2_reed_pair", scale: 0.34 },
-          { key: "prop_s2_moss_bush", scale: 0.36 },
-          { key: "prop_s2_leaf_bush", scale: 0.36 },
-          { key: "prop_s2_fern", scale: 0.36 },
-          { key: "prop_s2_vine_bush", scale: 0.36 },
-          { key: "prop_s2_grass_clump", scale: 0.34 },
-          { key: "prop_s2_lotus", scale: 0.34 },
-          { key: "prop_s2_reed_clump", scale: 0.34 },
-          { key: "prop_s2_marsh_patch", scale: 0.36 },
-          { key: "prop_s2_moss_rocks", scale: 0.36 },
-          { key: "prop_s2_tree_stump", scale: 0.36 },
+          { key: "prop_s2_cattail", scale: 0.34, sinkY: 2, wide: false },
+          { key: "prop_s2_reed_tall", scale: 0.34, sinkY: 2, wide: false },
+          { key: "prop_s2_papyrus", scale: 0.36, sinkY: 2, wide: false },
+          { key: "prop_s2_reed_pair", scale: 0.34, sinkY: 2, wide: false },
+          { key: "prop_s2_moss_bush", scale: 0.36, sinkY: 2, wide: true },
+          { key: "prop_s2_leaf_bush", scale: 0.36, sinkY: 2, wide: true },
+          { key: "prop_s2_fern", scale: 0.36, sinkY: 7, wide: true },
+          { key: "prop_s2_vine_bush", scale: 0.36, sinkY: 11, wide: true },
+          { key: "prop_s2_grass_clump", scale: 0.34, sinkY: 2, wide: true },
+          { key: "prop_s2_lotus", scale: 0.34, sinkY: 2, wide: true },
+          { key: "prop_s2_reed_clump", scale: 0.34, sinkY: 2, wide: true },
+          { key: "prop_s2_marsh_patch", scale: 0.36, sinkY: 2, wide: true },
+          { key: "prop_s2_moss_rocks", scale: 0.36, sinkY: 2, wide: true },
+          { key: "prop_s2_tree_stump", scale: 0.36, sinkY: 2, wide: true },
         ]
       : [
           { key: "tomb_pots", scale: 0.56 },
@@ -815,18 +836,6 @@ export class TombGenerator {
         if (isStage2) {
           for (let bx = r.x + 4; bx <= r.x + r.w - 4; bx += 12) {
             braziers.push({ x: bx * TILE, y: (r.y + 1.5) * TILE });
-          }
-          // Add 1-2 Stage 2 enemies in wide weave corridors (away from center shaft drops)
-          const enemySpots = [r.x + 6, r.x + r.w - 7];
-          for (const ex of enemySpots) {
-            if (ex > r.x + 2 && ex < r.x + r.w - 2) {
-              scarabSpawns.push({
-                x: (ex + 0.5) * TILE,
-                y: (r.y + r.h) * TILE,
-                roomId: null,
-                kind: pickStage2Enemy(rng, r.tier),
-              });
-            }
           }
         } else {
           braziers.push({ x: (r.x + 4) * TILE, y: (r.y + 1.5) * TILE });
@@ -961,10 +970,9 @@ export class TombGenerator {
         const fightLineup = isStage2
           ? STAGE2_ENEMY_CYCLE
           : ["anubis", "scorpion", "mummy", "scarab"];
-        const count = Math.min(
-          localScarabs.length,
-          upgradeTierCount >= 2 ? 4 : 3,
-        );
+        const count = isStage2
+          ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 6 : 5)
+          : Math.min(localScarabs.length, upgradeTierCount >= 2 ? 4 : 3);
         for (let i = 0; i < count; i++) {
           scarabSpawns.push({
             x: localScarabs[i].x,
@@ -1009,6 +1017,8 @@ export class TombGenerator {
           x: (lp.tx + 0.5) * TILE,
           bottomY: floorTy * TILE,
           scale: chosen.scale,
+          sinkY: chosen.sinkY || 0,
+          wide: Boolean(chosen.wide),
         });
       }
 
@@ -1120,18 +1130,162 @@ export class TombGenerator {
         const floorTy = r.y + r.h;
         for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx += 9) {
           if (rng() > 0.55) continue;
-          if (
-            tileMap.isSolid(tx, floorTy) &&
-            tileMap.get(tx, floorTy - 1) === TILES.EMPTY &&
-            tileMap.get(tx, floorTy - 2) === TILES.EMPTY
-          ) {
-            const chosen = pickOne(propChoices, rng);
+          const chosen = pickOne(propChoices, rng);
+          if (canSupportFloorProp(tileMap, tx, floorTy, Boolean(chosen.wide))) {
             props.push({
               key: chosen.key,
               x: (tx + 0.5) * TILE,
               bottomY: floorTy * TILE,
               scale: chosen.scale,
+              sinkY: chosen.sinkY || 0,
+              wide: Boolean(chosen.wide),
             });
+          }
+        }
+      }
+
+      // Boost Stage 2 enemy density across Fight Rooms, Chambers, and Weave Corridors
+      for (const r of rooms) {
+        if (r.type === ROOM_TYPES.FIGHT) {
+          const targetFight = upgradeTierCount >= 2 ? 6 : 5;
+          const existing = scarabSpawns.filter((s) => s.roomId === r.id);
+          const fightSpots = [];
+          for (let ty = r.y + 3; ty <= r.y + r.h; ty++) {
+            for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx++) {
+              if (
+                r.entryShaftX !== null &&
+                Math.abs(tx - (r.entryShaftX + 1.5)) < 4
+              ) {
+                continue;
+              }
+              if (
+                (tileMap.isSolid(tx, ty) || tileMap.isPlatform(tx, ty)) &&
+                tileMap.get(tx, ty - 1) === TILES.EMPTY &&
+                tileMap.get(tx, ty - 2) === TILES.EMPTY
+              ) {
+                fightSpots.push({ tx, ty });
+              }
+            }
+          }
+          const shuffledFight = shuffle(fightSpots, rng);
+          let nextIdx = existing.length;
+          for (const spot of shuffledFight) {
+            if (existing.length >= targetFight) break;
+            const wx = (spot.tx + 0.5) * TILE;
+            const wy = spot.ty * TILE;
+            if (
+              existing.some(
+                (e) =>
+                  Math.abs(e.x - wx) < TILE * 3.5 &&
+                  Math.abs(e.y - wy) < TILE * 2,
+              )
+            ) {
+              continue;
+            }
+            const added = {
+              x: wx,
+              y: wy,
+              roomId: r.id,
+              kind: STAGE2_ENEMY_CYCLE[nextIdx % STAGE2_ENEMY_CYCLE.length],
+            };
+            existing.push(added);
+            scarabSpawns.push(added);
+            nextIdx++;
+          }
+        } else if (r.type === ROOM_TYPES.CORRIDOR) {
+          const floorTy = r.y + r.h;
+          const isNearShaft = (tx) =>
+            shafts.some(
+              (s) =>
+                tx >= s.x - 3 &&
+                tx <= s.x + s.w + 2 &&
+                s.y + s.h >= r.y - 1 &&
+                s.y <= r.y + r.h + 1,
+            );
+          for (let tx = r.x + 5; tx <= r.x + r.w - 6; tx += 17) {
+            const jx = Math.min(
+              r.x + r.w - 4,
+              Math.max(r.x + 4, tx + Math.floor((rng() - 0.5) * 4)),
+            );
+            if (isNearShaft(jx)) continue;
+            if (
+              tileMap.isSolid(jx, floorTy) &&
+              tileMap.get(jx, floorTy - 1) === TILES.EMPTY &&
+              tileMap.get(jx, floorTy - 2) === TILES.EMPTY
+            ) {
+              scarabSpawns.push({
+                x: (jx + 0.5) * TILE,
+                y: floorTy * TILE,
+                roomId: null,
+                kind: pickStage2Enemy(rng, r.tier),
+              });
+            }
+          }
+        } else if (r.type === ROOM_TYPES.CHAMBER) {
+          const roomMinX = r.x * TILE;
+          const roomMaxX = (r.x + r.w) * TILE;
+          const roomMinY = r.y * TILE;
+          const roomMaxY = (r.y + r.h) * TILE;
+          const existing = scarabSpawns.filter(
+            (s) =>
+              s.x >= roomMinX &&
+              s.x <= roomMaxX &&
+              s.y >= roomMinY &&
+              s.y <= roomMaxY,
+          );
+          const spots = [];
+          for (let ty = r.y + 3; ty <= r.y + r.h; ty++) {
+            for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx++) {
+              if (
+                r.entryShaftX !== null &&
+                Math.abs(tx - (r.entryShaftX + 1.5)) < 4
+              ) {
+                continue;
+              }
+              if (
+                r.exitShaftX !== null &&
+                Math.abs(tx - (r.exitShaftX + 1.5)) < 4
+              ) {
+                continue;
+              }
+              const solidFloor = tileMap.isSolid(tx, ty);
+              const widePlatform =
+                tileMap.isPlatform(tx, ty) &&
+                tileMap.isPlatform(tx - 1, ty) &&
+                tileMap.isPlatform(tx + 1, ty);
+              if (
+                (solidFloor || widePlatform) &&
+                tileMap.get(tx, ty - 1) === TILES.EMPTY &&
+                tileMap.get(tx, ty - 2) === TILES.EMPTY
+              ) {
+                spots.push({ tx, ty });
+              }
+            }
+          }
+          const shuffledSpots = shuffle(spots, rng);
+          let addedCount = 0;
+          for (const spot of shuffledSpots) {
+            if (addedCount >= 3) break;
+            const wx = (spot.tx + 0.5) * TILE;
+            const wy = spot.ty * TILE;
+            if (
+              existing.some(
+                (e) =>
+                  Math.abs(e.x - wx) < TILE * 4.5 &&
+                  Math.abs(e.y - wy) < TILE * 2,
+              )
+            ) {
+              continue;
+            }
+            const sp = {
+              x: wx,
+              y: wy,
+              roomId: null,
+              kind: pickStage2Enemy(rng, r.tier),
+            };
+            existing.push(sp);
+            scarabSpawns.push(sp);
+            addedCount++;
           }
         }
       }
@@ -1296,12 +1450,16 @@ export class TombGenerator {
         x: farWallTx * TILE,
         bottomY: floorY * TILE,
         scale: isStage2 ? 0.42 : 0.46,
+        sinkY: isStage2 ? 2 : 0,
+        wide: isStage2,
       });
       props.push({
         key: isStage2 ? "prop_s2_lotus" : "prop_gold_pile",
         x: centerX + (r.side === "right" ? 56 : -56),
         bottomY: floorY * TILE,
         scale: isStage2 ? 0.34 : 0.38,
+        sinkY: isStage2 ? 2 : 0,
+        wide: isStage2,
       });
     }
 
@@ -1456,6 +1614,38 @@ export class TombGenerator {
           fireFlashTimer: 0,
           playerOnPad: false,
         });
+      }
+    }
+
+    // Post-carve Stage 2 prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
+    if (isStage2) {
+      const narrowChoices = propChoices.filter((p) => !p.wide);
+      for (let i = props.length - 1; i >= 0; i--) {
+        const p = props[i];
+        const tx = Math.floor(p.x / TILE);
+        if (p.anchor === "top") {
+          const ceilTy = Math.round(p.topY / TILE);
+          const solidCeil =
+            tileMap.isSolid(tx - 1, ceilTy - 1) &&
+            tileMap.isSolid(tx, ceilTy - 1) &&
+            tileMap.isSolid(tx + 1, ceilTy - 1);
+          if (!solidCeil) {
+            props.splice(i, 1);
+          }
+        } else {
+          const floorTy = Math.round(p.bottomY / TILE);
+          if (!canSupportFloorProp(tileMap, tx, floorTy, Boolean(p.wide))) {
+            if (p.wide && narrowChoices.length > 0 && canSupportFloorProp(tileMap, tx, floorTy, false)) {
+              const rep = pickOne(narrowChoices, rng);
+              p.key = rep.key;
+              p.scale = rep.scale;
+              p.sinkY = rep.sinkY || 0;
+              p.wide = false;
+            } else {
+              props.splice(i, 1);
+            }
+          }
+        }
       }
     }
 
