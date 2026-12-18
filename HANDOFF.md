@@ -20,7 +20,7 @@
 
 ## 4. Architecture Map
 - `src/data/` — Structured JSON tables: `relics.json`, `gear.json`, `strata.json`
-- `src/world/` — `Constants.js` (tiles, room types, Section 2 palette), `TileMap.js` (tile grid, solidity + raycast), `SurfaceWorld.js` (3600px hub layout), `TombGenerator.js` (7-tier downward procedural generator + decorative tomb props)
+- `src/world/` — `Constants.js` (tiles, room types, Section 2 palette), `TileMap.js` (tile grid, solidity + raycast), `SurfaceWorld.js` (3600px hub layout), `RoomLines.js` (modular ASCII speedrun-line library: 18 Stratum 1 non-rectangular lines + 3 sculpted fight arenas + vaulted entry/extraction, mirrorable, tagged by movement mechanic & stratum), `TombGenerator.js` (7-tier downward speedrun-line assembler + decorative tomb props)
 - `src/systems/` — Decoupled `Input.js` (keyboard/mouse + standard Gamepad API support), `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
 - `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`
 - `src/render/` — `Camera.js`, `SpriteAtlas.js`, `RelicIcons.js`, `WorldRenderer.js`, `EntityRenderer.js`
@@ -38,7 +38,7 @@
   - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Combat Pickaxe** for `+25%` knockback against Scarabs).
 - **Tomb Extraction (Stratum 1: Outer Sand):**
   - **Fully lit, high-readability** visuals (no darkness masks; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).
-  - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room** (single attempt — locks out permanently on a failed sequence), and the **Extraction Rope** at the bottom.
+  - **Procedural 7-tier downward speedrun-line descent** built from `RoomLines.js` (varied non-rectangular shapes & sizes `16–38` wide × `10–20` tall across `sprint`, `drop`, `gauntlet`, and `chamber` categories; 18 Stratum 1 lines mirrored for 36 directional variations; guaranteed unique lines per dive; base-gear reachable with bonus high-reward `G` risk/speed lines), plus **1 sculpted Fight Arena** (portcullis unlocks when its Scarabs die), **1 unlocked 3-tile Simon Says Puzzle Room** (single attempt — locks out permanently on a failed sequence), and the **Extraction Rope** sanctuary at the bottom.
   - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (damages & knocks Scarabs for fall damage; breakable cracked walls were removed to keep runs fast-paced), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
   - **Full Controller Support (W3C Gamepad API):** Standard Xbox / PlayStation / Switch Pro / 8BitDo support across gameplay and all menus (`Left Stick` / `D-Pad` move & menu nav, `Right Stick` 360° aim with reticle, `A`/`✕` jump / confirm / flip card, `B`/`○` or `RB`/`R1` roll, `X`/`□` pickaxe & quick Reveal All / Sell All Common, `Y`/`△` interact, `LB`/`LT` flare, `RT` grapple, `View`/`Share` drop satchel item, `Menu`/`Options` Field Manual, `R3` mute), with automatic keyboard/controller prompt switching.
   - **6-Slot Satchel:** Dying loses 100% of unbanked dive loot; extracting banks everything to the Cleaning Station.
@@ -71,4 +71,4 @@
 2. **Optional Sprite Upgrades:** Wire the skipped explorer map-reading (`0216–0233`) and cheer (`0234–0239`) animations, or bump `cellW`/`cellH` in `scripts/pack-assets.mjs` (e.g., `384×288`) if higher sprite resolution is desired.
 3. **Save Persistence:** Add `localStorage` save/load for Gold, upgrades, vaults, pedestals, and dive count.
 4. **Art Upgrades:** Replace remaining placeholder Canvas shapes (Curse Stalker, tomb tiles/platforms, pedestals, relics) with dedicated art/props.
-5. **Full Game Expansion (Post-MVP):** Strata 2–5, remaining 24 Gilded relics + Common/Royal/Mythic/Cursed tiers, curse/exorcist mechanics, fast-travel brackets, and the 10 staff automation professions.
+5. **Full Game Expansion (Post-MVP):** Expand `RoomLines.js` from 18 Stratum 1 lines toward the 50+ combo-line target across Strata 1–5, plus Strata 2–5, remaining 24 Gilded relics + Common/Royal/Mythic/Cursed tiers, curse/exorcist mechanics, fast-travel brackets, and the 10 staff automation professions.
