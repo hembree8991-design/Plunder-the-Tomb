@@ -523,26 +523,6 @@ export class WorldRenderer {
           ctx.strokeStyle = "rgba(30, 22, 16, 0.55)";
           ctx.lineWidth = 1.5;
           ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
-        } else if (t === TILES.CRACKED) {
-          const hp = map.getCrackedHp(tx, ty);
-          ctx.fillStyle = hp <= 1 ? "#e6d2aa" : PALETTE.tombCracked;
-          ctx.fillRect(wx, wy, TILE, TILE);
-          ctx.strokeStyle = PALETTE.ink;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-
-          // Unmistakable fracture lines
-          ctx.strokeStyle = hp <= 1 ? "#8c1d2c" : "#5e4933";
-          ctx.lineWidth = hp <= 1 ? 2.4 : 1.8;
-          ctx.beginPath();
-          ctx.moveTo(wx + 5, wy + 4);
-          ctx.lineTo(wx + 15, wy + 15);
-          ctx.lineTo(wx + 26, wy + 11);
-          ctx.moveTo(wx + 15, wy + 15);
-          ctx.lineTo(wx + 11, wy + 27);
-          ctx.moveTo(wx + 20, wy + 17);
-          ctx.lineTo(wx + 27, wy + 28);
-          ctx.stroke();
         } else if (t === TILES.PLATFORM) {
           ctx.fillStyle = PALETTE.mahoganyLight;
           ctx.fillRect(wx, wy, TILE, 9);

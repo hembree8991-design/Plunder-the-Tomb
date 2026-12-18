@@ -5,7 +5,6 @@ export class TileMap {
     this.width = width;
     this.height = height;
     this.tiles = new Uint8Array(width * height);
-    this.crackedHp = new Uint8Array(width * height);
     if (fillTile !== 0) {
       this.tiles.fill(fillTile);
     }
@@ -28,11 +27,6 @@ export class TileMap {
     if (!this.inBounds(tx, ty)) return;
     const idx = this.index(tx, ty);
     this.tiles[idx] = tileId;
-    if (tileId === TILES.CRACKED) {
-      this.crackedHp[idx] = 2;
-    } else {
-      this.crackedHp[idx] = 0;
-    }
   }
 
   isSolid(tx, ty) {
@@ -40,7 +34,6 @@ export class TileMap {
     return (
       t === TILES.SOLID ||
       t === TILES.BEDROCK ||
-      t === TILES.CRACKED ||
       t === TILES.DOOR_LOCKED
     );
   }
@@ -51,26 +44,6 @@ export class TileMap {
 
   isSpike(tx, ty) {
     return this.get(tx, ty) === TILES.SPIKE;
-  }
-
-  getCrackedHp(tx, ty) {
-    if (!this.inBounds(tx, ty)) return 0;
-    return this.crackedHp[this.index(tx, ty)];
-  }
-
-  damageCracked(tx, ty, power = 1) {
-    if (!this.inBounds(tx, ty)) return { hit: false, broken: false };
-    const idx = this.index(tx, ty);
-    if (this.tiles[idx] !== TILES.CRACKED) return { hit: false, broken: false };
-
-    const nextHp = this.crackedHp[idx] - Math.max(1, power);
-    if (nextHp <= 0) {
-      this.tiles[idx] = TILES.EMPTY;
-      this.crackedHp[idx] = 0;
-      return { hit: true, broken: true };
-    }
-    this.crackedHp[idx] = nextHp;
-    return { hit: true, broken: false };
   }
 
   fillRect(x, y, w, h, tileId) {

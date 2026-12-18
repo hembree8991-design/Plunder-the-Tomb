@@ -468,49 +468,9 @@ export class Game {
       }
     }
 
-    // Pickaxe hits: cracked limestone tiles, Scarabs, Curse Stalkers
+    // Pickaxe hits: Scarabs, Curse Stalkers
     const swingBox = this.player.getPickaxeHitbox();
     if (swingBox) {
-      const tx0 = Math.floor(swingBox.x / TILE);
-      const tx1 = Math.floor((swingBox.x + swingBox.w) / TILE);
-      const ty0 = Math.floor(swingBox.y / TILE);
-      const ty1 = Math.floor((swingBox.y + swingBox.h) / TILE);
-
-      for (let ty = ty0; ty <= ty1; ty++) {
-        for (let tx = tx0; tx <= tx1; tx++) {
-          const key = `${tx},${ty}`;
-          if (this.player.swingTilesHit.has(key)) continue;
-          if (this.tomb.tileMap.get(tx, ty) === TILES.CRACKED) {
-            this.player.swingTilesHit.add(key);
-            const res = this.tomb.tileMap.damageCracked(tx, ty, stats.pickaxeDigPower);
-            if (res.broken) {
-              this.sound.rockBreak();
-              this.camera.shake(4, 0.14);
-              this.particles.burst(
-                (tx + 0.5) * TILE,
-                (ty + 0.5) * TILE,
-                PALETTE.tombCracked,
-                14,
-                190,
-                0.5,
-                4,
-              );
-            } else {
-              this.sound.rockHit();
-              this.particles.burst(
-                (tx + 0.5) * TILE,
-                (ty + 0.5) * TILE,
-                PALETTE.tombCracked,
-                6,
-                110,
-                0.3,
-                3,
-              );
-            }
-          }
-        }
-      }
-
       // Scarabs
       for (const s of this.scarabs) {
         if (s.dead || this.player.swingHitIds.has(`s_${s.id}`)) continue;

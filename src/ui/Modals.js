@@ -562,7 +562,7 @@ export class Modals {
       tabBody = `
         <h4 class="section-sub">Expedition Consumables</h4>
         <div class="shop-grid">${consHtml}</div>
-        <h4 class="section-sub">Mobility & Excavation Upgrades</h4>
+        <h4 class="section-sub">Mobility & Gear Upgrades</h4>
         <div class="shop-grid">${upgHtml}</div>
       `;
     }
@@ -723,7 +723,7 @@ export class Modals {
             <li><b>W / ↑ / Space</b> — Jump (tap again mid-air with Jump Boots)</li>
             <li><b>S / ↓ + Space</b> — Drop through scaffold platforms</li>
             <li><b>Shift</b> or <b>K</b> — Dodge-roll (i-frames)</li>
-            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (digs cracked limestone & knocks back Scarabs)</li>
+            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages & knocks back Scarabs)</li>
             <li><b>Q / F</b> or <b>Right Click</b> — Toss Flare (stuns Scarabs & Curse Stalkers)</li>
             <li><b>G / L</b> or <b>Middle Click</b> — Grapple Hook (zip to walls or yank relics)</li>
             <li><b>E</b> — Interact with Stations, Rope, or Puzzle Obelisk</li>

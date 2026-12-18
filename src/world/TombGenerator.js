@@ -272,12 +272,8 @@ export class TombGenerator {
         };
         // Entry platform below top beam
         tileMap.fillRect(r.entryX - 2, r.y + 4, 4, 1, TILES.PLATFORM);
-        // Side cracked limestone cache with a starter relic
+        // Side starter relic in the open
         const cacheSide = r.exitX > r.entryX ? r.x + 2 : r.x + r.w - 4;
-        const crackWallX = r.exitX > r.entryX ? r.x + 4 : r.x + r.w - 5;
-        for (let dy = floorY - 3; dy < floorY; dy++) {
-          tileMap.set(crackWallX, dy, TILES.CRACKED);
-        }
         lootSpawns.push({
           x: (cacheSide + 0.5) * TILE,
           y: (floorY - 1) * TILE,
@@ -314,15 +310,13 @@ export class TombGenerator {
           }
           leftSide = !leftSide;
         }
-        // Cracked limestone alcove halfway down with relic
+        // Alcove platform halfway down with relic
         const midY = r.y + Math.floor(r.h * 0.52);
         const alcoveX = r.x + Math.floor(r.w / 2);
         tileMap.fillRect(alcoveX - 2, midY, 4, 1, TILES.PLATFORM);
-        tileMap.set(alcoveX - 1, midY - 1, TILES.CRACKED);
-        tileMap.set(alcoveX, midY - 1, TILES.CRACKED);
         lootSpawns.push({
           x: alcoveX * TILE,
-          y: (midY - 2) * TILE,
+          y: (midY - 1) * TILE,
           guaranteedGilded: false,
           gildedChance: 0.5,
         });
@@ -331,11 +325,7 @@ export class TombGenerator {
         if (r.entryShaftX !== null) {
           tileMap.fillRect(r.entryShaftX, r.y + 3, 4, 1, TILES.PLATFORM);
         }
-        // Breakable cracked limestone barrier across middle
         const midX = Math.floor((r.entryX + r.exitX) / 2);
-        for (let dy = r.y; dy < floorY; dy++) {
-          tileMap.set(midX, dy, TILES.CRACKED);
-        }
         // Optional small spike pit safe from shafts and barrier
         for (let tx = r.x + 3; tx < r.x + r.w - 4; tx++) {
           if (!isNearShaft(tx) && Math.abs(tx - midX) >= 3) {
@@ -377,12 +367,10 @@ export class TombGenerator {
         tileMap.fillRect(r.x + r.w - rightW - 2, floorY - 3, rightW, 1, TILES.PLATFORM);
         tileMap.fillRect(midX, floorY - 6, midW, 1, TILES.PLATFORM);
 
-        // Cracked limestone cache + relic on center high platform
-        tileMap.set(midX + 1, floorY - 7, TILES.CRACKED);
-        tileMap.set(midX + 2, floorY - 7, TILES.CRACKED);
+        // Relic cache on center high platform
         lootSpawns.push({
           x: (midX + Math.floor(midW / 2)) * TILE,
-          y: (floorY - 8) * TILE,
+          y: (floorY - 7) * TILE,
           guaranteedGilded: false,
           gildedChance: 0.55,
         });

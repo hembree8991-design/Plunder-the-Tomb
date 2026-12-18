@@ -27,7 +27,6 @@ export class Player {
     this.swingCooldownTimer = 0;
     this.swingAngle = 0;
     this.swingHitIds = new Set();
-    this.swingTilesHit = new Set();
 
     this.grappleZip = null; // { anchorX, anchorY, timer }
 
@@ -250,7 +249,6 @@ export class Player {
         this.swingTimer = 0.18;
         this.swingCooldownTimer = 0.28;
         this.swingHitIds.clear();
-        this.swingTilesHit.clear();
         callbacks.onSwing?.(this);
       }
 
@@ -410,7 +408,7 @@ export class Player {
     const txRight = Math.floor((this.x + halfW - 2) / TILE);
 
     if (this.vy >= 0) {
-      const ty = Math.floor((this.y - 0.5) / TILE);
+      const ty = Math.floor(this.y / TILE);
       for (let tx = txLeft; tx <= txRight; tx++) {
         const hitSolid = tileMap.isSolid(tx, ty);
         const hitPlatform =

@@ -8,7 +8,6 @@ export class PlayerStats {
     let tombMoveSpeedPct = 0;
     let jumpVelocityPct = 0;
     let extraJumps = 0;
-    let pickaxeDigPower = 1;
     let pickaxeKnockbackPct = 0;
     let flareStunRadiusPct = 0;
     let cleanSpeedPct = 0;
@@ -25,7 +24,6 @@ export class PlayerStats {
       if (fx.moveSpeedPct) moveSpeedPct += fx.moveSpeedPct;
       if (fx.jumpVelocityPct) jumpVelocityPct += fx.jumpVelocityPct;
       if (fx.extraJumps) extraJumps += fx.extraJumps;
-      if (fx.pickaxeDigPower) pickaxeDigPower += fx.pickaxeDigPower;
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
     }
 
@@ -53,7 +51,6 @@ export class PlayerStats {
       maxFallSpeed: 780,
       maxHp: 5,
       pickaxeDamage: 1,
-      pickaxeDigPower,
       pickaxeKnockback: Math.round(350 * (1 + pickaxeKnockbackPct)),
       pickaxeKnockbackPct,
       flareStunRadius: Math.round(155 * (1 + flareStunRadiusPct)),

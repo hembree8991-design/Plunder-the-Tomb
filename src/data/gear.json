@@ -62,15 +62,15 @@
     },
     {
       "id": "pickaxe",
-      "name": "Excavation Pickaxe",
+      "name": "Combat Pickaxe",
       "slot": "tool",
       "tiers": [
         {
           "tier": 1,
           "name": "Tempered Steel Pickaxe",
           "cost": 120,
-          "effect": { "pickaxeDigPower": 1, "pickaxeKnockbackPct": 0.25 },
-          "description": "Breaks cracked limestone in 1 hit & +25% knockback"
+          "effect": { "pickaxeKnockbackPct": 0.25 },
+          "description": "+25% knockback against Scarabs"
         }
       ]
     }

@@ -133,7 +133,7 @@ export class Scarab {
     const txRight = Math.floor((this.x + halfW - 2) / TILE);
 
     if (this.vy >= 0) {
-      const ty = Math.floor((this.y - 0.5) / TILE);
+      const ty = Math.floor(this.y / TILE);
       for (let tx = txLeft; tx <= txRight; tx++) {
         const hitSolid = tileMap.isSolid(tx, ty);
         const hitPlatform =
