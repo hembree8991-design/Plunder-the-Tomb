@@ -1,0 +1,45 @@
+{
+  "name": "toad",
+  "cellW": 240,
+  "cellH": 112,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 11,
+  "sheetW": 960,
+  "sheetH": 336,
+  "anchorX": 76,
+  "anchorY": 106,
+  "bodyHeight": 56.87,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 11,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 3,
+      "fps": 9,
+      "loop": "once"
+    },
+    "death": {
+      "start": 7,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 7,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

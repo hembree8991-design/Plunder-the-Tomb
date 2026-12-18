@@ -46,6 +46,10 @@ export class TileMap {
     return this.get(tx, ty) === TILES.SPIKE;
   }
 
+  isWaterPit(tx, ty) {
+    return this.get(tx, ty) === TILES.WATER_PIT;
+  }
+
   fillRect(x, y, w, h, tileId) {
     for (let ty = y; ty < y + h; ty++) {
       for (let tx = x; tx < x + w; tx++) {

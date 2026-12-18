@@ -109,6 +109,141 @@ export const ENEMY_DEFS = {
     projectileSpeed: 290,
     deathDuration: 0.65,
   },
+  croc: {
+    sheet: "croc",
+    w: 38,
+    h: 20,
+    drawH: 30,
+    hp: 3,
+    patrolSpeed: 80,
+    chaseSpeed: 150,
+    detectX: 250,
+    detectY: 82,
+    damage: 1,
+    knockX: 260,
+    knockY: -250,
+    knockResist: 0.85,
+    attackRange: 44,
+    attackDuration: 0.45,
+    attackHitAt: 0.16,
+    attackCooldown: 0.9,
+    ranged: false,
+    deathDuration: 0.55,
+  },
+  damp_mummy: {
+    sheet: "damp_mummy",
+    w: 28,
+    h: 48,
+    drawH: 64,
+    hp: 5,
+    patrolSpeed: 46,
+    chaseSpeed: 84,
+    detectX: 265,
+    detectY: 96,
+    damage: 1,
+    knockX: 280,
+    knockY: -260,
+    knockResist: 0.7,
+    attackRange: 50,
+    attackDuration: 0.55,
+    attackHitAt: 0.25,
+    attackCooldown: 1.2,
+    ranged: false,
+    deathDuration: 0.6,
+    inflictsDamp: true,
+  },
+  spearcroc: {
+    sheet: "spearcroc",
+    w: 32,
+    h: 52,
+    drawH: 74,
+    hp: 6,
+    patrolSpeed: 74,
+    chaseSpeed: 154,
+    detectX: 310,
+    detectY: 112,
+    damage: 2,
+    knockX: 340,
+    knockY: -290,
+    knockResist: 0.72,
+    attackRange: 64,
+    attackDuration: 0.5,
+    attackHitAt: 0.2,
+    attackCooldown: 0.95,
+    ranged: false,
+    deathDuration: 0.6,
+  },
+  elite_spearcroc: {
+    sheet: "spearcroc",
+    elite: true,
+    w: 38,
+    h: 64,
+    drawH: 92,
+    hp: 22,
+    patrolSpeed: 84,
+    chaseSpeed: 174,
+    detectX: 380,
+    detectY: 140,
+    damage: 2,
+    knockX: 380,
+    knockY: -310,
+    knockResist: 0.45,
+    attackRange: 74,
+    attackDuration: 0.55,
+    attackHitAt: 0.22,
+    attackCooldown: 0.85,
+    ranged: false,
+    deathDuration: 0.7,
+  },
+  snake: {
+    sheet: "snake",
+    w: 32,
+    h: 28,
+    drawH: 40,
+    hp: 3,
+    patrolSpeed: 68,
+    chaseSpeed: 102,
+    detectX: 330,
+    detectY: 100,
+    preferredMinX: 130,
+    damage: 1,
+    knockX: 220,
+    knockY: -220,
+    knockResist: 0.95,
+    attackRange: 310,
+    attackDuration: 0.5,
+    fireAt: 0.22,
+    attackCooldown: 1.95,
+    ranged: true,
+    projectileSpeed: 310,
+    projectileKind: "snake_venom",
+    deathDuration: 0.55,
+  },
+  toad: {
+    sheet: "toad",
+    w: 30,
+    h: 26,
+    drawH: 38,
+    hp: 4,
+    patrolSpeed: 72,
+    chaseSpeed: 118,
+    detectX: 280,
+    detectY: 96,
+    damage: 1,
+    knockX: 250,
+    knockY: -250,
+    knockResist: 0.85,
+    attackRange: 108,
+    attackDuration: 0.42,
+    attackHitAt: 0.2,
+    attackCooldown: 1.5,
+    ranged: false,
+    hops: true,
+    hopCooldown: 0.9,
+    hopVy: -360,
+    deathDuration: 0.55,
+    inflictsDamp: true,
+  },
 };
 
 let _nextScarabId = 1;
@@ -153,6 +288,7 @@ export class Scarab {
     this.bowlingTimer = 0;
     this.burnCooldown = 0;
     this._shrapnelCooldown = 0;
+    this.hopTimer = 0.4 + Math.random() * 0.6;
   }
 
   get cx() {
@@ -295,11 +431,17 @@ export class Scarab {
             y: sy,
             vx: Math.cos(aim) * def.projectileSpeed,
             vy: Math.sin(aim) * def.projectileSpeed,
+            projectileKind: def.projectileKind || "venom",
             enemy: this,
           });
         } else if (!def.ranged && def.attackRange > 0 && elapsed >= def.attackHitAt) {
           this.attackTriggered = true;
-          if (this.kind === "anubis") {
+          if (
+            this.kind === "anubis" ||
+            this.kind === "croc" ||
+            this.kind === "spearcroc" ||
+            this.kind === "elite_spearcroc"
+          ) {
             this.vx = this.facing * def.chaseSpeed * 0.6;
           }
           onEnemyEvent?.({ type: "melee_strike", enemy: this });
@@ -366,6 +508,15 @@ export class Scarab {
         if (!chasing && !this._hasSurfaceAhead(tileMap, this.facing)) {
           this.facing *= -1;
           this.vx = this.facing * speed;
+        }
+      }
+
+      if (def.hops && this.onGround && Math.abs(this.vx) > 20 && this.attackAnimTimer <= 0) {
+        this.hopTimer -= dt;
+        if (this.hopTimer <= 0 && (chasing || this._hasSurfaceAhead(tileMap, this.facing))) {
+          this.hopTimer = def.hopCooldown || 0.9;
+          this.vy = def.hopVy || -360;
+          this.onGround = false;
         }
       }
     }

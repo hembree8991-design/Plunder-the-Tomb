@@ -1282,6 +1282,44 @@ body,
   gap: 8px;
 }
 
+.hud-status-stack {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-status-pill {
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #e6fbff;
+  background: rgba(12, 48, 60, 0.9);
+  border: 1.5px solid #48dbfb;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.hud-status-flood {
+  border-color: #00d2d3;
+  background: rgba(10, 62, 74, 0.92);
+}
+
+.hud-status-bar {
+  margin-top: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.hud-status-fill {
+  height: 100%;
+  background: #7ef9ff;
+  transition: width 0.15s linear;
+}
+
 .tool-divider {
   width: 1px;
   height: 16px;
@@ -1354,6 +1392,11 @@ body,
   color: var(--gold);
   font-size: 13px;
   margin-bottom: 2px;
+}
+
+.menu-settings .market-tabs {
+  margin-bottom: 4px;
+  flex-wrap: nowrap;
 }
 
 .menu-actions .btn {

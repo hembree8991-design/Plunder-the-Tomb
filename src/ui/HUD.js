@@ -17,6 +17,7 @@ export class HUD {
 
     this.hudLayer.innerHTML = `
       <div class="hud-top-right">
+        <div class="hud-status-stack" id="hud-status"></div>
         <div class="hud-card hud-tools hud-tools-minimal">
           <span class="tool-badge" title="Shotgun Shells">
             <span class="shell-row" id="hud-shells"></span>
@@ -31,6 +32,7 @@ export class HUD {
       </div>
     `;
 
+    this.statusEl = this.hudLayer.querySelector("#hud-status");
     this.shellsEl = this.hudLayer.querySelector("#hud-shells");
     this.grapplesEl = this.hudLayer.querySelector("#hud-grapples");
     this.buffsEl = this.hudLayer.querySelector("#hud-buffs");
@@ -58,10 +60,29 @@ export class HUD {
       .map(([id, tier]) => `${id}:${tier}`)
       .join(",");
     const showBuffsFlag = showBuffs ? 1 : 0;
-    const sig = `${player.shells}/${player.maxShells}/${reloadingFlag}|${inventory.consumables.grapple}|${pedestalIds}|${showBuffsFlag}|${eqKey}|${upgKey}`;
+    const dampStacks = player.dampStacks || 0;
+    const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
+    const submergedFlag = player.submerged ? 1 : 0;
+    const sig = `${player.shells}/${player.maxShells}/${reloadingFlag}|${inventory.consumables.grapple}|${pedestalIds}|${showBuffsFlag}|${eqKey}|${upgKey}|${dampStacks}:${dampStep}:${submergedFlag}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
+
+    const statusPills = [];
+    if (dampStacks > 0) {
+      const slowPct = Math.round((player.getDampSlowPct?.() || dampStacks * 0.12) * 100);
+      const pctLeft = Math.max(
+        0,
+        Math.min(100, Math.round(((player.dampTimer || 0) / (player.dampDuration || 5.5)) * 100)),
+      );
+      statusPills.push(
+        `<div class="hud-status-pill hud-status-damp"><span>💧 DAMP ×${dampStacks} (-${slowPct}%)</span><div class="hud-status-bar"><div class="hud-status-fill" style="width:${pctLeft}%"></div></div></div>`,
+      );
+    }
+    if (submergedFlag) {
+      statusPills.push(`<div class="hud-status-pill hud-status-flood">🌊 FLOODED</div>`);
+    }
+    this.statusEl.innerHTML = statusPills.join("");
 
     let shellsHtml = "";
     for (let i = 0; i < (player.maxShells || 2); i++) {

@@ -7,6 +7,7 @@ export const TILES = {
   PLATFORM: 4,
   SPIKE: 5,
   DOOR_LOCKED: 6,
+  WATER_PIT: 7,
 };
 
 export const ROOM_TYPES = {
@@ -17,6 +18,7 @@ export const ROOM_TYPES = {
   FIGHT: "FIGHT",
   PUZZLE: "PUZZLE",
   LOCKED_TOMB: "LOCKED_TOMB",
+  RISING_TIDE: "RISING_TIDE",
   EXTRACTION: "EXTRACTION",
 };
 

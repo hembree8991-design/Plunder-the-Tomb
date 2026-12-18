@@ -73,6 +73,8 @@ export class Modals {
     this._gamepadFocusActive = false;
     this._focusIndex = 0;
     this._lastFocusedModalType = null;
+    this._menuSettingsTab = "audio";
+    this._menuContext = null;
 
     this.modalLayer.addEventListener("click", (e) => {
       if (e.target === this.modalLayer && !this.locked) {
@@ -1367,6 +1369,7 @@ export class Modals {
     this.activeType = "menu";
     this.locked = false;
     this._openedFromMenu = false;
+    this._menuContext = { mode, player, divesCompleted };
 
     const settings = this.getSettings?.() || {
       muted: this.sound.muted,
@@ -1402,7 +1405,42 @@ export class Modals {
         : "";
 
     const volPct = Math.round((settings.volume ?? 1) * 100);
-    const fsLabel = document.fullscreenElement ? "EXIT" : "ENTER";
+    const isFs = Boolean(
+      document.fullscreenElement || document.webkitFullscreenElement,
+    );
+    const fsLabel = isFs ? "ON (EXIT)" : "OFF (ENTER)";
+    const activeTab = this._menuSettingsTab === "display" ? "display" : "audio";
+
+    const settingsTabHtml =
+      activeTab === "audio"
+        ? `
+          <div class="menu-setting-row">
+            <span>Sound Effects</span>
+            <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="menu-toggle-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>SFX Volume</span>
+            <div class="menu-vol-controls">
+              <button class="btn btn-sm" id="menu-vol-down" type="button">−</button>
+              <span class="menu-vol-label">${volPct}%</span>
+              <button class="btn btn-sm" id="menu-vol-up" type="button">+</button>
+            </div>
+          </div>
+        `
+        : `
+          <div class="menu-setting-row">
+            <span>Fullscreen</span>
+            <button class="btn btn-sm ${isFs ? "btn-gold" : ""}" id="menu-toggle-fs" type="button">${fsLabel}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>Show Relic Buffs on HUD</span>
+            <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="menu-toggle-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
+          </div>
+          <div class="menu-setting-row">
+            <span>Screen Shake</span>
+            <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="menu-toggle-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
+          </div>
+        `;
 
     const body = `
       ${statusHtml}
@@ -1418,31 +1456,14 @@ export class Modals {
           </button>
         </div>
         <div class="menu-settings">
-          <h4>Settings</h4>
-          <div class="menu-setting-row">
-            <span>Sound Effects</span>
-            <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="menu-toggle-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
+          <h4>Options</h4>
+          <div class="market-tabs">
+            <span class="pad-hint">LB</span>
+            <button class="tab-btn ${activeTab === "audio" ? "active" : ""}" data-menu-tab="audio" type="button">Audio</button>
+            <button class="tab-btn ${activeTab === "display" ? "active" : ""}" data-menu-tab="display" type="button">Display</button>
+            <span class="pad-hint">RB</span>
           </div>
-          <div class="menu-setting-row">
-            <span>SFX Volume</span>
-            <div class="menu-vol-controls">
-              <button class="btn btn-sm" id="menu-vol-down" type="button">−</button>
-              <span class="menu-vol-label">${volPct}%</span>
-              <button class="btn btn-sm" id="menu-vol-up" type="button">+</button>
-            </div>
-          </div>
-          <div class="menu-setting-row">
-            <span>Show Relic Buffs on HUD</span>
-            <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="menu-toggle-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
-          </div>
-          <div class="menu-setting-row">
-            <span>Screen Shake</span>
-            <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="menu-toggle-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
-          </div>
-          <div class="menu-setting-row">
-            <span>Fullscreen</span>
-            <button class="btn btn-sm" id="menu-toggle-fs" type="button">${fsLabel}</button>
-          </div>
+          ${settingsTabHtml}
         </div>
       </div>
     `;
@@ -1526,18 +1547,46 @@ export class Modals {
       clickSfx();
       refreshMenu();
     });
+    this.modalLayer.querySelectorAll("[data-menu-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextTab = btn.getAttribute("data-menu-tab");
+        if (nextTab === "audio" || nextTab === "display") {
+          this._menuSettingsTab = nextTab;
+          clickSfx();
+          refreshMenu();
+        }
+      });
+    });
     this.modalLayer.querySelector("#menu-toggle-fs")?.addEventListener("click", async () => {
       try {
-        if (document.fullscreenElement) {
-          await document.exitFullscreen();
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         } else {
-          await document.documentElement.requestFullscreen();
+          const root = document.documentElement;
+          if (root.requestFullscreen) await root.requestFullscreen();
+          else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
         }
       } catch {
-        // Ignore fullscreen rejections (browser permissions)
+        this.hud?.toast?.(
+          "Fullscreen was blocked by the browser. Try pressing F11.",
+          "warn",
+          2600,
+        );
       }
       refreshMenu();
     });
+  }
+
+  cycleMenuTab(dir = 1) {
+    if (this.activeType !== "menu" || !this._menuContext) return;
+    const tabs = ["audio", "display"];
+    const idx = tabs.indexOf(this._menuSettingsTab);
+    this._menuSettingsTab = tabs[(idx + dir + tabs.length) % tabs.length];
+    this._focusIndex = 0;
+    this.openMainMenu(this._menuContext);
+    this._applyFocusClass();
   }
 
   openHelp({ divesCompleted, mode }) {

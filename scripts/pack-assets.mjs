@@ -1240,6 +1240,548 @@ async function chromaKeyGreen(
   }
 }
 
+function chromaKeyStrictGreen(data, w, h) {
+  const total = w * h;
+  const sampleX = Math.min(w - 1, 8);
+  const sampleY = Math.min(h - 1, 8);
+  const sampleOff = (sampleY * w + sampleX) * 4;
+  const bgR = data[sampleOff];
+  const bgG = data[sampleOff + 1];
+  const bgB = data[sampleOff + 2];
+
+  const cleared = new Uint8Array(total);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+
+  const isOuterGreen = (idx) => {
+    const o = idx * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    return dist < 82 && g > 135 && g - Math.max(r, b) > 62 && r < 92 && b < 105;
+  };
+
+  const tryPush = (idx) => {
+    if (visited[idx]) return;
+    visited[idx] = 1;
+    if (isOuterGreen(idx)) {
+      queue[qTail++] = idx;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    tryPush(x);
+    tryPush((h - 1) * w + x);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    tryPush(y * w);
+    tryPush(y * w + (w - 1));
+  }
+
+  while (qHead < qTail) {
+    const idx = queue[qHead++];
+    cleared[idx] = 1;
+    data[idx * 4 + 3] = 0;
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x > 0) tryPush(idx - 1);
+    if (x < w - 1) tryPush(idx + 1);
+    if (y > 0) tryPush(idx - w);
+    if (y < h - 1) tryPush(idx + w);
+  }
+
+  for (let idx = 0; idx < total; idx++) {
+    if (cleared[idx]) continue;
+    const o = idx * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+    if (dist < 68 && g > 155 && g - Math.max(r, b) > 88 && r < 68 && b < 88) {
+      cleared[idx] = 1;
+      data[o + 3] = 0;
+    }
+  }
+
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (cleared[idx]) continue;
+      if (
+        cleared[idx - 1] ||
+        cleared[idx + 1] ||
+        cleared[idx - w] ||
+        cleared[idx + w]
+      ) {
+        const o = idx * 4;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        const maxRB = Math.max(r, b);
+        const excess = g - maxRB;
+        if (excess > 22 && g > 110 && r < 105) {
+          data[o + 1] = Math.min(g, maxRB + 12);
+          if (excess > 42 && g > 125) {
+            const factor = Math.max(0.15, 1 - (excess - 42) / 55);
+            data[o + 3] = Math.round(data[o + 3] * factor);
+          }
+        }
+      }
+    }
+  }
+}
+
+function measureOpaqueBounds(buf, w, h, { minYLimit = 0, maxYLimit = h - 1 } = {}) {
+  let minX = w;
+  let minY = h;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = Math.max(0, minYLimit); y <= Math.min(h - 1, maxYLimit); y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (buf[rowOff + x * 4 + 3] >= 40) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+async function extractStrictGreenRect(srcRelPath, rect, outRelPath, maxDim) {
+  const srcPath = path.join(ROOT, srcRelPath);
+  const { data, info } = await sharp(srcPath)
+    .extract(rect)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  chromaKeyStrictGreen(data, info.width, info.height);
+
+  const outPath = path.join(OUT_SPRITES, outRelPath);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const trimmed = await sharp(data, {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  })
+    .trim({ threshold: 10 })
+    .resize(maxDim, maxDim, { fit: "inside" })
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outPath);
+
+  return {
+    outPath,
+    width: trimmed.width,
+    height: trimmed.height,
+    bytes: fs.statSync(outPath).size,
+  };
+}
+
+async function packStage2GridSheet({
+  name,
+  srcPath,
+  gridCols,
+  gridRows,
+  maxRows = gridRows,
+  rowOffset = 0,
+  rowBands = null,
+  cellW,
+  cellH,
+  clips,
+  refFrame = 0,
+}) {
+  const meta = await sharp(srcPath).metadata();
+  const srcCellW = Math.floor(meta.width / gridCols);
+  const srcCellH = Math.floor(meta.height / gridRows);
+  const totalCells = gridCols * maxRows;
+  const cells = [];
+
+  for (let i = 0; i < totalCells; i++) {
+    const gc = i % gridCols;
+    const gr = rowOffset + Math.floor(i / gridCols);
+    const top = rowBands ? rowBands[gr].top : gr * srcCellH;
+    const h = rowBands ? rowBands[gr].height : srcCellH;
+    const buf = await sharp(srcPath)
+      .extract({ left: gc * srcCellW, top, width: srcCellW, height: h })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+
+    chromaKeyStrictGreen(buf, srcCellW, h);
+    const bounds = measureOpaqueBounds(buf, srcCellW, h);
+    cells.push({ buf, w: srcCellW, h, bounds });
+  }
+
+  let maxSpanW = 1;
+  let maxSpanH = 1;
+  for (const c of cells) {
+    if (c.bounds.maxX < 0) continue;
+    maxSpanW = Math.max(maxSpanW, c.bounds.maxX - c.bounds.minX + 1);
+    maxSpanH = Math.max(maxSpanH, c.bounds.maxY - c.bounds.minY + 1);
+  }
+
+  const scale = Math.min((cellW - 4) / maxSpanW, (cellH - 4) / maxSpanH);
+  const anchorX = Number((cellW * 0.5).toFixed(2));
+  const anchorY = Number((cellH - 4).toFixed(2));
+  const refCell = cells[Math.min(cells.length - 1, refFrame)] || cells[0];
+  const bodyHeight = Number(
+    (Math.max(1, refCell.bounds.maxY - refCell.bounds.minY + 1) * scale).toFixed(2),
+  );
+
+  const sheetCols = gridCols;
+  const sheetRows = maxRows;
+  const sheetW = sheetCols * cellW;
+  const sheetH = sheetRows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    if (c.bounds.maxX < 0) continue;
+    const cropW = c.bounds.maxX - c.bounds.minX + 1;
+    const cropH = c.bounds.maxY - c.bounds.minY + 1;
+    const scaledW = Math.max(1, Math.round(cropW * scale));
+    const scaledH = Math.max(1, Math.round(cropH * scale));
+
+    const resized = await sharp(c.buf, {
+      raw: { width: c.w, height: c.h, channels: 4 },
+    })
+      .extract({ left: c.bounds.minX, top: c.bounds.minY, width: cropW, height: cropH })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+
+    const col = i % sheetCols;
+    const row = Math.floor(i / sheetCols);
+    const destX = Math.max(0, Math.min(cellW - scaledW, Math.round(anchorX - scaledW * 0.5)));
+    const destY = Math.max(0, Math.min(cellH - scaledH, Math.round(anchorY - scaledH)));
+
+    composites.push({
+      input: resized,
+      left: col * cellW + destX,
+      top: row * cellH + destY,
+    });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, `${name}.webp`);
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name,
+    cellW,
+    cellH,
+    cols: sheetCols,
+    rows: sheetRows,
+    frameCount: cells.length,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips,
+  };
+  const outJson = path.join(OUT_SPRITES, `${name}.json`);
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: cells.length,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
+async function packWaterPitSheet(srcPath) {
+  const gridCols = 4;
+  const gridRows = 3;
+  const meta = await sharp(srcPath).metadata();
+  const srcCellW = Math.floor(meta.width / gridCols);
+  const srcCellH = Math.floor(meta.height / gridRows);
+  const totalCells = gridCols * gridRows;
+
+  const cleaned = [];
+  const cubeStats = [];
+  for (let i = 0; i < totalCells; i++) {
+    const gc = i % gridCols;
+    const gr = Math.floor(i / gridCols);
+    const buf = await sharp(srcPath)
+      .extract({ left: gc * srcCellW, top: gr * srcCellH, width: srcCellW, height: srcCellH })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+
+    chromaKeyStrictGreen(buf, srcCellW, srcCellH);
+    const cubeBounds = measureOpaqueBounds(buf, srcCellW, srcCellH, { minYLimit: 350 });
+    const fullBounds = measureOpaqueBounds(buf, srcCellW, srcCellH);
+    cleaned.push(buf);
+    cubeStats.push({ cubeBounds, fullBounds });
+  }
+
+  let sumMinX = 0;
+  let sumMaxX = 0;
+  let count = 0;
+  for (const st of cubeStats) {
+    if (st.cubeBounds.maxX >= 0) {
+      sumMinX += st.cubeBounds.minX;
+      sumMaxX += st.cubeBounds.maxX;
+      count++;
+    }
+  }
+  const avgCubeMinX = Math.round(sumMinX / Math.max(1, count));
+  const avgCubeMaxX = Math.round(sumMaxX / Math.max(1, count));
+  const targetBotY = 550;
+  const cropLeft = 48;
+  const cropTop = 48;
+  const cropW = 464;
+  const cropH = 512;
+  const cellW = 116;
+  const cellH = 128;
+  const scale = 0.25;
+
+  const refTopY = cubeStats[0].fullBounds.minY;
+  const cubeLeft = Number(((avgCubeMinX - cropLeft) * scale).toFixed(2));
+  const cubeWidth = Number(((avgCubeMaxX - avgCubeMinX + 1) * scale).toFixed(2));
+  const cubeTop = Number(((refTopY - cropTop) * scale).toFixed(2));
+  const cubeBottom = Number(((targetBotY - cropTop) * scale).toFixed(2));
+
+  const sheetW = gridCols * cellW;
+  const sheetH = gridRows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < totalCells; i++) {
+    const cMaxY = cubeStats[i].cubeBounds.maxY >= 0 ? cubeStats[i].cubeBounds.maxY : targetBotY;
+    const shiftY = targetBotY - cMaxY;
+    const shifted = Buffer.alloc(cropW * cropH * 4);
+    for (let dy = 0; dy < cropH; dy++) {
+      const sy = cropTop + dy - shiftY;
+      if (sy < 0 || sy >= srcCellH) continue;
+      for (let dx = 0; dx < cropW; dx++) {
+        const sx = cropLeft + dx;
+        if (sx < 0 || sx >= srcCellW) continue;
+        const srcOff = (sy * srcCellW + sx) * 4;
+        const dstOff = (dy * cropW + dx) * 4;
+        shifted[dstOff] = cleaned[i][srcOff];
+        shifted[dstOff + 1] = cleaned[i][srcOff + 1];
+        shifted[dstOff + 2] = cleaned[i][srcOff + 2];
+        shifted[dstOff + 3] = cleaned[i][srcOff + 3];
+      }
+    }
+
+    const resized = await sharp(shifted, {
+      raw: { width: cropW, height: cropH, channels: 4 },
+    })
+      .resize(cellW, cellH, { fit: "fill" })
+      .png()
+      .toBuffer();
+
+    const col = i % gridCols;
+    const row = Math.floor(i / gridCols);
+    composites.push({
+      input: resized,
+      left: col * cellW,
+      top: row * cellH,
+    });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, "water_pit.webp");
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "water_pit",
+    cellW,
+    cellH,
+    cols: gridCols,
+    rows: gridRows,
+    frameCount: totalCells,
+    sheetW,
+    sheetH,
+    cubeLeft,
+    cubeWidth,
+    cubeTop,
+    cubeBottom,
+    anchorX: Number((cellW * 0.5).toFixed(2)),
+    anchorY: cubeBottom,
+    bodyHeight: Number((cubeBottom - cubeTop).toFixed(2)),
+    clips: {
+      idle: { start: 0, count: 4, fps: 4, loop: "loop" },
+      gush: { start: 4, count: 4, fps: 8, loop: "once" },
+      splash: { start: 8, count: 4, fps: 9, loop: "once" },
+    },
+  };
+  const outJson = path.join(OUT_SPRITES, "water_pit.json");
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: totalCells,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
+async function packToadSheet(srcPath) {
+  const rowH = 432;
+  const frameRects = [
+    { left: 0, top: 0, width: 576, height: rowH },
+    { left: 576, top: 0, width: 576, height: rowH },
+    { left: 1152, top: 0, width: 576, height: rowH },
+    { left: 1728, top: 0, width: 576, height: rowH },
+    { left: 0, top: rowH, width: 576, height: rowH },
+    { left: 576, top: rowH, width: 585, height: rowH },
+    { left: 1160, top: rowH, width: 1144, height: rowH },
+    { left: 0, top: rowH * 2, width: 576, height: rowH },
+    { left: 576, top: rowH * 2, width: 576, height: rowH },
+    { left: 1152, top: rowH * 2, width: 576, height: rowH },
+    { left: 1728, top: rowH * 2, width: 576, height: rowH },
+  ];
+
+  const frames = [];
+  for (const rect of frameRects) {
+    const buf = await sharp(srcPath).extract(rect).ensureAlpha().raw().toBuffer();
+    chromaKeyStrictGreen(buf, rect.width, rect.height);
+    const bounds = measureOpaqueBounds(buf, rect.width, rect.height);
+    frames.push({ buf, w: rect.width, h: rect.height, bounds });
+  }
+
+  let maxNormalW = 1;
+  let maxNormalH = 1;
+  for (let i = 0; i < frames.length; i++) {
+    const b = frames[i].bounds;
+    if (b.maxX < 0) continue;
+    maxNormalH = Math.max(maxNormalH, b.maxY - b.minY + 1);
+    if (i !== 6) {
+      maxNormalW = Math.max(maxNormalW, b.maxX - b.minX + 1);
+    }
+  }
+
+  const cellW = 240;
+  const cellH = 112;
+  const anchorX = 76;
+  const anchorY = 106;
+
+  const refBounds = frames[0].bounds;
+  const refHalfW = (refBounds.maxX - refBounds.minX + 1) * 0.5;
+  const tongueBounds = frames[6].bounds;
+  const tongueSpanW = tongueBounds.maxX - tongueBounds.minX + 1;
+
+  const scale = Math.min(
+    (cellH - 8) / maxNormalH,
+    (anchorX * 2 - 8) / maxNormalW,
+    (cellW - 4 - (anchorX - refHalfW * ((cellH - 8) / maxNormalH))) / tongueSpanW,
+  );
+  const bodyHeight = Number(((refBounds.maxY - refBounds.minY + 1) * scale).toFixed(2));
+
+  const cols = 4;
+  const rows = 3;
+  const sheetW = cols * cellW;
+  const sheetH = rows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    if (f.bounds.maxX < 0) continue;
+    const cropW = f.bounds.maxX - f.bounds.minX + 1;
+    const cropH = f.bounds.maxY - f.bounds.minY + 1;
+    const scaledW = Math.max(1, Math.round(cropW * scale));
+    const scaledH = Math.max(1, Math.round(cropH * scale));
+
+    const resized = await sharp(f.buf, {
+      raw: { width: f.w, height: f.h, channels: 4 },
+    })
+      .extract({ left: f.bounds.minX, top: f.bounds.minY, width: cropW, height: cropH })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const rawDestX =
+      i === 6
+        ? Math.round(anchorX - refHalfW * scale)
+        : Math.round(anchorX - scaledW * 0.5);
+    const destX = Math.max(0, Math.min(cellW - scaledW, rawDestX));
+    const destY = Math.max(0, Math.min(cellH - scaledH, Math.round(anchorY - scaledH)));
+
+    composites.push({
+      input: resized,
+      left: col * cellW + destX,
+      top: row * cellH + destY,
+    });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, "toad.webp");
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "toad",
+    cellW,
+    cellH,
+    cols,
+    rows,
+    frameCount: frames.length,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips: {
+      walk: { start: 0, count: 4, fps: 8, loop: "loop" },
+      chase: { start: 0, count: 4, fps: 11, loop: "loop" },
+      attack: { start: 4, count: 3, fps: 9, loop: "once" },
+      death: { start: 7, count: 4, fps: 8, loop: "once" },
+      stun: { start: 7, count: 1, fps: 1, loop: "once" },
+    },
+  };
+  const outJson = path.join(OUT_SPRITES, "toad.json");
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: frames.length,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
 async function extractGreenScreenRect(srcRelPath, rect, outRelPath, maxDim, opts = {}) {
   const srcPath = path.join(ROOT, srcRelPath);
   const { data, info } = await sharp(srcPath)
@@ -1443,9 +1985,10 @@ async function main() {
   const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const onlyNew = process.argv.includes("--only-new");
   const onlyBg = process.argv.includes("--only-bg");
+  const onlyStage2 = process.argv.includes("--only-stage2");
   const outputs = [];
 
-  if (!onlyTownsfolk && !onlyNew && !onlyBg) {
+  if (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2) {
 
   console.log("Packing main_character sprite sheet...");
   const mc = await packSpriteSheet({
@@ -1687,7 +2230,7 @@ async function main() {
     }
   } // end !onlyTownsfolk && !onlyNew && !onlyBg
 
-  if (!onlyTownsfolk || onlyNew || onlyBg) {
+  if ((!onlyTownsfolk || onlyNew || onlyBg) && !onlyStage2) {
     const townBkgSrc = path.join(ROOT, "sliced vireo output/Textures/town_bkg.jpeg");
     if (fs.existsSync(townBkgSrc)) {
       console.log("Compressing town background texture...");
@@ -1719,7 +2262,7 @@ async function main() {
     }
   }
 
-  if ((!onlyTownsfolk || onlyNew) && !onlyBg) {
+  if ((!onlyTownsfolk || onlyNew) && !onlyBg && !onlyStage2) {
 
     const coffinSrc = path.join(ROOT, "sliced vireo output/Sprites/props/tomb/elite_coffin.jpeg");
     if (fs.existsSync(coffinSrc)) {
@@ -1819,7 +2362,7 @@ async function main() {
     }
   }
 
-  if (!onlyNew && !onlyBg) {
+  if (!onlyNew && !onlyBg && !onlyStage2) {
     const townsfolkDir = path.join(ROOT, "sliced vireo output/Sprites/townsfolk");
   if (fs.existsSync(townsfolkDir)) {
     console.log("Packing townsfolk sprite sheets...");
@@ -1859,6 +2402,236 @@ async function main() {
     }
   }
   } // end !onlyNew
+
+  if (onlyStage2 || (!onlyTownsfolk && !onlyNew && !onlyBg)) {
+    const s2PropsSrc = "sliced vireo output/Sprites/props/tomb/stage2_props.jpeg";
+    if (fs.existsSync(path.join(ROOT, s2PropsSrc))) {
+      console.log("Extracting Stage 2 flooded vault props...");
+      const s2Names = [
+        "props/prop_s2_cattail.webp",
+        "props/prop_s2_reed_tall.webp",
+        "props/prop_s2_papyrus.webp",
+        "props/prop_s2_reed_pair.webp",
+        "props/prop_s2_moss_bush.webp",
+        "props/prop_s2_leaf_bush.webp",
+        "props/prop_s2_fern.webp",
+        "props/prop_s2_vine_bush.webp",
+        "props/prop_s2_grass_clump.webp",
+        "props/prop_s2_lotus.webp",
+        "props/prop_s2_reed_clump.webp",
+        "props/prop_s2_marsh_patch.webp",
+        "props/prop_s2_moss_rocks.webp",
+        "props/prop_s2_tree_stump.webp",
+        "props/prop_s2_vines_a.webp",
+        "props/prop_s2_vines_b.webp",
+      ];
+      const cellW = 576;
+      const rowBands = [
+        { top: 60, height: 470 },
+        { top: 575, height: 375 },
+        { top: 965, height: 385 },
+        { top: 1390, height: 310 },
+      ];
+      for (let i = 0; i < s2Names.length; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const band = rowBands[row];
+        const res = await extractStrictGreenRect(
+          s2PropsSrc,
+          { left: col * cellW, top: band.top, width: cellW, height: band.height },
+          s2Names[i],
+          200,
+        );
+        outputs.push({
+          rel: `public/assets/sprites/${s2Names[i]}`,
+          info: `${res.width}x${res.height}`,
+          bytes: res.bytes,
+        });
+      }
+    }
+
+    const waterSrc = path.join(ROOT, "sliced vireo output/Textures/stage2_water.jpeg");
+    if (fs.existsSync(waterSrc)) {
+      console.log("Packing water_pit sprite sheet...");
+      const res = await packWaterPitSheet(waterSrc);
+      outputs.push({
+        rel: "public/assets/sprites/water_pit.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const waveSrc = path.join(ROOT, "sliced vireo output/Textures/wave_trap.jpeg");
+    if (fs.existsSync(waveSrc)) {
+      console.log("Packing wave_trap sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "wave_trap",
+        srcPath: waveSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 160,
+        cellH: 144,
+        refFrame: 4,
+        clips: {
+          rise: { start: 0, count: 4, fps: 12, loop: "once" },
+          surge: { start: 3, count: 4, fps: 10, loop: "loop" },
+          crash: { start: 7, count: 5, fps: 12, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/wave_trap.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const crocSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/croc.jpeg");
+    if (fs.existsSync(crocSrc)) {
+      console.log("Packing croc sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "croc",
+        srcPath: crocSrc,
+        gridCols: 4,
+        gridRows: 3,
+        maxRows: 3,
+        cellW: 160,
+        cellH: 108,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 8, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 13, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 10, loop: "once" },
+          death: { start: 8, count: 4, fps: 8, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/croc.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const dampMummySrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/damp_mummy.jpeg");
+    if (fs.existsSync(dampMummySrc)) {
+      console.log("Packing damp_mummy sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "damp_mummy",
+        srcPath: dampMummySrc,
+        gridCols: 4,
+        gridRows: 4,
+        maxRows: 3,
+        rowBands: [
+          { top: 32, height: 452 },
+          { top: 515, height: 452 },
+          { top: 990, height: 452 },
+        ],
+        cellW: 160,
+        cellH: 128,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 7, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 10, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 9, loop: "once" },
+          death: { start: 8, count: 4, fps: 8, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/damp_mummy.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const spearcrocSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/spearcroc.jpeg");
+    if (fs.existsSync(spearcrocSrc)) {
+      console.log("Packing spearcroc sprite sheet...");
+      const res = await packStage2GridSheet({
+        name: "spearcroc",
+        srcPath: spearcrocSrc,
+        gridCols: 4,
+        gridRows: 4,
+        maxRows: 4,
+        cellW: 176,
+        cellH: 132,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 8, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 12, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 10, loop: "once" },
+          slam: { start: 8, count: 4, fps: 9, loop: "once" },
+          death: { start: 12, count: 4, fps: 8, loop: "once" },
+          stun: { start: 12, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/spearcroc.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    const snakeSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/snake.jpeg");
+    if (fs.existsSync(snakeSrc)) {
+      console.log("Packing snake & snake_venom sprite sheets...");
+      const res = await packStage2GridSheet({
+        name: "snake",
+        srcPath: snakeSrc,
+        gridCols: 4,
+        gridRows: 4,
+        maxRows: 3,
+        cellW: 160,
+        cellH: 128,
+        refFrame: 0,
+        clips: {
+          walk: { start: 0, count: 4, fps: 8, loop: "loop" },
+          chase: { start: 0, count: 4, fps: 11, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 9, loop: "once" },
+          death: { start: 8, count: 4, fps: 8, loop: "once" },
+          stun: { start: 8, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/snake.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+
+      const venomRes = await packStage2GridSheet({
+        name: "snake_venom",
+        srcPath: snakeSrc,
+        gridCols: 4,
+        gridRows: 4,
+        maxRows: 1,
+        rowOffset: 3,
+        cellW: 112,
+        cellH: 72,
+        refFrame: 0,
+        clips: {
+          fly: { start: 0, count: 2, fps: 12, loop: "loop" },
+          splash: { start: 2, count: 2, fps: 12, loop: "once" },
+        },
+      });
+      outputs.push({
+        rel: "public/assets/sprites/snake_venom.webp",
+        info: `${venomRes.frameCount} frames, ${venomRes.sheetW}x${venomRes.sheetH}`,
+        bytes: venomRes.bytes,
+      });
+    }
+
+    const toadSrc = path.join(ROOT, "sliced vireo output/Sprites/enemies/toad.jpeg");
+    if (fs.existsSync(toadSrc)) {
+      console.log("Packing toad sprite sheet...");
+      const res = await packToadSheet(toadSrc);
+      outputs.push({
+        rel: "public/assets/sprites/toad.webp",
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+  }
 
   let totalBytes = 0;
   console.log("\n=== Packed Assets Summary ===");

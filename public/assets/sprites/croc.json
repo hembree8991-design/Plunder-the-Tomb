@@ -1,0 +1,45 @@
+{
+  "name": "croc",
+  "cellW": 160,
+  "cellH": 108,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 640,
+  "sheetH": 324,
+  "anchorX": 80,
+  "anchorY": 104,
+  "bodyHeight": 65.47,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 13,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 10,
+      "loop": "once"
+    },
+    "death": {
+      "start": 8,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 8,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

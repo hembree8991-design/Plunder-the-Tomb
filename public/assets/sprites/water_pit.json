@@ -1,0 +1,37 @@
+{
+  "name": "water_pit",
+  "cellW": 116,
+  "cellH": 128,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 464,
+  "sheetH": 384,
+  "cubeLeft": 17.5,
+  "cubeWidth": 85.25,
+  "cubeTop": 25.25,
+  "cubeBottom": 125.5,
+  "anchorX": 58,
+  "anchorY": 125.5,
+  "bodyHeight": 100.25,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 4,
+      "fps": 4,
+      "loop": "loop"
+    },
+    "gush": {
+      "start": 4,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "splash": {
+      "start": 8,
+      "count": 4,
+      "fps": 9,
+      "loop": "once"
+    }
+  }
+}

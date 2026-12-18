@@ -232,6 +232,46 @@ export class EntityRenderer {
 
   renderProjectiles(ctx, projectiles, time) {
     for (const p of projectiles) {
+      if (p.kind === "wave") {
+        if (this.atlas?.isSheetReady("wave_trap")) {
+          const clip = p.crashing ? "crash" : p.age < 0.28 ? "rise" : "surge";
+          const t = p.crashing ? Math.max(0, 0.38 - p.crashTimer) : p.animTime || 0;
+          this.atlas.drawAnim(ctx, "wave_trap", clip, t, p.x, p.y, 62, p.dir < 0);
+        } else {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.scale(p.dir || 1, 1);
+          ctx.fillStyle = "rgba(0, 198, 214, 0.78)";
+          ctx.strokeStyle = "#d9fbff";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-24, 0);
+          ctx.quadraticCurveTo(-8, -44, 22, -26);
+          ctx.quadraticCurveTo(8, -14, 24, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        continue;
+      }
+
+      if (p.kind === "snake_venom") {
+        if (this.atlas?.isSheetReady("snake_venom")) {
+          this.atlas.drawAnim(
+            ctx,
+            "snake_venom",
+            "fly",
+            p.animTime || time,
+            p.x,
+            p.y + 11,
+            26,
+            p.vx < 0,
+          );
+          continue;
+        }
+      }
+
       if (p.kind === "pellet") {
         const tailX = p.x - p.vx * 0.032;
         const tailY = p.y - p.vy * 0.032;
@@ -688,6 +728,22 @@ export class EntityRenderer {
 
       if (inTomb && player.aimTarget && player.aimTarget.alive) {
         this._drawAutoAimLock(ctx, player.aimTarget, time);
+      }
+
+      // Damp droplet shimmer aura when slowed by water pits or damp enemies
+      if (player.dampStacks > 0) {
+        ctx.save();
+        ctx.fillStyle = "rgba(72, 219, 251, 0.65)";
+        const count = Math.min(5, player.dampStacks + 1);
+        for (let i = 0; i < count; i++) {
+          const a = time * 4.5 + (i * Math.PI * 2) / count;
+          const dx = player.x + Math.cos(a) * 16;
+          const dy = player.y - 22 + Math.sin(a * 1.4) * 12;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       // Diegetic injury indicator when HP <= 2

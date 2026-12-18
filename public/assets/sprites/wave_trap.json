@@ -1,0 +1,33 @@
+{
+  "name": "wave_trap",
+  "cellW": 160,
+  "cellH": 144,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 640,
+  "sheetH": 432,
+  "anchorX": 80,
+  "anchorY": 140,
+  "bodyHeight": 134,
+  "clips": {
+    "rise": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "once"
+    },
+    "surge": {
+      "start": 3,
+      "count": 4,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "crash": {
+      "start": 7,
+      "count": 5,
+      "fps": 12,
+      "loop": "once"
+    }
+  }
+}

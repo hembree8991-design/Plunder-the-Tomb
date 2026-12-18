@@ -23,6 +23,13 @@ const ROOM_THEMES = {
     wash: "rgba(142, 68, 173, 0.08)",
     shape: "ring",
   },
+  RISING_TIDE: {
+    color: "#00d2d3",
+    dark: "#0c4a52",
+    glow: "rgba(0, 210, 211, 0.42)",
+    wash: "rgba(0, 180, 200, 0.08)",
+    shape: "drop",
+  },
   EXTRACTION: {
     color: "#f2c94c",
     dark: "#7a5f14",
@@ -251,18 +258,27 @@ export class WorldRenderer {
 
     // Expedition camp prop dressing on surface sand
     const campProps = [
-      ["prop_supply_sacks", 1745, 0.40],
-      ["prop_tent", 1830, 0.56],
-      ["prop_surveyor", 1910, 0.40],
-      ["prop_wheelbarrow", 2560, 0.40],
-      ["prop_sifter", 2640, 0.38],
+      ["prop_supply_sacks", 1745, 0.40, 6],
+      ["prop_tent", 1830, 0.56, 9],
+      ["prop_surveyor", 1910, 0.40, 5],
+      ["prop_wheelbarrow", 2560, 0.40, 4],
+      ["prop_sifter", 2640, 0.38, 4],
     ];
-    for (const [key, px, sc] of campProps) {
+    for (const [key, px, sc, sinkY = 0] of campProps) {
       const img = this.atlas?.getImage(key);
       if (!img) continue;
       const dw = img.width * sc;
       const dh = img.height * sc;
-      ctx.drawImage(img, px - dw * 0.5, gY - dh, dw, dh);
+      ctx.fillStyle = "rgba(30, 22, 16, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(px, gY + 1, dw * 0.42, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px - dw * 0.55, gY - dh - 4, dw * 1.1, dh + 6);
+      ctx.clip();
+      ctx.drawImage(img, px - dw * 0.5, gY - dh + sinkY, dw, dh);
+      ctx.restore();
     }
 
     // World boundary walls (left tracks milestone-unlocked Compound start)
@@ -1174,13 +1190,18 @@ export class WorldRenderer {
     const sellX = surface?.getInteractableById?.("market_sell")?.x ?? 3058;
     const buyX = surface?.getInteractableById?.("market_buy")?.x ?? 3462;
     if (marketImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(m.centerX - m.width * 0.52, gY - m.height - 4, m.width * 1.04, m.height + 6);
+      ctx.clip();
       ctx.drawImage(
         marketImg,
         m.centerX - m.width * 0.5,
-        gY - m.height,
+        gY - m.height + 2,
         m.width,
         m.height,
       );
+      ctx.restore();
       this._drawTownsfolkNpc(ctx, sellX, gY, "npc_antiques_buyer", {
         active: playerX != null && Math.abs(playerX - sellX) <= 85,
         time,
@@ -1351,7 +1372,7 @@ export class WorldRenderer {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
         continue;
       }
-      ctx.fillStyle = "rgba(158, 130, 90, 0.25)";
+      ctx.fillStyle = isStage2 ? "rgba(45, 118, 126, 0.28)" : "rgba(158, 130, 90, 0.25)";
       ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
       ctx.strokeStyle = "rgba(30, 22, 16, 0.35)";
       ctx.lineWidth = 2;
@@ -1363,7 +1384,7 @@ export class WorldRenderer {
       if (b.x < rect.left || b.x > rect.right || b.y < rect.top || b.y > rect.bottom) {
         continue;
       }
-      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05);
+      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05, isStage2);
     }
 
     // Decorative tomb props (floor-resting and ceiling-hanging)
@@ -1377,20 +1398,23 @@ export class WorldRenderer {
         if (!img) continue;
         const dw = img.width * (p.scale || 0.6);
         const dh = img.height * (p.scale || 0.6);
-        const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh;
+        const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh + (p.sinkY || 0);
         ctx.drawImage(img, p.x - dw * 0.5, drawY, dw, dh);
       }
     }
 
     // Puzzle room features (Obelisk & 3 Simon Says glyph tiles)
     for (const pr of tomb.puzzleRooms) {
-      this._drawPuzzleRoom(ctx, pr, time);
+      this._drawPuzzleRoom(ctx, pr, time, isStage2);
     }
 
     // Locked Tomb quick-reaction trial rooms
     for (const lt of tomb.lockedTombs || []) {
       this._drawLockedTomb(ctx, lt, time);
     }
+
+    // Rising-Tide Treasury floor drain grates (behind water & player)
+    this._drawRisingTideDrains(ctx, tomb, rect, time);
 
     // Extraction Rope & Sunlight Beam
     this._drawExtractionRope(ctx, tomb.extractionRope, time);
@@ -1467,29 +1491,46 @@ export class WorldRenderer {
           ctx.fillRect(wx + 14, wy + 11, 2, 3);
           ctx.fillRect(wx + 25, wy + 11, 2, 3);
         } else if (t === TILES.DOOR_LOCKED) {
-          const portImg = this.atlas?.getImage("prop_portcullis");
-          if (portImg) {
-            ctx.fillStyle = "rgba(20, 22, 28, 0.55)";
+          if (isStage2) {
+            ctx.fillStyle = "#142c33";
             ctx.fillRect(wx, wy, TILE, TILE);
-            ctx.drawImage(portImg, wx, wy, TILE, TILE);
-          } else {
-            ctx.fillStyle = "#3c434d";
-            ctx.fillRect(wx, wy, TILE, TILE);
-            ctx.fillStyle = PALETTE.crimsonVelvet;
-            ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
+            ctx.fillStyle = "#2d5a63";
+            ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+            ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+            ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+            ctx.fillStyle = "#00d2d3";
+            ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
             ctx.strokeStyle = PALETTE.ink;
             ctx.lineWidth = 2;
             ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-            ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
+          } else {
+            const portImg = this.atlas?.getImage("prop_portcullis");
+            if (portImg) {
+              ctx.fillStyle = "rgba(20, 22, 28, 0.55)";
+              ctx.fillRect(wx, wy, TILE, TILE);
+              ctx.drawImage(portImg, wx, wy, TILE, TILE);
+            } else {
+              ctx.fillStyle = "#3c434d";
+              ctx.fillRect(wx, wy, TILE, TILE);
+              ctx.fillStyle = PALETTE.crimsonVelvet;
+              ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
+              ctx.strokeStyle = PALETTE.ink;
+              ctx.lineWidth = 2;
+              ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+              ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
+            }
           }
         }
       }
     }
 
+    // Stackable animated Water Pits (Stage 2 replacement for spikes)
+    this._drawWaterPits(ctx, tomb, rect, time);
+
     // Color-coded parallel wall & corner trims at tomb room entrances
     this._drawRoomEntranceTrims(ctx, tomb, rect, time);
 
-    // Red-telegraphed Arrow Traps (emitters & universal floor pads)
+    // Red-telegraphed Arrow Traps / Wave Sluice Traps
     this._drawArrowTraps(ctx, tomb.arrowTraps || [], rect, time);
 
     // Room status badges
@@ -1707,9 +1748,15 @@ export class WorldRenderer {
       this._drawRoomEmblem(ctx, sx + sw + 14, sy + 14, theme, pulse);
     }
 
-    // Horizontal Puzzle Room & Locked Tomb doorways
+    // Horizontal Puzzle Room, Locked Tomb & Rising-Tide Treasury doorways
     for (const r of rooms) {
-      if (r.type !== ROOM_TYPES.PUZZLE && r.type !== ROOM_TYPES.LOCKED_TOMB) continue;
+      if (
+        r.type !== ROOM_TYPES.PUZZLE &&
+        r.type !== ROOM_TYPES.LOCKED_TOMB &&
+        r.type !== ROOM_TYPES.RISING_TIDE
+      ) {
+        continue;
+      }
       const doorTheme = getRoomTheme(r);
       const dx = r.doorX * TILE;
       const dy = r.doorY * TILE;
@@ -1738,17 +1785,17 @@ export class WorldRenderer {
     }
   }
 
-  _drawPuzzleRoom(ctx, pr, time) {
+  _drawPuzzleRoom(ctx, pr, time, isStage2 = false) {
     // Obelisk
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    const obeliskImg = this.atlas?.getImage("prop_obelisk");
+    const obeliskImg = isStage2 ? null : this.atlas?.getImage("prop_obelisk");
     if (obeliskImg) {
       const dh = 74;
       const dw = (obeliskImg.width / obeliskImg.height) * dh;
       ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
     } else {
-      ctx.fillStyle = PALETTE.tombSandstone;
+      ctx.fillStyle = isStage2 ? "#2d5a63" : PALETTE.tombSandstone;
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1760,6 +1807,15 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      if (isStage2) {
+        ctx.strokeStyle = "#5bb8a9";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ox - 7, oy - 4);
+        ctx.lineTo(ox - 5, oy - 46);
+        ctx.lineTo(ox, oy - 55);
+        ctx.stroke();
+      }
     }
 
     ctx.fillStyle =
@@ -1767,7 +1823,9 @@ export class WorldRenderer {
         ? PALETTE.curseEmerald
         : pr.state === "failed"
           ? "#5a3236"
-          : PALETTE.verdigris;
+          : isStage2
+            ? "#00d2d3"
+            : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
@@ -1811,53 +1869,229 @@ export class WorldRenderer {
         continue;
       }
 
-      // Wall arrow-slit emitter
-      const emW = 10;
-      const emH = 18;
+      // Wall emitter (Wave Sluice in Stage 2, Arrow Slit in Stage 1)
+      const isWave = trap.kind === "wave";
+      const emW = isWave ? 13 : 10;
+      const emH = isWave ? 26 : 18;
       const emX = trap.dir === 1 ? trap.emitterX : trap.emitterX - emW;
-      const emY = trap.emitterY - emH * 0.5;
-      ctx.fillStyle = trap.fireFlashTimer > 0 ? "#8c1d2c" : "#5a4632";
+      const emY = (isWave ? trap.padY - emH + 2 : trap.emitterY - emH * 0.5);
+      ctx.fillStyle = isWave
+        ? trap.fireFlashTimer > 0
+          ? "#00a8b5"
+          : "#1b4f58"
+        : trap.fireFlashTimer > 0
+          ? "#8c1d2c"
+          : "#5a4632";
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.fillRect(emX, emY, emW, emH);
       ctx.strokeRect(emX, emY, emW, emH);
 
-      ctx.fillStyle = trap.fireFlashTimer > 0 ? "#ff6b57" : "#1a1410";
-      ctx.fillRect(emX + 2, trap.emitterY - 3, emW - 4, 6);
+      ctx.fillStyle = isWave
+        ? trap.fireFlashTimer > 0
+          ? "#7ef9ff"
+          : "#0d2a30"
+        : trap.fireFlashTimer > 0
+          ? "#ff6b57"
+          : "#1a1410";
+      ctx.fillRect(emX + 2, isWave ? emY + 5 : trap.emitterY - 3, emW - 4, isWave ? emH - 10 : 6);
 
       if (trap.fireFlashTimer > 0) {
-        ctx.fillStyle = "rgba(231, 76, 60, 0.45)";
+        ctx.fillStyle = isWave ? "rgba(72, 219, 251, 0.45)" : "rgba(231, 76, 60, 0.45)";
         ctx.beginPath();
-        ctx.arc(trap.emitterX + trap.dir * 6, trap.emitterY, 12, 0, Math.PI * 2);
+        ctx.arc(
+          trap.emitterX + trap.dir * 6,
+          isWave ? trap.padY - 12 : trap.emitterY,
+          13,
+          0,
+          Math.PI * 2,
+        );
         ctx.fill();
       }
 
-      // Universal floor pressure tile (lights up red for trap when entering frame)
+      // Universal floor pressure tile (cyan/teal for wave trap, red for arrow trap)
       const lit = trap.litTimer > 0;
       const alpha = lit ? Math.min(1, trap.litTimer / 0.3) : 0;
-      ctx.fillStyle = lit ? "#e74c3c" : "#3b424a";
+      ctx.fillStyle = lit ? (isWave ? "#00d2d3" : "#e74c3c") : "#3b424a";
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.fillRect(trap.padX - 18, trap.padY - 8, 36, 8);
       ctx.strokeRect(trap.padX - 18, trap.padY - 8, 36, 8);
 
       if (!lit) {
-        ctx.fillStyle = "rgba(231, 76, 60, 0.45)";
+        ctx.fillStyle = isWave ? "rgba(0, 210, 211, 0.55)" : "rgba(231, 76, 60, 0.45)";
         ctx.fillRect(trap.padX - 12, trap.padY - 5, 24, 2);
       } else {
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = "rgba(231, 76, 60, 0.34)";
+        ctx.fillStyle = isWave ? "rgba(72, 219, 251, 0.34)" : "rgba(231, 76, 60, 0.34)";
         ctx.beginPath();
         ctx.arc(trap.padX, trap.padY - 14, 21 + Math.sin(time * 9) * 2, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "#ff7675";
+        ctx.fillStyle = isWave ? "#7ef9ff" : "#ff7675";
         ctx.font = "bold 12px Georgia, serif";
         ctx.textAlign = "center";
-        ctx.fillText("▲", trap.padX, trap.padY - 14);
+        ctx.fillText(isWave ? "≈" : "▲", trap.padX, trap.padY - 14);
         ctx.restore();
       }
+    }
+  }
+
+  _drawWaterPits(ctx, tomb, rect, time) {
+    const rows = tomb.waterPitRows || [];
+    if (rows.length === 0) return;
+
+    const sheetReady = this.atlas?.isSheetReady("water_pit");
+    const sheet = sheetReady ? this.atlas.sheets.water_pit : null;
+
+    for (const row of rows) {
+      const rx0 = row.txStart * TILE;
+      const rx1 = (row.txEnd + 1) * TILE;
+      const ry0 = row.ty * TILE;
+      if (
+        rx1 + 32 < rect.left ||
+        rx0 - 32 > rect.right ||
+        ry0 + TILE + 32 < rect.top ||
+        ry0 - 64 > rect.bottom
+      ) {
+        continue;
+      }
+
+      const cycleT = (time + row.phase) % row.period;
+      let clipName = "idle";
+      let animTime = cycleT;
+      if (row.splashTimer > 0) {
+        clipName = "splash";
+        animTime = 0.45 - row.splashTimer;
+      } else if (row.isGushing) {
+        clipName = "gush";
+        animTime = cycleT - row.gushStart;
+      }
+
+      for (let tx = row.txStart; tx <= row.txEnd; tx++) {
+        const wx = tx * TILE;
+        const wy = row.ty * TILE;
+
+        if (sheetReady && sheet) {
+          const m = sheet.manifest;
+          const clip = m.clips[clipName] || m.clips.idle;
+          const rawFrame = Math.floor(Math.max(0, animTime) * clip.fps);
+          const localIdx =
+            clip.loop === "loop"
+              ? rawFrame % clip.count
+              : Math.min(clip.count - 1, rawFrame);
+          const frameIdx = clip.start + localIdx;
+          const col = frameIdx % m.cols;
+          const rowIdx = Math.floor(frameIdx / m.cols);
+          const sx = col * m.cellW;
+          const sy = rowIdx * m.cellH;
+
+          const scale = (TILE + 1.5) / (m.cubeWidth || 85);
+          const dw = m.cellW * scale;
+          const dh = m.cellH * scale;
+          const dx = wx - 0.75 - (m.cubeLeft || 17.5) * scale;
+          const dy = wy + TILE - (m.cubeBottom || m.anchorY) * scale;
+          ctx.drawImage(sheet.img, sx, sy, m.cellW, m.cellH, dx, dy, dw, dh);
+        } else {
+          ctx.fillStyle = "rgba(25, 130, 148, 0.82)";
+          ctx.fillRect(wx, wy + 6, TILE, TILE - 6);
+          ctx.fillStyle = "rgba(126, 249, 255, 0.6)";
+          ctx.fillRect(wx, wy + 6, TILE, 3);
+        }
+
+        if (row.isTelegraph && !row.isGushing) {
+          const pulse = 0.28 + Math.sin(time * 22 + tx) * 0.16;
+          ctx.fillStyle = `rgba(126, 249, 255, ${pulse.toFixed(2)})`;
+          ctx.fillRect(wx + 2, wy + 2, TILE - 4, 6);
+        } else if (row.isGushing) {
+          const sprayH = 14 + Math.sin(time * 28 + tx * 1.3) * 5;
+          const grad = ctx.createLinearGradient(wx, wy, wx, wy - sprayH);
+          grad.addColorStop(0, "rgba(126, 249, 255, 0.42)");
+          grad.addColorStop(1, "rgba(126, 249, 255, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(wx + 3, wy - sprayH, TILE - 6, sprayH);
+        }
+      }
+    }
+  }
+
+  _drawRisingTideDrains(ctx, tomb, rect, time) {
+    for (const rt of tomb.risingTideRooms || []) {
+      if (
+        rt.x + rt.w < rect.left ||
+        rt.x > rect.right ||
+        rt.y + rt.h < rect.top ||
+        rt.y > rect.bottom
+      ) {
+        continue;
+      }
+      for (const d of rt.drains || []) {
+        ctx.fillStyle = "#162d33";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.fillRect(d.x - 14, d.y - 8, 28, 8);
+        ctx.strokeRect(d.x - 14, d.y - 8, 28, 8);
+        ctx.fillStyle = rt.state === "idle" ? "#0b171a" : "#7ef9ff";
+        for (let gx = -10; gx <= 6; gx += 6) {
+          ctx.fillRect(d.x + gx, d.y - 6, 3, 4);
+        }
+        if (rt.state === "flooding") {
+          const jetH = 22 + Math.sin(time * 24 + d.x) * 8;
+          const grad = ctx.createLinearGradient(d.x, d.y - 8, d.x, d.y - 8 - jetH);
+          grad.addColorStop(0, "rgba(126, 249, 255, 0.72)");
+          grad.addColorStop(1, "rgba(126, 249, 255, 0)");
+          ctx.fillStyle = grad;
+          ctx.fillRect(d.x - 10, d.y - 8 - jetH, 20, jetH);
+        }
+      }
+    }
+  }
+
+  renderTombForeground(ctx, tomb, camera, time) {
+    if (!tomb?.risingTideRooms || tomb.risingTideRooms.length === 0) return;
+    const rect = camera.getVisibleWorldRect();
+    for (const rt of tomb.risingTideRooms) {
+      if (rt.state === "idle") continue;
+      if (
+        rt.x + rt.w < rect.left ||
+        rt.x > rect.right ||
+        rt.y + rt.h < rect.top ||
+        rt.y > rect.bottom
+      ) {
+        continue;
+      }
+      const waterH = Math.max(0, rt.floorY - rt.waterY);
+      if (waterH <= 1) continue;
+
+      ctx.save();
+      const grad = ctx.createLinearGradient(0, rt.waterY, 0, rt.floorY);
+      grad.addColorStop(0, "rgba(0, 198, 214, 0.44)");
+      grad.addColorStop(1, "rgba(10, 68, 86, 0.68)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(rt.x, rt.floorY);
+      ctx.lineTo(rt.x, rt.waterY);
+      for (let wx = rt.x; wx <= rt.x + rt.w; wx += 14) {
+        const wy = rt.waterY + Math.sin(time * 5 + wx * 0.05) * 2.5;
+        ctx.lineTo(wx, wy);
+      }
+      ctx.lineTo(rt.x + rt.w, rt.waterY);
+      ctx.lineTo(rt.x + rt.w, rt.floorY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Foam crest line
+      ctx.strokeStyle = "rgba(185, 250, 255, 0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let wx = rt.x; wx <= rt.x + rt.w; wx += 14) {
+        const wy = rt.waterY + Math.sin(time * 5 + wx * 0.05) * 2.5;
+        if (wx === rt.x) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -2091,8 +2325,33 @@ export class WorldRenderer {
     ctx.stroke();
   }
 
-  _drawBrazier(ctx, x, y, time) {
+  _drawBrazier(ctx, x, y, time, isStage2 = false) {
     const flicker = Math.sin(time * 11) * 1.8;
+    if (isStage2) {
+      ctx.fillStyle = "#1b4f58";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(x - 7, y, 14, 7);
+      ctx.strokeRect(x - 7, y, 14, 7);
+
+      ctx.fillStyle = "rgba(0, 210, 211, 0.24)";
+      ctx.beginPath();
+      ctx.arc(x, y - 9, 22 + flicker, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#00d2d3";
+      ctx.beginPath();
+      ctx.moveTo(x - 5, y);
+      ctx.quadraticCurveTo(x, y - 16 - flicker, x + 5, y);
+      ctx.fill();
+
+      ctx.fillStyle = "#7ef9ff";
+      ctx.beginPath();
+      ctx.arc(x, y - 6, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
     const variant = Math.abs(Math.floor(x / 32)) % 3;
     const lanternImg = variant === 0 ? this.atlas?.getImage("prop_wall_lantern") : null;
     const sconceImg = variant === 1 ? this.atlas?.getImage("prop_wall_sconce") : null;

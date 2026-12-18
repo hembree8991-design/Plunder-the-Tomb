@@ -271,11 +271,15 @@ export class Game {
     this.sound.enemyDie();
     const burstColor = s.isElite
       ? PALETTE.gold
-      : s.kind === "scorpion"
+      : s.kind === "scorpion" || s.kind === "snake"
         ? "#66ff66"
-        : s.kind === "anubis" || s.kind === "mummy"
-          ? PALETTE.curseViolet
-          : PALETTE.verdigris;
+        : s.kind === "toad" || s.kind === "croc" || s.kind === "spearcroc"
+          ? "#4db6ac"
+          : s.kind === "damp_mummy"
+            ? "#5dade2"
+            : s.kind === "anubis" || s.kind === "mummy"
+              ? PALETTE.curseViolet
+              : PALETTE.verdigris;
     this.particles.burst(
       s.cx,
       s.cy,
@@ -288,7 +292,8 @@ export class Game {
     if (s.isElite) {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
       this.economy.earn(40);
-      const bonus = this.inventory.rollRandomLoot("outer_sand", { gildedChance: 0.5 });
+      const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+      const bonus = this.inventory.rollRandomLoot(stratumId, { gildedChance: 0.5 });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
       this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
       this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
@@ -366,10 +371,17 @@ export class Game {
     }
   }
 
-  _damagePlayer(amount, knockX, knockY, burstColor = "#c94a3c", shakeMag = 6) {
+  _damagePlayer(
+    amount,
+    knockX,
+    knockY,
+    burstColor = "#c94a3c",
+    shakeMag = 6,
+    { ignoreRoll = false } = {},
+  ) {
     if (
       this.player.sandFormTimer > 0 ||
-      this.player.isRolling() ||
+      (!ignoreRoll && this.player.isRolling()) ||
       this.player.invulnTimer > 0 ||
       this.player.dead
     ) {
@@ -399,7 +411,7 @@ export class Game {
       return true;
     }
 
-    const hit = this.player.takeDamage(amount, knockX, knockY);
+    const hit = this.player.takeDamage(amount, knockX, knockY, { ignoreRoll });
     if (!hit) return false;
 
     this.sound.hurt();
@@ -515,6 +527,21 @@ export class Game {
     }
   }
 
+  _applyDamp(stacks = 1) {
+    this.player.applyDamp(stacks, 5.5, 5);
+    this.player.dampHitCooldown = 0.9;
+    this.sound.splash();
+    this.particles.burst(this.player.cx, this.player.cy, "#48dbfb", 10, 130, 0.35, 3);
+    const pct = Math.round(this.player.getDampSlowPct() * 100);
+    this.particles.floatText(
+      this.player.x,
+      this.player.top - 10,
+      `DAMP ×${this.player.dampStacks} (-${pct}%)`,
+      "#48dbfb",
+    );
+    this._syncHud();
+  }
+
   _collectPickup(item, stats) {
     if (!item || item.collected) return false;
     if (!this.inventory.addToSatchel(item.relic)) return false;
@@ -539,6 +566,21 @@ export class Game {
     this.particles.burst(item.x, item.y - 12, color, 10, 130, 0.4, 3.5);
     this.particles.floatText(item.x, item.y - 26, tag, color);
     this._onRelicPickedUp(item.relic, stats);
+
+    if (item.risingTideRoomId && this.tomb?.risingTideRooms) {
+      const rt = this.tomb.risingTideRooms.find((r) => r.id === item.risingTideRoomId);
+      if (rt && rt.state === "idle") {
+        rt.state = "flooding";
+        this.sound.rumble();
+        this.sound.waveSurge();
+        this.camera.shake(8, 0.45);
+        this.hud.toast(
+          "The vault drains burst open! Grab what you dare and climb out!",
+          "warn",
+          4000,
+        );
+      }
+    }
     return true;
   }
 
@@ -560,17 +602,19 @@ export class Game {
       this.scarabs = this.tomb.scarabSpawns.map(
         (sp) => new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab"),
       );
-      this.pickups = this.tomb.lootSpawns.map(
-        (lp) =>
-          new LootPickup(
-            lp.x,
-            lp.y,
-            this.inventory.rollRandomLoot(stratumDef.id, {
-              guaranteedGilded: lp.guaranteedGilded,
-              gildedChance: lp.gildedChance,
-            }),
-          ),
-      );
+      this.pickups = this.tomb.lootSpawns.map((lp) => {
+        const pickup = new LootPickup(
+          lp.x,
+          lp.y,
+          this.inventory.rollRandomLoot(stratumDef.id, {
+            guaranteedGilded: lp.guaranteedGilded,
+            gildedChance: lp.gildedChance,
+            minRarity: lp.minRarity || null,
+          }),
+        );
+        pickup.risingTideRoomId = lp.risingTideRoomId || null;
+        return pickup;
+      });
       this.projectiles = [];
       this._stalkerImmuneShotIds.clear();
       this.stalkers = [];
@@ -703,6 +747,17 @@ export class Game {
     else if (this.input.navJustPressed("right")) this.modals.navigate("right");
     else if (this.input.navJustPressed("up")) this.modals.navigate("up");
     else if (this.input.navJustPressed("down")) this.modals.navigate("down");
+
+    if (this.modals.activeType === "menu") {
+      if (this.input.gpJustPressed("tabPrev")) {
+        this.modals.cycleMenuTab(-1);
+        return;
+      }
+      if (this.input.gpJustPressed("tabNext")) {
+        this.modals.cycleMenuTab(1);
+        return;
+      }
+    }
 
     if (this.modals.activeType === "inventory") {
       if (
@@ -1796,7 +1851,8 @@ export class Game {
               radius: 6,
               life: 2.2,
               damage: ev.enemy.damage,
-              kind: "venom",
+              kind: ev.projectileKind || "venom",
+              animTime: 0,
             });
             this.particles.burst(ev.x, ev.y, "#7dff4f", 6, 90, 0.22, 2.5);
           } else if (ev.type === "melee_strike") {
@@ -1815,13 +1871,16 @@ export class Game {
               h: this.player.bottom - this.player.top - 4,
             };
             if (rectsOverlap(slashBox, pBox)) {
-              this._damagePlayer(
+              const hit = this._damagePlayer(
                 en.damage,
                 en.facing * en.def.knockX,
                 en.def.knockY,
                 PALETTE.curseViolet,
                 7,
               );
+              if (hit && en.def.inflictsDamp) {
+                this._applyDamp(1);
+              }
             }
           }
         },
@@ -1922,9 +1981,60 @@ export class Game {
       if (s.dead) this.scarabs.splice(i, 1);
     }
 
-    // Projectiles (shotgun pellets, scorpion venom spit, arrows & kinetic/relic projectiles)
+    // Projectiles (shotgun pellets, scorpion/snake venom spit, arrows, waves & kinetic/relic projectiles)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      p.animTime = (p.animTime || 0) + dt;
+
+      if (p.kind === "wave") {
+        p.age = (p.age || 0) + dt;
+        if (p.crashing) {
+          p.crashTimer -= dt;
+          if (p.crashTimer <= 0) {
+            this.projectiles.splice(i, 1);
+          }
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.life -= dt;
+        const aheadSolid = this.tomb.tileMap.isSolid(
+          Math.floor((p.x + p.dir * 20) / TILE),
+          Math.floor((p.y - 18) / TILE),
+        );
+        if (aheadSolid || p.life <= 0) {
+          p.crashing = true;
+          p.crashTimer = 0.38;
+          p.animTime = 0;
+          p.vx = 0;
+          this.sound.splash();
+          this.particles.burst(p.x, p.y - 14, "#48dbfb", 10, 140, 0.3, 3);
+          continue;
+        }
+
+        const waveBox = {
+          x: p.x - p.w * 0.42,
+          y: p.y - p.h + 6,
+          w: p.w * 0.84,
+          h: p.h - 6,
+        };
+        const pBox = {
+          x: this.player.left + 2,
+          y: this.player.top + 4,
+          w: this.player.w - 4,
+          h: this.player.bottom - this.player.top - 4,
+        };
+        if (!p.hitPlayer && rectsOverlap(pBox, waveBox)) {
+          p.hitPlayer = true;
+          const wasRolling = this.player.isRolling();
+          this._damagePlayer(1, p.dir * 260, -240, "#48dbfb", 6, { ignoreRoll: true });
+          this._applyDamp(1);
+          if (wasRolling) {
+            this.particles.floatText(this.player.x, this.player.top - 24, "JUMP!", "#ff7675");
+          }
+        }
+        continue;
+      }
+
       if (p.kind === "homing_scarab") {
         let nearest = null;
         let bestD = 360;
@@ -2284,7 +2394,8 @@ export class Game {
             this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
           }
           this.sound.doorOpen();
-          const reward = this.inventory.rollRandomLoot("outer_sand");
+          const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+          const reward = this.inventory.rollRandomLoot(stratumId);
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
           this.hud.toast(
@@ -2298,9 +2409,11 @@ export class Game {
       }
     }
 
-    // Simon Says Puzzle Rooms, Red Arrow Traps & Locked Tomb Trials
+    // Simon Says Puzzle Rooms, Red Arrow / Wave Traps, Water Pits, Rising-Tide Vaults & Locked Tomb Trials
     this._updatePuzzles(dt, stats);
     this._updateArrowTraps(dt, stats);
+    this._updateWaterPits(dt);
+    this._updateRisingTideRooms(dt);
     this._updateLockedTombs(dt, stats);
 
     // Loot pickups (plus Lodestone Jackal Idol magnet pull)
@@ -2454,7 +2567,8 @@ export class Game {
             if (pr.inputIndex >= pr.sequence.length) {
               pr.state = "solved";
               this.sound.puzzleWin();
-              const reward = this.inventory.rollRandomLoot("outer_sand", {
+              const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+              const reward = this.inventory.rollRandomLoot(stratumId, {
                 minRarity: "royal",
               });
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
@@ -2517,39 +2631,167 @@ export class Game {
         this._playTilePulse();
       }
 
+      const isWaveTrap = trap.kind === "wave";
       const onPad =
         this.player.onGround &&
-        !this.player.isRolling() &&
+        (isWaveTrap || !this.player.isRolling()) &&
         Math.abs(this.player.x - trap.padX) < 20 &&
         Math.abs(this.player.y - trap.padY) < 16;
 
       if (onPad && !trap.playerOnPad && trap.cooldownTimer <= 0) {
-        this.projectiles.push({
-          x: trap.emitterX + trap.dir * 6,
-          y: trap.emitterY,
-          vx: trap.dir * 520,
-          vy: 0,
-          radius: 5,
-          life: 2.0,
-          damage: 1,
-          kind: "arrow",
-          fromPlayer: false,
-        });
-        trap.cooldownTimer = 1.75;
-        trap.litTimer = 0.55;
-        trap.fireFlashTimer = 0.28;
-        this.sound.arrowFire();
-        this.particles.burst(
-          trap.emitterX + trap.dir * 8,
-          trap.emitterY,
-          PALETTE.tombSandstone,
-          6,
-          110,
-          0.22,
-          2.5,
-        );
+        if (isWaveTrap) {
+          this.projectiles.push({
+            x: trap.emitterX + trap.dir * 16,
+            y: trap.padY,
+            vx: trap.dir * 310,
+            vy: 0,
+            dir: trap.dir,
+            w: 54,
+            h: 44,
+            radius: 20,
+            life: 3.0,
+            age: 0,
+            animTime: 0,
+            crashing: false,
+            crashTimer: 0,
+            damage: 1,
+            kind: "wave",
+            fromPlayer: false,
+            ignoreRoll: true,
+            hitPlayer: false,
+          });
+          trap.cooldownTimer = 2.2;
+          trap.litTimer = 0.65;
+          trap.fireFlashTimer = 0.35;
+          this.sound.waveSurge();
+          this.particles.burst(
+            trap.emitterX + trap.dir * 10,
+            trap.padY - 12,
+            "#48dbfb",
+            10,
+            140,
+            0.28,
+            3,
+          );
+        } else {
+          this.projectiles.push({
+            x: trap.emitterX + trap.dir * 6,
+            y: trap.emitterY,
+            vx: trap.dir * 520,
+            vy: 0,
+            radius: 5,
+            life: 2.0,
+            damage: 1,
+            kind: "arrow",
+            fromPlayer: false,
+          });
+          trap.cooldownTimer = 1.75;
+          trap.litTimer = 0.55;
+          trap.fireFlashTimer = 0.28;
+          this.sound.arrowFire();
+          this.particles.burst(
+            trap.emitterX + trap.dir * 8,
+            trap.emitterY,
+            PALETTE.tombSandstone,
+            6,
+            110,
+            0.22,
+            2.5,
+          );
+        }
       }
       trap.playerOnPad = onPad;
+    }
+  }
+
+  _updateWaterPits(dt) {
+    const pBox = {
+      x: this.player.left + 3,
+      y: this.player.top + 4,
+      w: this.player.w - 6,
+      h: this.player.bottom - this.player.top - 4,
+    };
+
+    for (const row of this.tomb.waterPitRows || []) {
+      if (row.splashTimer > 0) {
+        row.splashTimer = Math.max(0, row.splashTimer - dt);
+      }
+      const cycleT = (this.time + row.phase) % row.period;
+      const wasGushing = row.isGushing;
+      row.isTelegraph = cycleT >= row.telegraphStart && cycleT < row.gushStart;
+      row.isGushing = cycleT >= row.gushStart && cycleT < row.gushEnd;
+      if (row.isGushing && !wasGushing) {
+        const midX = ((row.txStart + row.txEnd + 1) * 0.5) * TILE;
+        const dist = Math.hypot(midX - this.player.cx, row.ty * TILE - this.player.cy);
+        if (dist < 420) {
+          this.sound.splash();
+          this.particles.burst(midX, row.ty * TILE - 4, "#48dbfb", 6, 110, 0.28, 2.8);
+        }
+      }
+
+      const pitBox = {
+        x: row.txStart * TILE + 3,
+        y: row.ty * TILE + 6,
+        w: (row.txEnd - row.txStart + 1) * TILE - 6,
+        h: TILE - 6,
+      };
+      if (rectsOverlap(pBox, pitBox)) {
+        if (this.player.vy > 140) this.player.vy *= 0.65;
+        if (this.player.dampHitCooldown <= 0) {
+          row.splashTimer = 0.45;
+          this._applyDamp(1);
+        }
+      } else if (row.isGushing) {
+        const gushBox = {
+          x: row.txStart * TILE + 4,
+          y: row.ty * TILE - TILE * 1.15,
+          w: (row.txEnd - row.txStart + 1) * TILE - 8,
+          h: TILE * 1.15,
+        };
+        if (rectsOverlap(pBox, gushBox) && this.player.dampHitCooldown <= 0) {
+          row.splashTimer = 0.45;
+          this._applyDamp(1);
+        }
+      }
+    }
+  }
+
+  _updateRisingTideRooms(dt) {
+    this.player.submerged = false;
+    for (const rt of this.tomb.risingTideRooms || []) {
+      if (rt.state === "flooding") {
+        rt.waterY = Math.max(rt.minWaterY, rt.waterY - rt.riseSpeed * dt);
+        if (rt.waterY <= rt.minWaterY) {
+          rt.state = "flooded";
+        }
+      }
+
+      if (rt.state === "idle") continue;
+
+      const inRoom =
+        this.player.cx >= rt.x &&
+        this.player.cx <= rt.x + rt.w &&
+        this.player.cy >= rt.y &&
+        this.player.cy <= rt.y + rt.h;
+      if (!inRoom) {
+        rt.drownTimer = 0;
+        continue;
+      }
+
+      if (this.player.bottom - 10 > rt.waterY) {
+        this.player.submerged = true;
+      }
+
+      if (this.player.top + 8 > rt.waterY) {
+        rt.drownTimer = (rt.drownTimer || 0) + dt;
+        if (rt.drownTimer >= 1.6) {
+          rt.drownTimer = 0;
+          this._damagePlayer(1, 0, -120, "#48dbfb", 4, { ignoreRoll: true });
+          this.particles.floatText(this.player.x, this.player.top - 10, "DROWNING!", "#48dbfb");
+        }
+      } else {
+        rt.drownTimer = 0;
+      }
     }
   }
 
@@ -2596,11 +2838,12 @@ export class Game {
     this.sound.tombSeal();
     this.camera.shake(10, 0.38);
 
+    const guardianKind = this.tomb?.stratum === 2 ? "elite_spearcroc" : "elite_anubis";
     const elite = new Scarab(
       lt.sarcophagus.x,
       lt.sarcophagus.y,
       null,
-      "elite_anubis",
+      guardianKind,
     );
     this.scarabs.push(elite);
     lt.guardian = elite;
@@ -2699,10 +2942,11 @@ export class Game {
           lt.lastSteppedIndex = -1;
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
-          const r1 = this.inventory.rollRandomLoot("outer_sand", {
+          const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+          const r1 = this.inventory.rollRandomLoot(stratumId, {
             minRarity: "royal",
           });
-          const r2 = this.inventory.rollRandomLoot("outer_sand", {
+          const r2 = this.inventory.rollRandomLoot(stratumId, {
             gildedChance: 0.25,
           });
           this.pickups.push(
@@ -2827,6 +3071,7 @@ export class Game {
         },
         this.time,
       );
+      this.worldRenderer.renderTombForeground(ctx, this.tomb, this.camera, this.time);
       this.entityRenderer.renderShockwaves(ctx, this.shockwaves);
       this.entityRenderer.renderTetherFx(ctx, this.tetherFx);
       this.entityRenderer.renderParticles(ctx, this.particles);

@@ -61,6 +61,12 @@ export class Player {
     this.airFallTimer = 0;
     this.standStillTimer = 0;
     this.rollHitIds = new Set();
+
+    this.dampStacks = 0;
+    this.dampTimer = 0;
+    this.dampDuration = 5.5;
+    this.dampHitCooldown = 0;
+    this.submerged = false;
   }
 
   get cx() {
@@ -131,20 +137,39 @@ export class Player {
     this.airFallTimer = 0;
     this.standStillTimer = 0;
     this.rollHitIds.clear();
+
+    this.dampStacks = 0;
+    this.dampTimer = 0;
+    this.dampDuration = 5.5;
+    this.dampHitCooldown = 0;
+    this.submerged = false;
+  }
+
+  applyDamp(stacks = 1, duration = 5.5, maxStacks = 5) {
+    this.dampStacks = Math.min(maxStacks, (this.dampStacks || 0) + stacks);
+    this.dampDuration = duration;
+    this.dampTimer = duration;
+  }
+
+  getDampSlowPct() {
+    return Math.min(0.6, (this.dampStacks || 0) * 0.12);
   }
 
   isRolling() {
     return this.rollTimer > 0;
   }
 
-  takeDamage(amount, knockX = 0, knockY = -220) {
+  takeDamage(amount, knockX = 0, knockY = -220, { ignoreRoll = false } = {}) {
     if (
       this.dead ||
       this.invulnTimer > 0 ||
-      this.rollTimer > 0 ||
+      (!ignoreRoll && this.rollTimer > 0) ||
       this.sandFormTimer > 0
     ) {
       return false;
+    }
+    if (ignoreRoll && this.rollTimer > 0) {
+      this.rollTimer = 0;
     }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnTimer = 1.05;
@@ -207,11 +232,26 @@ export class Player {
       this.sprintBurstTimer = Math.max(0, this.sprintBurstTimer - dt);
     if (this.sandFormTimer > 0)
       this.sandFormTimer = Math.max(0, this.sandFormTimer - dt);
+    if (this.dampHitCooldown > 0)
+      this.dampHitCooldown = Math.max(0, this.dampHitCooldown - dt);
+    if (this.dampTimer > 0) {
+      this.dampTimer = Math.max(0, this.dampTimer - dt);
+      if (this.dampTimer <= 0) {
+        this.dampStacks = 0;
+      }
+    }
+
+    const dampMult = 1 - this.getDampSlowPct();
+    const waterMoveMult = this.submerged ? 0.62 : 1;
+    const waterJumpMult = this.submerged ? 0.80 : 1;
+    const waterGravityMult = this.submerged ? 0.85 : 1;
 
     const effectiveMoveSpeed =
       stats.moveSpeed *
       (this.sprintBurstTimer > 0 ? 1.4 : 1) *
-      (this.onSunTrail ? 1.3 : 1);
+      (this.onSunTrail ? 1.3 : 1) *
+      dampMult *
+      waterMoveMult;
     const hasSkimmer = stats.gear?.boots === "sand_skimmer_boots";
     const hasPlungeGreaves = stats.gear?.boots === "ras_plunge_greaves";
 
@@ -252,9 +292,11 @@ export class Player {
       this.rollsLeft -= 1;
       const rollDir = moveDir !== 0 ? moveDir : this.facing;
       this.facing = rollDir;
-      this.vx = rollDir * stats.rollSpeed;
+      const rollSlowMult =
+        (1 - this.getDampSlowPct() * 0.5) * (this.submerged ? 0.72 : 1);
+      this.vx = rollDir * stats.rollSpeed * rollSlowMult;
       if (this.plungeHopTimer > 0) {
-        this.vy = stats.jumpVelocity * 0.65;
+        this.vy = stats.jumpVelocity * 0.65 * waterJumpMult;
         this.plungeHopTimer = 0;
       } else if (this.vy > 0) {
         this.vy *= 0.3;
@@ -265,7 +307,7 @@ export class Player {
     // Jump buffering & drop-through one-way platform
     if (jumpPressed) {
       if (this.plungeHopTimer > 0) {
-        this.vy = stats.jumpVelocity * 0.9;
+        this.vy = stats.jumpVelocity * 0.9 * waterJumpMult;
         this.vx = this.facing * 420;
         this.onGround = false;
         this.coyoteTimer = 0;
@@ -344,13 +386,13 @@ export class Player {
       // Jump execution (ground / coyote OR extra mid-air boost)
       if (this.jumpBufferTimer > 0) {
         if (this.coyoteTimer > 0) {
-          this.vy = stats.jumpVelocity;
+          this.vy = stats.jumpVelocity * waterJumpMult;
           this.onGround = false;
           this.coyoteTimer = 0;
           this.jumpBufferTimer = 0;
           callbacks.onJump?.(this, false);
         } else if (this.airJumpsLeft > 0) {
-          this.vy = stats.jumpVelocity * 0.94;
+          this.vy = stats.jumpVelocity * 0.94 * waterJumpMult;
           this.airJumpsLeft -= 1;
           this.jumpBufferTimer = 0;
           callbacks.onJump?.(this, true);
@@ -380,8 +422,11 @@ export class Player {
       }
 
       // Gravity
-      const fallCap = this.plunging ? stats.maxFallSpeed * 1.45 : stats.maxFallSpeed;
-      this.vy = Math.min(fallCap, this.vy + stats.gravity * dt);
+      const fallCap = this.plunging
+        ? stats.maxFallSpeed * 1.45
+        : stats.maxFallSpeed * (this.submerged ? 0.72 : 1);
+      const effGravity = this.plunging ? stats.gravity : stats.gravity * waterGravityMult;
+      this.vy = Math.min(fallCap, this.vy + effGravity * dt);
     }
 
     // Combat & tools in TOMB mode

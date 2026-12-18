@@ -224,6 +224,16 @@ export class SoundFX {
     this._tone(340, 0.09, "triangle", 0.07, 160);
   }
 
+  splash() {
+    this._noise(0.2, 0.13, 1300);
+    this._tone(380, 0.14, "sine", 0.08, 140);
+  }
+
+  waveSurge() {
+    this._noise(0.32, 0.16, 620);
+    this._tone(160, 0.26, "triangle", 0.1, 90);
+  }
+
   tombUnlock() {
     this._noise(0.32, 0.1, 320);
     this._tone(260, 0.2, "triangle", 0.1, 390, 0.05);

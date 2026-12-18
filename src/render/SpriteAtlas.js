@@ -56,6 +56,22 @@ const PROP_FILES = {
   prop_portcullis: "assets/sprites/props/prop_portcullis.webp",
   prop_skeleton: "assets/sprites/props/prop_skeleton.webp",
   prop_tent: "assets/sprites/props/prop_tent.webp",
+  prop_s2_cattail: "assets/sprites/props/prop_s2_cattail.webp",
+  prop_s2_reed_tall: "assets/sprites/props/prop_s2_reed_tall.webp",
+  prop_s2_papyrus: "assets/sprites/props/prop_s2_papyrus.webp",
+  prop_s2_reed_pair: "assets/sprites/props/prop_s2_reed_pair.webp",
+  prop_s2_moss_bush: "assets/sprites/props/prop_s2_moss_bush.webp",
+  prop_s2_leaf_bush: "assets/sprites/props/prop_s2_leaf_bush.webp",
+  prop_s2_fern: "assets/sprites/props/prop_s2_fern.webp",
+  prop_s2_vine_bush: "assets/sprites/props/prop_s2_vine_bush.webp",
+  prop_s2_grass_clump: "assets/sprites/props/prop_s2_grass_clump.webp",
+  prop_s2_lotus: "assets/sprites/props/prop_s2_lotus.webp",
+  prop_s2_reed_clump: "assets/sprites/props/prop_s2_reed_clump.webp",
+  prop_s2_marsh_patch: "assets/sprites/props/prop_s2_marsh_patch.webp",
+  prop_s2_moss_rocks: "assets/sprites/props/prop_s2_moss_rocks.webp",
+  prop_s2_tree_stump: "assets/sprites/props/prop_s2_tree_stump.webp",
+  prop_s2_vines_a: "assets/sprites/props/prop_s2_vines_a.webp",
+  prop_s2_vines_b: "assets/sprites/props/prop_s2_vines_b.webp",
 };
 
 export class SpriteAtlas {
@@ -90,6 +106,14 @@ export class SpriteAtlas {
     this._loadSheet("npc_site_guide", "assets/sprites/townsfolk/site_guide");
     this._loadSheet("npc_watchguard", "assets/sprites/townsfolk/watchguard");
     this._loadSheet("elite_coffin", "assets/sprites/elite_coffin");
+    this._loadSheet("water_pit", "assets/sprites/water_pit");
+    this._loadSheet("wave_trap", "assets/sprites/wave_trap");
+    this._loadSheet("croc", "assets/sprites/croc");
+    this._loadSheet("damp_mummy", "assets/sprites/damp_mummy");
+    this._loadSheet("spearcroc", "assets/sprites/spearcroc");
+    this._loadSheet("snake", "assets/sprites/snake");
+    this._loadSheet("snake_venom", "assets/sprites/snake_venom");
+    this._loadSheet("toad", "assets/sprites/toad");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
     this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");

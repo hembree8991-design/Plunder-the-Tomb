@@ -1,0 +1,51 @@
+{
+  "name": "spearcroc",
+  "cellW": 176,
+  "cellH": 132,
+  "cols": 4,
+  "rows": 4,
+  "frameCount": 16,
+  "sheetW": 704,
+  "sheetH": 528,
+  "anchorX": 88,
+  "anchorY": 128,
+  "bodyHeight": 105.04,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 10,
+      "loop": "once"
+    },
+    "slam": {
+      "start": 8,
+      "count": 4,
+      "fps": 9,
+      "loop": "once"
+    },
+    "death": {
+      "start": 12,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 12,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

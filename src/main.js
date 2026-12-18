@@ -10,3 +10,15 @@ const game = new Game({
 });
 
 window.addEventListener("resize", () => game.resize());
+
+const onFullscreenChange = () => {
+  game.resize();
+  if (game.modals?.activeType === "menu" && game.modals._menuContext) {
+    const savedIdx = game.modals._focusIndex;
+    game.modals.openMainMenu(game.modals._menuContext);
+    game.modals._focusIndex = savedIdx;
+    game.modals._applyFocusClass();
+  }
+};
+document.addEventListener("fullscreenchange", onFullscreenChange);
+document.addEventListener("webkitfullscreenchange", onFullscreenChange);

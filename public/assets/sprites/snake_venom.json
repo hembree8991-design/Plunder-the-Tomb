@@ -1,0 +1,27 @@
+{
+  "name": "snake_venom",
+  "cellW": 112,
+  "cellH": 72,
+  "cols": 4,
+  "rows": 1,
+  "frameCount": 4,
+  "sheetW": 448,
+  "sheetH": 72,
+  "anchorX": 56,
+  "anchorY": 68,
+  "bodyHeight": 37.73,
+  "clips": {
+    "fly": {
+      "start": 0,
+      "count": 2,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "splash": {
+      "start": 2,
+      "count": 2,
+      "fps": 12,
+      "loop": "once"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "damp_mummy",
+  "cellW": 160,
+  "cellH": 128,
+  "cols": 4,
+  "rows": 3,
+  "frameCount": 12,
+  "sheetW": 640,
+  "sheetH": 384,
+  "anchorX": 80,
+  "anchorY": 124,
+  "bodyHeight": 114.62,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 7,
+      "loop": "loop"
+    },
+    "chase": {
+      "start": 0,
+      "count": 4,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 9,
+      "loop": "once"
+    },
+    "death": {
+      "start": 8,
+      "count": 4,
+      "fps": 8,
+      "loop": "once"
+    },
+    "stun": {
+      "start": 8,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}
