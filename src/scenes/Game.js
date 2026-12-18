@@ -401,6 +401,42 @@ export class Game {
     }
 
     const stats = this._getCurrentStats();
+    if (stats.grappleInvuln && this.grapples?.some((g) => g.state === "pulling")) {
+      return false;
+    }
+    if (stats.satchel === "aegis_scarab_harness" && !this._aegisUsedThisDive) {
+      this._aegisUsedThisDive = true;
+      this.player.invulnTimer = 1.0;
+      this.sound.tombUnlock?.();
+      this.particles.burst(this.player.cx, this.player.cy, PALETTE.gold, 14, 150, 0.4, 3.5);
+      this.particles.floatText(this.player.x, this.player.top - 12, "AEGIS SHIELD!", PALETTE.gold);
+      return false;
+    }
+    if (
+      stats.deathBailout &&
+      !this._bailoutUsedThisDive &&
+      this.player.hp - amount <= 0 &&
+      this.tomb?.extractionRope
+    ) {
+      this._bailoutUsedThisDive = true;
+      this.player.hp = Math.min(this.player.maxHp, 2);
+      this.player.invulnTimer = 2.0;
+      this.player.x = this.tomb.extractionRope.x;
+      this.player.y = this.tomb.extractionRope.bottomY;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      // Keep half the haul on Hollow King bailout
+      if (this.inventory.satchel.length > 1) {
+        const keep = Math.ceil(this.inventory.satchel.length / 2);
+        this.inventory.satchel.splice(keep);
+      }
+      this.sound.tombUnlock?.();
+      this.hud.toast("Canopic Jar bailout! Teleported to Extraction with half your haul!", "warn", 4000);
+      return false;
+    }
+    const kbMult = stats.knockbackTakenMult ?? 1;
+    knockX *= kbMult;
+    knockY *= kbMult;
     if (
       stats.passives.has("sacrificial_idol") &&
       this.player.hp - amount <= 0 &&
@@ -540,6 +576,11 @@ export class Game {
   }
 
   _applyDamp(stacks = 1) {
+    const stats = this._getCurrentStats();
+    if (stats.waterSlowImmune) {
+      this.particles.floatText(this.player.x, this.player.top - 10, "WATER IMMUNE", "#48dbfb");
+      return;
+    }
     this.player.applyDamp(stacks, 5.5, 5);
     this.player.dampHitCooldown = 0.9;
     this.sound.splash();
@@ -663,6 +704,9 @@ export class Game {
       if (this.tomb.rooms[0]?.id) this._visitedRooms.add(this.tomb.rooms[0].id);
       this._whisperTimer = 6;
       this._oilTrailTimer = 0;
+      this._aegisUsedThisDive = false;
+      this._bailoutUsedThisDive = false;
+      this._flameGraceTimer = 0;
 
       this.diveTimer.start(
         {
@@ -726,6 +770,14 @@ export class Game {
     this.diveTimer.stop();
     this.sound.death();
     this.diveKills = 0;
+    const stats = this._getCurrentStats();
+    let keptRelic = null;
+    if (stats.keepBestOnDeath && this.inventory.satchel.length > 0) {
+      keptRelic = this.inventory.removeHighestValueSatchelRelic();
+      if (keptRelic) {
+        this.inventory.dirtyVault.push(keptRelic);
+      }
+    }
     const lost = this.inventory.loseSatchel();
     const shopRes = this.inventory.recordRunCompleted();
 
@@ -1060,7 +1112,7 @@ export class Game {
             vy: Math.sin(a) * speed,
             radius: 3.5,
             life: 0.42,
-            damage: 1,
+            damage: Math.max(1, Number((1 * (stats.shotgunDamageMult || 1)).toFixed(2))),
             kind: "pellet",
             fromPlayer: true,
             shotId,
@@ -1509,6 +1561,36 @@ export class Game {
       (this.input.justPressed("KeyE") || this.input.gpJustPressed("interact"))
     ) {
       const id = this._nearestInteractable.id;
+      if (id === "unlock_next_bay") {
+        const bay = this._nearestInteractable.bay;
+        if (bay) {
+          if (!this.economy.spend(bay.cost)) {
+            this.sound.error();
+            this.hud.toast(`Need ${bay.cost}g to unlock ${bay.name}.`, "warn", 2600);
+            return;
+          }
+          this.surface.compound.unlockedBays += 1;
+          this.inventory.unlockStation(bay.id);
+          if (bay.staffId) {
+            this.inventory.staff[bay.staffId] = true;
+          }
+          this.sound.coin();
+          this.sound.doorOpen();
+          this.particles.burst(
+            this._nearestInteractable.x,
+            this.surface.groundY - 64,
+            PALETTE.gold,
+            18,
+            170,
+            0.55,
+            4,
+          );
+          const empMsg = bay.staffId ? ` (${bay.staffId} hired automatically!)` : "";
+          this.hud.toast(`Unlocked ${bay.name}!${empMsg}`, "good", 3400);
+          this._syncHud();
+        }
+        return;
+      }
       if (id === "cleaning_station") {
         if (this.inventory.dirtyVault.length > 0) {
           this.inventory.startCleaningBatch();
@@ -2990,23 +3072,30 @@ export class Game {
 
   _updateFlameGrates(dt) {
     if (!this.tomb?.flameGrates) return;
+    const stats = this._getCurrentStats();
+    const speedMult = stats.trapSpeedMult || 1;
+    const dormantBonus = stats.flameDormantBonus || 0;
     const pBox = {
       x: this.player.left + 3,
       y: this.player.top + 4,
       w: this.player.w - 6,
       h: this.player.bottom - this.player.top - 4,
     };
+    let touchedFlame = false;
 
     for (const g of this.tomb.flameGrates) {
       if (g.dormant) {
         g.state = "dormant";
         continue;
       }
-      const cycle = g.telegraphDuration + g.activeDuration + g.dormantDuration;
+      const teleDur = g.telegraphDuration / speedMult;
+      const actDur = g.activeDuration / speedMult;
+      const dormDur = (g.dormantDuration + dormantBonus) / speedMult;
+      const cycle = teleDur + actDur + dormDur;
       g.phase = (g.phase + dt) % cycle;
-      if (g.phase < g.telegraphDuration) {
+      if (g.phase < teleDur) {
         g.state = "telegraph";
-      } else if (g.phase < g.telegraphDuration + g.activeDuration) {
+      } else if (g.phase < teleDur + actDur) {
         g.state = "active";
       } else {
         g.state = "cooldown";
@@ -3036,14 +3125,25 @@ export class Game {
           h: g.h,
         };
         if (rectsOverlap(pBox, fBox)) {
-          this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7);
+          touchedFlame = true;
+          const hasGrace = (stats.flameGraceWindow || 0) > 0 && Math.abs(this.player.vx) > 60;
+          if (!hasGrace || this._flameGraceTimer >= stats.flameGraceWindow) {
+            this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7);
+          }
         }
       }
+    }
+    if (touchedFlame) {
+      this._flameGraceTimer = (this._flameGraceTimer || 0) + dt;
+    } else {
+      this._flameGraceTimer = 0;
     }
   }
 
   _updatePendulums(dt) {
     if (!this.tomb?.pendulums) return;
+    const stats = this._getCurrentStats();
+    const speedMult = stats.pendulumSpeedMult || 1;
     const pBox = {
       x: this.player.left + 3,
       y: this.player.top + 4,
@@ -3059,12 +3159,12 @@ export class Game {
         p.bladeY = p.pivotY + Math.cos(p.angle) * p.length;
         continue;
       }
-      p.phase += p.speed * dt;
+      p.phase += p.speed * speedMult * dt;
       p.angle = Math.sin(p.phase) * p.maxArc;
       p.bladeX = p.pivotX + Math.sin(p.angle) * p.length;
       p.bladeY = p.pivotY + Math.cos(p.angle) * p.length;
 
-      if (!this.player.isRolling()) {
+      if (!this.player.isRolling() && !(stats.phaseBlink && this.player.isRolling())) {
         const nearX = Math.max(pBox.x, Math.min(p.bladeX, pBox.x + pBox.w));
         const nearY = Math.max(pBox.y, Math.min(p.bladeY, pBox.y + pBox.h));
         const dx = p.bladeX - nearX;

@@ -6,9 +6,10 @@ import {
 } from "../systems/Inventory.js";
 
 function rarityLabel(rarity) {
+  if (rarity === "cursed") return "☠ FORBIDDEN";
   if (rarity === "mythic") return "✦ MYTHIC";
   if (rarity === "royal") return "★★ ROYAL";
-  if (rarity === "gilded") return "★ GILDED";
+  if (rarity === "gilded") return "★ RARE";
   return "COMMON";
 }
 
@@ -816,7 +817,7 @@ export class Modals {
       <div class="market-tabs">
         <span class="pad-hint">LB</span>
         <button class="tab-btn ${this._marketTab === "sell" ? "active" : ""}" data-tab="sell" type="button">
-          Sell Relics (${this.inventory.revealedVault.length})
+          Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})
         </button>
         <button class="tab-btn ${this._marketTab === "buy" ? "active" : ""}" data-tab="buy" type="button">
           Rotating Gear (${stockDefs.length})
@@ -830,58 +831,118 @@ export class Modals {
     `;
 
     let tabBody = "";
+    const calcSellPrice = (r) => {
+      let mult = 1 + (stats.sellAllBonus || 0);
+      if (r.rarity === "common" || r.rarity === "gilded") {
+        mult += stats.sellCommonRareBonus || 0;
+      }
+      if (r.rarity === "gilded" || r.rarity === "royal" || r.rarity === "mythic" || r.rarity === "cursed") {
+        mult += stats.sellRarePlusBonus || 0;
+      }
+      if (r.rarity === "royal" || r.rarity === "mythic" || r.rarity === "cursed") {
+        mult += stats.sellRoyalMythicBonus || 0;
+      }
+      return Math.max(5, Math.round(r.value * mult));
+    };
+
     if (this._marketTab === "sell") {
       const items = this.inventory.revealedVault;
+      const unidItems = this.inventory.unknownChest;
       const commonCount = items.filter((r) => r.rarity === "common").length;
-      if (items.length === 0) {
-        tabBody = `<div class="empty-state"><p>No identified relics ready to sell.</p><p class="muted">Clean and identify your plunder at the Compound first.</p></div>`;
-      } else {
-        const paged = this._paginate(items, this._sellPage, 6);
-        this._sellPage = paged.page;
-        const rows = paged.items
+      const unidTotal = unidItems.reduce(
+        (sum, r) => sum + this.inventory.getUnidentifiedSellValue(r),
+        0,
+      );
+
+      let unidSection = "";
+      if (unidItems.length > 0) {
+        const unidRows = unidItems
+          .slice(0, 4)
           .map((r) => {
-            const rowCls =
-              r.rarity === "mythic"
-                ? "mythic-row"
-                : r.rarity === "royal"
-                  ? "royal-row"
-                  : r.rarity === "gilded"
-                    ? "gilded-row"
-                    : "";
-            const curseTag = r.cursed
-              ? `<div class="badge-curse">☠ ${r.curseName}</div>`
-              : "";
+            const val = this.inventory.getUnidentifiedSellValue(r);
             return `
-            <div class="vault-row compact-row ${rowCls}">
-              ${getRelicIconSvg(r.defId, { state: "revealed", size: 36 })}
+            <div class="vault-row compact-row">
+              ${getRelicIconSvg(r.defId, { state: "unknown", size: 32 })}
               <div class="vault-info">
-                <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                ${
-                  r.boostLabel
-                    ? `<div class="warn-keep">${r.boostLabel}</div>`
-                    : `<div class="muted">${r.setTag} • Common Find</div>`
-                }
-                ${curseTag}
+                <div><b>Unidentified Relic</b> <span class="badge">Cleaned • Unappraised</span></div>
+                <div class="muted" style="font-size:11px;">Quick-sale at 40% value — unlock the Identifier Desk for full price!</div>
               </div>
-              <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">+${r.value}g</button>
+              <button class="btn btn-sm" data-sell-unid="${r.uid}" type="button">+${val}g</button>
             </div>
           `;
           })
           .join("");
-
-        tabBody = `
-          <div class="sub-filter-bar">
+        const moreTag =
+          unidItems.length > 4
+            ? `<span class="muted" style="font-size:11px;">+${unidItems.length - 4} more unidentified</span>`
+            : "";
+        unidSection = `
+          <div class="sub-filter-bar" style="margin-top:8px;">
             <div>
-              ${
-                commonCount > 1
-                  ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell All Common (${commonCount})</button>`
-                  : `<span class="muted">Identified vault ready for appraisal sale</span>`
-              }
+              <b>Unidentified Relics (${unidItems.length})</b> ${moreTag}
             </div>
-            ${this._pagerHtml(paged.page, paged.totalPages, "sell-page")}
+            <button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All Unidentified (+${unidTotal}g)</button>
           </div>
-          <div class="console-grid-2">${rows}</div>
+          <div class="console-grid-2">${unidRows}</div>
         `;
+      }
+
+      if (items.length === 0 && unidItems.length === 0) {
+        tabBody = `<div class="empty-state"><p>No relics ready to sell.</p><p class="muted">Clean your plunder at the Cleaning Shop first — sell unidentified finds cheaply or unlock the Identifier Desk for full value.</p></div>`;
+      } else {
+        let idSection = "";
+        if (items.length > 0) {
+          const paged = this._paginate(items, this._sellPage, 6);
+          this._sellPage = paged.page;
+          const rows = paged.items
+            .map((r) => {
+              const rowCls =
+                r.rarity === "cursed"
+                  ? "curse-row"
+                  : r.rarity === "mythic"
+                    ? "mythic-row"
+                    : r.rarity === "royal"
+                      ? "royal-row"
+                      : r.rarity === "gilded"
+                        ? "gilded-row"
+                        : "";
+              const curseTag = r.cursed
+                ? `<div class="badge-curse">☠ ${r.curseName}</div>`
+                : "";
+              const sellVal = calcSellPrice(r);
+              return `
+              <div class="vault-row compact-row ${rowCls}">
+                ${getRelicIconSvg(r.defId, { state: "revealed", size: 36 })}
+                <div class="vault-info">
+                  <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                  ${
+                    r.boostLabel
+                      ? `<div class="warn-keep">${r.boostLabel}</div>`
+                      : `<div class="muted">${r.setTag}</div>`
+                  }
+                  ${curseTag}
+                </div>
+                <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">+${sellVal}g</button>
+              </div>
+            `;
+            })
+            .join("");
+
+          idSection = `
+            <div class="sub-filter-bar">
+              <div>
+                ${
+                  commonCount > 1
+                    ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell All Common (${commonCount})</button>`
+                    : `<span class="muted">Identified vault ready for appraisal sale</span>`
+                }
+              </div>
+              ${this._pagerHtml(paged.page, paged.totalPages, "sell-page")}
+            </div>
+            <div class="console-grid-2">${rows}</div>
+          `;
+        }
+        tabBody = `${idSection}${unidSection}`;
       }
     } else if (this._marketTab === "buy") {
       const runs = this.inventory.shopRunsUntilRefresh;
@@ -903,13 +964,14 @@ export class Modals {
 
       let showcase = "";
       if (stockDefs.length === 0) {
-        showcase = `<div class="empty-state"><p>All 15 Kinetic Gear pieces owned!</p><p class="muted">Swap your equipped gear anytime in Inventory [I].</p></div>`;
+        showcase = `<div class="empty-state"><p>All 75 Kinetic Gear pieces owned!</p><p class="muted">Swap your equipped gear anytime in Inventory [I].</p></div>`;
       } else {
         const cards = stockDefs
           .map((g) => {
             const owned = this.inventory.ownedGear.has(g.id);
             const equipped = this.inventory.equippedGear[g.slot] === g.id;
-            const canBuy = !owned && this.economy.canAfford(g.cost);
+            const price = this.inventory.getKineticGearCost(g);
+            const canBuy = !owned && this.economy.canAfford(price);
             const tierLow = g.tier.toLowerCase();
             const tierCls = `badge-tier-${tierLow}`;
             let actionBtn = "";
@@ -918,7 +980,7 @@ export class Modals {
             } else if (owned) {
               actionBtn = `<button class="btn btn-gold btn-sm" data-equip-kgear="${g.slot}:${g.id}" type="button">Owned — Equip</button>`;
             } else {
-              actionBtn = `<button class="btn btn-gold btn-sm" data-buy-kgear="${g.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${g.cost}g)</button>`;
+              actionBtn = `<button class="btn btn-gold btn-sm" data-buy-kgear="${g.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${price}g)</button>`;
             }
             return `
               <div class="shop-card tier-card-${tierLow} ${equipped ? "gilded-row" : ""}">
@@ -1011,12 +1073,39 @@ export class Modals {
       });
     });
 
+    this.modalLayer.querySelectorAll("[data-sell-unid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.getAttribute("data-sell-unid");
+        const res = this.inventory.sellUnidentifiedRelic(uid, this.economy);
+        if (res.ok) {
+          this.sound.coin();
+          this.hud.toast(`Quick-sold unidentified relic for ${res.gold}g (40% value)`, "good");
+          this._renderMarket();
+          this.onStateChange?.();
+        }
+      });
+    });
+
+    this.modalLayer.querySelector("#sell-all-unid")?.addEventListener("click", () => {
+      const res = this.inventory.sellAllUnidentified(this.economy);
+      if (res.count > 0) {
+        this.sound.coin();
+        this.hud.toast(
+          `Quick-sold ${res.count} unidentified relic${res.count > 1 ? "s" : ""} for ${res.gold}g`,
+          "good",
+        );
+        this._renderMarket();
+        this.onStateChange?.();
+      }
+    });
+
     this.modalLayer.querySelectorAll("[data-sell-uid]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const uid = btn.getAttribute("data-sell-uid");
         const relic = this.inventory.removeRevealed(uid);
         if (relic) {
-          const res = this.economy.sellRelic(relic, stats.saleTipChance);
+          const boosted = { ...relic, value: calcSellPrice(relic) };
+          const res = this.economy.sellRelic(boosted, stats.saleTipChance);
           this.sound.coin();
           this.hud.toast(
             res.tip > 0
@@ -1036,7 +1125,8 @@ export class Modals {
       let totalTips = 0;
       for (const r of commons) {
         this.inventory.removeRevealed(r.uid);
-        const res = this.economy.sellRelic(r, stats.saleTipChance);
+        const boosted = { ...r, value: calcSellPrice(r) };
+        const res = this.economy.sellRelic(boosted, stats.saleTipChance);
         totalEarned += res.total;
         totalTips += res.tip;
       }

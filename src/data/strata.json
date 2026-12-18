@@ -35,9 +35,9 @@
       "name": "Stratum 2: Flooded Vaults",
       "curseChance": 0.05,
       "playable": true,
-      "requiredStationId": null,
-      "requiredStationName": "None (Playtest Open)",
-      "unlockGold": 0,
+      "requiredStationId": "identifier",
+      "requiredStationName": "Identifier Desk",
+      "unlockGold": 250,
       "description": "Submerged masonry with 5% minor curse risk on eligible relics.",
       "plannedTheme": "Submerged sandstone vaults, tide-worn murals & amphibious guardians",
       "tileConfig": {
@@ -54,9 +54,9 @@
       "name": "Stratum 3: Noble Tombs",
       "curseChance": 0.15,
       "playable": true,
-      "requiredStationId": null,
-      "requiredStationName": "None (Playtest Open)",
-      "unlockGold": 0,
+      "requiredStationId": "wing_tea",
+      "requiredStationName": "Tea House & Guards",
+      "unlockGold": 600,
       "description": "Gilded burial galleries with 15% curse risk on eligible relics.",
       "plannedTheme": "Gilded burial galleries, frescoed halls & armored noble wraiths",
       "tileConfig": {
@@ -75,7 +75,7 @@
       "playable": false,
       "requiredStationId": "wing_courier",
       "requiredStationName": "Courier Post",
-      "unlockGold": 1000,
+      "unlockGold": 1100,
       "description": "Tight stone ossuaries with 30% moderate/lethal curse risk.",
       "plannedTheme": "Tight limestone ossuaries, bone-lined arches & stalking horrors",
       "tileConfig": {
@@ -94,7 +94,7 @@
       "playable": false,
       "requiredStationId": "wing_exorcist",
       "requiredStationName": "Exorcist Shrine",
-      "unlockGold": 1800,
+      "unlockGold": 1900,
       "description": "Deepest royal sanctum with 50%+ lethal curse risk.",
       "plannedTheme": "Obsidian & gold royal sanctum, starlit ceilings & pharaonic bosses",
       "tileConfig": {

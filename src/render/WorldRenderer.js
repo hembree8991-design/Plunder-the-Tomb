@@ -657,18 +657,53 @@ export class WorldRenderer {
     // Milestone-locked left wing shutter (active when unlockedBays < bayCount)
     if (c.unlockedBays < c.bayCount && minWalkX > c.left) {
       const lockW = minWalkX - c.left;
-      ctx.fillStyle = "rgba(30, 22, 16, 0.78)";
+      ctx.fillStyle = "rgba(22, 16, 12, 0.88)";
       ctx.fillRect(c.left, gY - c.height, lockW, c.height);
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#8a6d3b";
+      ctx.lineWidth = 3;
       ctx.strokeRect(c.left, gY - c.height, lockW, c.height);
-      this._drawStationBadge(
-        ctx,
-        c.left + lockW * 0.5,
-        gY - 96,
-        "MILESTONE LOCKED",
-        PALETTE.surfaceSandDark,
-      );
+
+      // Vertical barrier post right at the player's furthest walkable point
+      ctx.fillStyle = "#5c3d22";
+      ctx.fillRect(minWalkX - 6, gY - c.height, 12, c.height);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(minWalkX - 6, gY - c.height, 12, c.height);
+
+      const nextBay = surface.getNextLockedBay?.();
+      if (nextBay) {
+        const px = minWalkX - 96;
+        const py = gY - 122;
+        const staffText = nextBay.staffId ? "Includes Staff Operator" : "Display Facility";
+        ctx.fillStyle = "rgba(28, 20, 14, 0.94)";
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px - 88, py - 24, 176, 56, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.surfaceSand;
+        ctx.font = "bold 12px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`🔒 ${nextBay.name}`, px, py - 6);
+
+        ctx.fillStyle = PALETTE.gold;
+        ctx.font = "bold 12px sans-serif";
+        ctx.fillText(`${nextBay.cost}g to Unlock`, px, py + 11);
+
+        ctx.fillStyle = PALETTE.verdigris;
+        ctx.font = "10px sans-serif";
+        ctx.fillText(staffText, px, py + 24);
+      } else {
+        this._drawStationBadge(
+          ctx,
+          c.left + lockW * 0.5,
+          gY - 96,
+          "LOCKED WING",
+          PALETTE.surfaceSandDark,
+        );
+      }
     }
   }
 

@@ -6,7 +6,7 @@
       "cost": 15,
       "max": 6,
       "start": 3,
-      "description": "Tossable arc flare that stuns Scarabs and halts Curse Stalkers."
+      "description": "Tossable arc flare that stuns enemies and halts Curse Stalkers."
     },
     "grapple": {
       "id": "grapple",
@@ -69,20 +69,108 @@
           "tier": 1,
           "name": "Tempered Steel Pickaxe",
           "cost": 120,
-          "effect": { "pickaxeKnockbackPct": 0.25 },
-          "description": "+25% knockback against Scarabs"
+          "effect": { "pickaxeDamage": 1, "pickaxeKnockbackPct": 0.25 },
+          "description": "1 dmg & +25% knockback against enemies"
+        },
+        {
+          "tier": 2,
+          "name": "Bronze War-Pick",
+          "cost": 280,
+          "effect": { "pickaxeDamage": 2, "pickaxeKnockbackPct": 0.45 },
+          "description": "2 dmg & +45% knockback against enemies"
+        },
+        {
+          "tier": 3,
+          "name": "Obsidian Tomb-Cleaver",
+          "cost": 520,
+          "effect": { "pickaxeDamage": 3, "pickaxeKnockbackPct": 0.65 },
+          "description": "3 dmg & +65% knockback against enemies"
+        }
+      ]
+    },
+    {
+      "id": "reinforced_vest",
+      "name": "Reinforced Vest",
+      "slot": "armor",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Padded Linen Vest",
+          "cost": 150,
+          "effect": { "maxHpBonus": 2 },
+          "description": "+2 Max HP (7 HP total)"
+        },
+        {
+          "tier": 2,
+          "name": "Bronze Scale Cuirass",
+          "cost": 380,
+          "effect": { "maxHpBonus": 4 },
+          "description": "+4 Max HP (9 HP total)"
+        }
+      ]
+    },
+    {
+      "id": "shotgun_bore",
+      "name": "Shotgun Bore",
+      "slot": "weapon",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Choked Brass Barrels",
+          "cost": 180,
+          "effect": { "shotgunDamagePct": 0.4 },
+          "description": "+40% shotgun pellet damage"
+        },
+        {
+          "tier": 2,
+          "name": "Heavy Elephant-Gun Bore",
+          "cost": 440,
+          "effect": { "shotgunDamagePct": 1.0 },
+          "description": "+100% shotgun pellet damage (2× total)"
         }
       ]
     }
   ],
   "kineticGear": [
     {
-      "id": "ras_plunge_greaves",
-      "name": "Ra’s Plunge Greaves",
+      "id": "khepri_spring_straps",
+      "name": "Khepri Spring-Straps",
       "slot": "boots",
-      "tier": "Legendary",
-      "cost": 800,
-      "description": "Hold Down in mid-air to rocket downward as a solar comet; landing triggers a shockwave and a dash-cancel hop."
+      "tier": "Fine",
+      "cost": 220,
+      "description": "Grants a double-jump in mid-air."
+    },
+    {
+      "id": "linen_runners_wraps",
+      "name": "Linen Runner’s Wraps",
+      "slot": "boots",
+      "tier": "Fine",
+      "cost": 190,
+      "description": "Increases base running acceleration by +20% and allows instant turnarounds with 0% momentum loss."
+    },
+    {
+      "id": "silt_cleaver_sandals",
+      "name": "Silt-Cleaver Sandals",
+      "slot": "boots",
+      "tier": "Fine",
+      "cost": 210,
+      "description": "Makes you completely immune to water slow/drag stacks in Stage 2."
+    },
+    {
+      "id": "cushioned_drop_boots",
+      "name": "Cushioned Drop-Boots",
+      "slot": "boots",
+      "tier": "Fine",
+      "cost": 200,
+      "description": "Falling at least 3 tiles grants a +15% running speed boost for 1.5 seconds upon landing."
+    },
+    {
+      "id": "vault_hopper_greaves",
+      "name": "Vault-Hopper Greaves",
+      "slot": "boots",
+      "tier": "Fine",
+      "cost": 240,
+      "description": "Jumping within 0.15s of landing chains a rhythmic bunny-hop that stacks up to +25% horizontal speed."
     },
     {
       "id": "sand_skimmer_boots",
@@ -90,15 +178,7 @@
       "slot": "boots",
       "tier": "Masterwork",
       "cost": 450,
-      "description": "Sprinting builds a sand cushion; keep full momentum off ledges, slide under projectiles, and auto-vault low obstacles."
-    },
-    {
-      "id": "khepri_spring_straps",
-      "name": "Khepri Spring-Straps",
-      "slot": "boots",
-      "tier": "Fine",
-      "cost": 250,
-      "description": "Grants a double-jump; stomping an enemy's head launches you at double height and resets dodge-roll cooldown."
+      "description": "Running builds a sand cushion; keep full speed off ledges, slide under projectiles, and auto-vault low obstacles."
     },
     {
       "id": "jackal_stride_boots",
@@ -106,7 +186,111 @@
       "slot": "boots",
       "tier": "Masterwork",
       "cost": 420,
-      "description": "Dodge-rolling through an enemy snaps you behind them with a 1.5s sprint burst."
+      "description": "Dodge-rolling through an enemy snaps you behind them with a 1.5s running speed burst."
+    },
+    {
+      "id": "wall_viper_greaves",
+      "name": "Wall-Viper Greaves",
+      "slot": "boots",
+      "tier": "Masterwork",
+      "cost": 440,
+      "description": "Cling to vertical walls and kick off them with a massive horizontal burst; wall-jumping resets your mid-air melee dash."
+    },
+    {
+      "id": "ember_tread_sabatons",
+      "name": "Ember-Tread Sabatons",
+      "slot": "boots",
+      "tier": "Masterwork",
+      "cost": 410,
+      "description": "Grants brief heat immunity when running across Brazier Flame-Grates and burning oil patches (0.4s grace window)."
+    },
+    {
+      "id": "ricochet_spurs",
+      "name": "Ricochet Spurs",
+      "slot": "boots",
+      "tier": "Masterwork",
+      "cost": 400,
+      "description": "Pressing Jump while colliding with a wall kicks you straight upward instead of stopping your momentum."
+    },
+    {
+      "id": "ras_plunge_greaves",
+      "name": "Ra’s Plunge Greaves",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 800,
+      "description": "Hold Down in mid-air to rocket downward as a solar comet; landing triggers a sandstone shockwave and a dash-cancel hop."
+    },
+    {
+      "id": "duat_phase_sandals",
+      "name": "Duat-Phase Sandals",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 820,
+      "description": "Your dodge-roll becomes a short-range blink that passes straight through solid thin floors, locked grates, and swinging pendulums."
+    },
+    {
+      "id": "wind_walker_anklets",
+      "name": "Wind-Walker Anklets",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 740,
+      "description": "Grants a brief 0.8s horizontal air-hover after a double-jump, letting you clear massive chasms without a grapple."
+    },
+    {
+      "id": "sphinx_pounce_boots",
+      "name": "Sphinx-Pounce Boots",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 760,
+      "description": "Holding Dodge while grounded charges a coiled horizontal super-leap that bowls through standard enemies."
+    },
+    {
+      "id": "zephyr_chain_greaves",
+      "name": "Zephyr-Chain Greaves",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 780,
+      "description": "Every mid-air Pogo-Pick bounce or Grapple detach grants a free extra air-jump (up to 3 stacked)."
+    },
+    {
+      "id": "linen_whip_grapple",
+      "name": "Linen-Whip Grapple",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 260,
+      "description": "Detaching from a grapple grants a heavy horizontal slingshot boost; trailing linen whips and stuns nearby pursuers."
+    },
+    {
+      "id": "braided_hemp_line",
+      "name": "Braided Hemp Line",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 190,
+      "description": "Extends maximum grapple leash distance by +25% for reaching distant walls and ceilings."
+    },
+    {
+      "id": "quick_spool_reel",
+      "name": "Quick-Spool Reel",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 210,
+      "description": "Increases grapple pull-in speed by +30% and cuts re-fire cooldown in half."
+    },
+    {
+      "id": "brass_claw_hook",
+      "name": "Brass Claw-Hook",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 230,
+      "description": "Targets an enemy instead of a terrain attach point and deals impact damage that scales with your current Gold."
+    },
+    {
+      "id": "pendulum_catch_line",
+      "name": "Pendulum-Catch Line",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 250,
+      "description": "Allows your grapple to latch directly onto moving Swinging Bronze Pendulums to sling you across the room while preventing all pendulum damage during the swing."
     },
     {
       "id": "serpent_fang_grapple",
@@ -114,15 +298,39 @@
       "slot": "grapple",
       "tier": "Masterwork",
       "cost": 480,
-      "description": "Fire downward into enemies or floors to yank yourself straight down into a high-speed dive-kick."
+      "description": "Unlocks the ability to fire your grapple downward using Right Stick Down, yanking yourself straight down into a high-speed dive-kick."
     },
     {
-      "id": "linen_whip_grapple",
-      "name": "Linen-Whip Grapple",
+      "id": "scorpion_tail_reel",
+      "name": "Scorpion-Tail Reel",
       "slot": "grapple",
-      "tier": "Fine",
-      "cost": 280,
-      "description": "Ceiling latches grant a heavy horizontal slingshot boost on release; trailing linen whips and stuns pursuers."
+      "tier": "Masterwork",
+      "cost": 430,
+      "description": "Grappling an enemy yanks them into you for an instant mid-air body-slam, launching you upward while spiking them down."
+    },
+    {
+      "id": "anchor_snap_winch",
+      "name": "Anchor-Snap Winch",
+      "slot": "grapple",
+      "tier": "Masterwork",
+      "cost": 410,
+      "description": "Pressing Jump mid-pull cancels the reel and launches you vertically upward at high velocity."
+    },
+    {
+      "id": "shock_wire_grapple",
+      "name": "Shock-Wire Grapple",
+      "slot": "grapple",
+      "tier": "Masterwork",
+      "cost": 450,
+      "description": "Sends a jolt down the taut line on impact, briefly stunning the latched enemy and any enemies touching them."
+    },
+    {
+      "id": "swivel_snap_harness",
+      "name": "Swivel-Snap Harness",
+      "slot": "grapple",
+      "tier": "Masterwork",
+      "cost": 390,
+      "description": "Lets you fire your grapple in all 8 directions—even while sliding or mid-dodge-roll."
     },
     {
       "id": "avarice_hook",
@@ -130,7 +338,39 @@
       "slot": "grapple",
       "tier": "Legendary",
       "cost": 750,
-      "description": "Grapple directly onto distant relics to yank them into your satchel mid-flight without slowing down."
+      "description": "Grapples directly to the nearest visible relic (in-frame on the floor you are currently on)."
+    },
+    {
+      "id": "twin_asp_harness",
+      "name": "Twin-Asp Harness",
+      "slot": "grapple",
+      "tier": "Legendary",
+      "cost": 790,
+      "description": "Holds 2 rapid-fire charges; latching onto a second point while still airborne doubles your slingshot velocity."
+    },
+    {
+      "id": "solar_tether_reel",
+      "name": "Solar-Tether Reel",
+      "slot": "grapple",
+      "tier": "Legendary",
+      "cost": 760,
+      "description": "Turns you invulnerable to projectiles and floor traps while actively being pulled along the grapple line."
+    },
+    {
+      "id": "battering_ram_winch",
+      "name": "Battering-Ram Winch",
+      "slot": "grapple",
+      "tier": "Legendary",
+      "cost": 740,
+      "description": "Unlocks the ability to aim your grapple at side walls using side directional input; slamming into the wall triggers a shockwave that blasts nearby enemies off ledges."
+    },
+    {
+      "id": "mirage_line_hook",
+      "name": "Mirage-Line Hook",
+      "slot": "grapple",
+      "tier": "Legendary",
+      "cost": 810,
+      "description": "Leaves a shimmering afterimage at your launch point; pressing Grapple again within 1.5s snaps you straight back to it."
     },
     {
       "id": "pogo_pick",
@@ -138,15 +378,39 @@
       "slot": "pickaxe",
       "tier": "Fine",
       "cost": 220,
-      "description": "Swinging downward in mid-air bounces you off enemies and floor spikes."
+      "description": "While swinging airborne, connecting with an enemy, spike, or bronze pendulum blade bounces you upward."
     },
     {
-      "id": "khamsin_crowbar",
-      "name": "Khamsin Crowbar",
+      "id": "copper_mattock",
+      "name": "Copper Mattock",
       "slot": "pickaxe",
-      "tier": "Masterwork",
-      "cost": 400,
-      "description": "Swinging while sprinting fires a forward wind gust that propels you across gaps like an air-dash."
+      "tier": "Fine",
+      "cost": 195,
+      "description": "Wider overhead swing arc that easily swats aerial enemies and deflects incoming globs."
+    },
+    {
+      "id": "miners_claw_hammer",
+      "name": "Miner’s Claw-Hammer",
+      "slot": "pickaxe",
+      "tier": "Fine",
+      "cost": 210,
+      "description": "Fast two-hit jab combo with 0% movement slowdown while swinging on the run."
+    },
+    {
+      "id": "flint_edge_pick",
+      "name": "Flint-Edge Pick",
+      "slot": "pickaxe",
+      "tier": "Fine",
+      "cost": 200,
+      "description": "Striking stone floors or walls throws a short-range cone of sparks that ignites Hanging Oil-Pots and oil slicks."
+    },
+    {
+      "id": "weighted_pry_bar",
+      "name": "Weighted Pry-Bar",
+      "slot": "pickaxe",
+      "tier": "Fine",
+      "cost": 230,
+      "description": "Breaks frontal guards in a single heavy strike with boosted stagger."
     },
     {
       "id": "bowling_bash_pickaxe",
@@ -157,6 +421,78 @@
       "description": "Knocking an enemy launches them like a billiard ball; slamming into another enemy shatters both and grants a speed surge."
     },
     {
+      "id": "khamsin_crowbar",
+      "name": "Khamsin Crowbar",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 400,
+      "description": "Swinging while running fires a forward wind gust that propels you across gaps like an air-dash."
+    },
+    {
+      "id": "siphon_khopesh",
+      "name": "Siphon-Khopesh",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 460,
+      "description": "Killing an enemy with a melee strike immediately refunds 1 Grapple charge and extends any active running speed burst by 1.5s."
+    },
+    {
+      "id": "twin_hook_sickles",
+      "name": "Twin-Hook Sickles",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 430,
+      "description": "Rapid spinning slash that hits both in front and behind you—ideal for clearing swarms without turning around."
+    },
+    {
+      "id": "bronze_spear_pick",
+      "name": "Bronze Spear-Pick",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 410,
+      "description": "Extended forward thrust range (+1.5 tiles) that lets you poke enemies safely across hazards or flame-grates."
+    },
+    {
+      "id": "obelisk_breaker",
+      "name": "Obelisk Breaker",
+      "slot": "pickaxe",
+      "tier": "Legendary",
+      "cost": 790,
+      "description": "Charging a swing while falling turns your landing into a horizontal seismic wave that clears an entire platform lane ahead of you."
+    },
+    {
+      "id": "gale_force_adze",
+      "name": "Gale-Force Adze",
+      "slot": "pickaxe",
+      "tier": "Legendary",
+      "cost": 740,
+      "description": "Every melee swing deflects incoming arrows, mud globs, and solar bolts straight back at double speed."
+    },
+    {
+      "id": "meteor_strike_maul",
+      "name": "Meteor-Strike Maul",
+      "slot": "pickaxe",
+      "tier": "Legendary",
+      "cost": 810,
+      "description": "Airborne swings slam straight through enemies, pinning them to the floor and bouncing you twice as high."
+    },
+    {
+      "id": "viper_fang_blade",
+      "name": "Viper-Fang Blade",
+      "slot": "pickaxe",
+      "tier": "Legendary",
+      "cost": 830,
+      "description": "Dash-attacks teleport you through the target, leaving a delayed slicing burst behind you so you never break stride."
+    },
+    {
+      "id": "sun_cleaver_khopesh",
+      "name": "Sun-Cleaver Khopesh",
+      "slot": "pickaxe",
+      "tier": "Legendary",
+      "cost": 850,
+      "description": "Swinging releases a fast, flat crescent wave of heat that travels 4 tiles forward, slicing through multiple enemies at once."
+    },
+    {
       "id": "brimstone_hop_flares",
       "name": "Brimstone-Hop Flares",
       "slot": "flares",
@@ -165,28 +501,116 @@
       "description": "Toss straight down at your feet to rocket-jump upward while blasting nearby enemies away."
     },
     {
+      "id": "magnesium_flash_stick",
+      "name": "Magnesium Flash-Stick",
+      "slot": "flares",
+      "tier": "Fine",
+      "cost": 190,
+      "description": "Short-range burst that stuns standard enemies in front of you for 1.5s."
+    },
+    {
+      "id": "sticky_pitch_flare",
+      "name": "Sticky Pitch-Flare",
+      "slot": "flares",
+      "tier": "Fine",
+      "cost": 200,
+      "description": "Sticks directly to walls, ceilings, or enemies before detonating in a tight fiery pop."
+    },
+    {
+      "id": "smoke_screen_canister",
+      "name": "Smoke-Screen Canister",
+      "slot": "flares",
+      "tier": "Fine",
+      "cost": 215,
+      "description": "Drops a thick 3-tile cloud that breaks enemy line-of-sight (canceling Bastet pounces and beam locks)."
+    },
+    {
+      "id": "bouncing_spark_flare",
+      "name": "Bouncing Spark-Flare",
+      "slot": "flares",
+      "tier": "Fine",
+      "cost": 210,
+      "description": "Skips three times across the floor before popping, clearing low enemies like Scarabs and Brazier Beetles."
+    },
+    {
       "id": "sun_track_flares",
       "name": "Sun-Track Flares",
       "slot": "flares",
       "tier": "Masterwork",
-      "cost": 320,
-      "description": "Skips across the floor leaving a glowing gold trail; sprinting on the trail grants +30% movement speed."
+      "cost": 360,
+      "description": "Skips across the floor leaving a glowing gold trail; running on the trail grants +30% movement speed."
     },
     {
-      "id": "eclipse_breaker_flares",
-      "name": "Eclipse-Breaker Flares",
+      "id": "mirror_flash_flares",
+      "name": "Mirror-Flash Flares",
+      "slot": "flares",
+      "tier": "Masterwork",
+      "cost": 420,
+      "description": "Detonates in a wide room-flash that cancels enemy telegraphs and briefly blinds Stalkers."
+    },
+    {
+      "id": "concussion_charge_flare",
+      "name": "Concussion-Charge Flare",
+      "slot": "flares",
+      "tier": "Masterwork",
+      "cost": 390,
+      "description": "Deals zero fire damage but unleashes a massive radial shockwave that launches enemies straight into pits and hazards."
+    },
+    {
+      "id": "frost_natron_flare",
+      "name": "Frost-Natron Flare",
+      "slot": "flares",
+      "tier": "Masterwork",
+      "cost": 440,
+      "description": "Bursts into a chilly salt-mist that temporarily extinguishes Brazier Flame-Grates and cools burning oil for 4 seconds."
+    },
+    {
+      "id": "cluster_ember_flare",
+      "name": "Cluster-Ember Flare",
+      "slot": "flares",
+      "tier": "Masterwork",
+      "cost": 430,
+      "description": "Splits mid-air into 3 smaller flares that carpet-bomb a wide horizontal stretch below you."
+    },
+    {
+      "id": "phoenix_spark_flares",
+      "name": "Phoenix-Spark Flares",
       "slot": "flares",
       "tier": "Legendary",
-      "cost": 650,
-      "description": "Fires in a fast, flat line; detonating stuns all enemies in the room and stalls the hidden tomb timer by 3 seconds."
+      "cost": 730,
+      "description": "Ignites all oil pots, braziers, and enemies in a wide radius; every enemy killed by the chain reaction refunds 1 Flare."
     },
     {
-      "id": "heavy_haul_rig",
-      "name": "Heavy-Haul Rig",
-      "slot": "satchel",
-      "tier": "Masterwork",
-      "cost": 400,
-      "description": "Each filled satchel slot increases terminal fall speed, making downward plunges faster with wider impact shockwaves."
+      "id": "gravity_well_flare",
+      "name": "Gravity-Well Flare",
+      "slot": "flares",
+      "tier": "Legendary",
+      "cost": 760,
+      "description": "Creates a 2-second vortex on impact that yanks all nearby enemies into one tight clump for an easy plunge or Bowling-Bash."
+    },
+    {
+      "id": "chain_lightning_flare",
+      "name": "Chain-Lightning Flare",
+      "slot": "flares",
+      "tier": "Legendary",
+      "cost": 780,
+      "description": "Arcs rapidly between up to 4 nearby enemies (and conducts across Stage 2 water pits) for instant multi-kills."
+    },
+    {
+      "id": "kinetic_boost_flare",
+      "name": "Kinetic-Boost Flare",
+      "slot": "flares",
+      "tier": "Legendary",
+      "cost": 720,
+      "description": "Firing backward while airborne acts like a jet thruster, launching you horizontally across an entire chamber."
+    },
+    {
+      "id": "solar_nova_flare",
+      "name": "Solar-Nova Flare",
+      "slot": "flares",
+      "tier": "Legendary",
+      "cost": 800,
+      "description": "Fires in a fast, flat line; detonating vaporizes all active projectiles in the room and stuns every enemy on-screen for 2 seconds."
     },
     {
       "id": "drop_shaft_bandolier",
@@ -195,6 +619,118 @@
       "tier": "Fine",
       "cost": 260,
       "description": "Automatically pops a free stun-flare behind you whenever you drop into a new room."
+    },
+    {
+      "id": "canvas_utility_belt",
+      "name": "Canvas Utility Belt",
+      "slot": "satchel",
+      "tier": "Fine",
+      "cost": 210,
+      "description": "Increases your maximum carried Flare charges by +2."
+    },
+    {
+      "id": "padded_shoulder_guard",
+      "name": "Padded Shoulder-Guard",
+      "slot": "satchel",
+      "tier": "Fine",
+      "cost": 225,
+      "description": "Reduces knockback taken from enemy hits and traps by 50% so you aren't shoved into pits."
+    },
+    {
+      "id": "quick_draw_holster",
+      "name": "Quick-Draw Holster",
+      "slot": "satchel",
+      "tier": "Fine",
+      "cost": 200,
+      "description": "Eliminates the throw animation windup on Flares, letting you toss them mid-run or mid-grapple."
+    },
+    {
+      "id": "leather_climbers_chalk",
+      "name": "Leather Climber’s Chalk",
+      "slot": "satchel",
+      "tier": "Fine",
+      "cost": 230,
+      "description": "Grants a brief automatic ledge-mantle boost when your toes barely clip the edge of a platform."
+    },
+    {
+      "id": "heavy_haul_rig",
+      "name": "Heavy-Haul Rig",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 400,
+      "description": "Every relic you've collected on the current run increases your terminal fall speed and widens your downward plunge shockwave."
+    },
+    {
+      "id": "alchemists_oil_belt",
+      "name": "Alchemist’s Oil-Belt",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 430,
+      "description": "Your dodge-roll leaves a short slick of lamp oil; tossing a Flare or striking flint ignites it into a trailing firewall."
+    },
+    {
+      "id": "spring_loaded_scabbard",
+      "name": "Spring-Loaded Scabbard",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 450,
+      "description": "Your first melee swing after a dodge-roll or grapple detach lunges forward +1.5 tiles and deals double damage."
+    },
+    {
+      "id": "counter_balance_pack",
+      "name": "Counter-Balance Pack",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 410,
+      "description": "Extends your dodge-roll invulnerability (i-frame) window by +0.12 seconds for tighter timing through flames and blades."
+    },
+    {
+      "id": "momentum_dynamo_rig",
+      "name": "Momentum-Dynamo Rig",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 440,
+      "description": "Reaching max running speed charges your pack—your next jump or grapple launches 20% farther."
+    },
+    {
+      "id": "aegis_scarab_harness",
+      "name": "Aegis Scarab-Harness",
+      "slot": "satchel",
+      "tier": "Legendary",
+      "cost": 790,
+      "description": "Absorbs 1 enemy or trap hit per stage without breaking your running momentum (recharges when descending to the next stage)."
+    },
+    {
+      "id": "kinetic_capacitor_vest",
+      "name": "Kinetic-Capacitor Vest",
+      "slot": "satchel",
+      "tier": "Legendary",
+      "cost": 760,
+      "description": "Every 3 enemies you kill automatically refunds 1 Flare charge and resets your Grapple cooldown."
+    },
+    {
+      "id": "tornado_cloak_rig",
+      "name": "Tornado-Cloak Rig",
+      "slot": "satchel",
+      "tier": "Legendary",
+      "cost": 740,
+      "description": "Moving at max running speed surrounds you in a tight wind-shear that automatically deflects arrows and mud globs."
+    },
+    {
+      "id": "adrenaline_injector_pack",
+      "name": "Adrenaline-Injector Pack",
+      "slot": "satchel",
+      "tier": "Legendary",
+      "cost": 780,
+      "description": "Narrowly dodging an attack or trap (near-miss) triggers a 2-second burst of +30% movement and swing speed."
+    },
+    {
+      "id": "pharaohs_kinetic_frame",
+      "name": "Pharaoh’s Kinetic Frame",
+      "slot": "satchel",
+      "tier": "Legendary",
+      "cost": 840,
+      "description": "Removes the hard cap on horizontal momentum—allowing Grapple slingshots, Sand-Skimmer slides, and Khamsin gusts to stack indefinitely until you stop."
     }
   ]
 }

@@ -5,15 +5,26 @@ export class SurfaceWorld {
     this.groundY = 540;
     this.spawnX = 2250;
 
-    // Compound sits on the left; future milestones start at unlockedBays = 2 (Cleaning + Display)
-    // and expand leftward toward Exorcist. All 8 bays are unlocked right now for full preview.
+    // Compound sits on the left; starts with ONLY the Cleaning Shop (unlockedBays = 1)
+    // and expands leftward one facility at a time (each unlock includes its employee operator).
     this.compound = {
       left: 80,
       width: 1440,
       height: 269,
       bayCount: 8,
-      unlockedBays: 8,
+      unlockedBays: 1,
     };
+
+    this.bayUnlockOrder = [
+      { id: "cleaning_station", name: "Cleaning Shop", cost: 0, staffId: null },
+      { id: "pedestal_0", name: "Showroom Display Hall", cost: 120, staffId: null },
+      { id: "identifier", name: "Identifier Desk", cost: 200, staffId: "identifier" },
+      { id: "wing_tea", name: "Tea House & Guards", cost: 320, staffId: "watchguard" },
+      { id: "wing_scholar", name: "Scholar's Archive", cost: 480, staffId: "archivist" },
+      { id: "wing_courier", name: "Courier Post", cost: 650, staffId: "courier" },
+      { id: "wing_accountant", name: "Accountant's Vault", cost: 850, staffId: "accountant" },
+      { id: "wing_exorcist", name: "Exorcist Shrine", cost: 1100, staffId: "exorcist" },
+    ];
 
     this.pyramid = {
       centerX: 2250,
@@ -172,6 +183,11 @@ export class SurfaceWorld {
     return this.interactables.find((i) => i.id === id) || null;
   }
 
+  getNextLockedBay() {
+    if (this.compound.unlockedBays >= this.compound.bayCount) return null;
+    return this.bayUnlockOrder[this.compound.unlockedBays] || null;
+  }
+
   getMinWalkX() {
     if (this.compound.unlockedBays >= this.compound.bayCount) return 48;
     const lockedBays = Math.max(0, this.compound.bayCount - this.compound.unlockedBays);
@@ -185,15 +201,32 @@ export class SurfaceWorld {
 
   getNearestInteractable(px, py, maxDist = 72) {
     const minX = this.getMinWalkX();
+    const dy = Math.abs(py - this.groundY);
     let best = null;
     let bestDist = Infinity;
     for (const item of this.interactables) {
       if (item.x < minX) continue;
       const dx = Math.abs(px - item.x);
-      const dy = Math.abs(py - this.groundY);
       if (dx <= maxDist && dy <= 100 && dx < bestDist) {
         best = item;
         bestDist = dx;
+      }
+    }
+    const nextBay = this.getNextLockedBay();
+    if (nextBay && dy <= 100) {
+      const shutterDist = Math.abs(px - (minX + 26));
+      if (shutterDist <= 68 && shutterDist < bestDist) {
+        const staffTag = nextBay.staffId ? " + Staff" : "";
+        return {
+          id: "unlock_next_bay",
+          x: minX + 18,
+          y: this.groundY - 76,
+          w: 76,
+          h: 76,
+          bay: nextBay,
+          label: `Unlock ${nextBay.name}${staffTag} (${nextBay.cost}g)`,
+          zone: "COMPOUND",
+        };
       }
     }
     return best;

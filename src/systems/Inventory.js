@@ -1,5 +1,5 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
-const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3 };
+const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
 const NEXT_RARITY = { common: "gilded", gilded: "royal", royal: "mythic" };
 
 export const KILL_RARITY_PER_KILL = 0.03;
@@ -12,13 +12,19 @@ export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
 const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
 
 export const STAFF_DEFS = [
-  { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 120, speedMult: 3.5 },
+  { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
   { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 3.5 },
   { id: "exorcist", stationId: "wing_exorcist", label: "Exorcist", cost: 220, speedMult: 3.5 },
 ];
 
 export function isPassiveRarity(rarity) {
-  return rarity === "gilded" || rarity === "royal" || rarity === "mythic";
+  return (
+    rarity === "common" ||
+    rarity === "gilded" ||
+    rarity === "royal" ||
+    rarity === "mythic" ||
+    rarity === "cursed"
+  );
 }
 
 export class Inventory {
@@ -39,31 +45,17 @@ export class Inventory {
     this.exorciseJob = null;
     this.revealedVault = [];
     this.cabinet = [];
-    this.staff = { cleaner: false, identifier: false, exorcist: false };
+    this.staff = {
+      cleaner: false,
+      identifier: false,
+      exorcist: false,
+      watchguard: false,
+      archivist: false,
+      courier: false,
+      accountant: false,
+    };
     this.maxPedestals = 2;
-    this.pedestals = [
-      {
-        uid: "rel_test_mobility",
-        defId: "woven_reed_sandals",
-        name: "Zephyr Anklet (Test)",
-        rarity: "gilded",
-        stratum: 1,
-        slots: 1,
-        cleanTime: "medium",
-        cleanSeconds: 2.6,
-        cleanProgress: 1,
-        state: "revealed",
-        conditionId: "masterwork",
-        conditionLabel: "Masterwork",
-        value: 0,
-        category: "Wind",
-        boostLabel: "+20% jump, double jump & double roll (Test)",
-        effect: { jumpVelocityPct: 0.2, extraJumps: 1, extraRolls: 1 },
-        setTag: "Test Relic",
-        curseEligible: false,
-        cursed: false,
-      },
-    ];
+    this.pedestals = [];
 
     this.consumables = {
       flare: gearData.consumables.flare.start,
@@ -82,13 +74,8 @@ export class Inventory {
     this.shopRunsUntilRefresh = 0;
     this.runsCompleted = 0;
     this.shopJustRefreshed = false;
-    this.unlockedStations = new Set([
-      "cleaning_station",
-      "pedestal_0",
-      "identifier",
-      "unknown_chest",
-    ]);
-    this.unlockedStratum = 3; // Playtest: Stages 1-3 open without cost
+    this.unlockedStations = new Set(["cleaning_station"]);
+    this.unlockedStratum = 1;
     this.selectedStratum = 1;
     this._nextUid = 1;
     this.refreshShopStock();
@@ -194,15 +181,17 @@ export class Inventory {
     const baseValue = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
     const curseRate =
       stratumDef?.curseChance || stratumDef?.testCurseChance || 0;
-    const cursed = forceCursed
+    const cursed = relicDef.builtInCurse
       ? true
-      : forbidCursed
-        ? false
-        : Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
-    const value = forceCursed ? Math.round(baseValue * 1.35) : baseValue;
+      : forceCursed
+        ? true
+        : forbidCursed
+          ? false
+          : Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
+    const value = forceCursed && !relicDef.builtInCurse ? Math.round(baseValue * 1.35) : baseValue;
     const curseList = this.relicsData.curses || [];
     const curseDef =
-      cursed && curseList.length > 0
+      !relicDef.builtInCurse && cursed && curseList.length > 0
         ? curseList[Math.floor(rng() * curseList.length)]
         : null;
 
@@ -224,13 +213,19 @@ export class Inventory {
       group: relicDef.group || null,
       boostLabel: relicDef.boostLabel,
       effect: relicDef.effect || null,
+      curseEffect: relicDef.curseEffect || null,
+      builtInCurse: Boolean(relicDef.builtInCurse),
       setTag: relicDef.setTag,
       curseEligible: Boolean(relicDef.curseEligible),
       cursed,
-      curseId: curseDef ? curseDef.id : null,
-      curseName: curseDef ? curseDef.name : null,
-      curseSeverity: curseDef ? curseDef.severity : null,
-      curseDescription: curseDef ? curseDef.description : null,
+      curseId: relicDef.builtInCurse ? relicDef.id : curseDef ? curseDef.id : null,
+      curseName: relicDef.builtInCurse ? relicDef.curseName : curseDef ? curseDef.name : null,
+      curseSeverity: relicDef.builtInCurse ? "Forbidden" : curseDef ? curseDef.severity : null,
+      curseDescription: relicDef.builtInCurse
+        ? relicDef.curseDescription
+        : curseDef
+          ? curseDef.description
+          : null,
     };
   }
 
@@ -246,14 +241,29 @@ export class Inventory {
     } = {},
   ) {
     const stratumDef = this.getStratumDef(stratumId);
+    const hasScalesOfMaat = this.hasMountedPassive("scales_of_maat");
+    const mythicBonus = this.getMountedEffectSum("mythicDropBonus");
+
+    // Force Forbidden/Cursed pool directly when rolling a Cursed plinth
+    if (forceCursed) {
+      const forbiddenPool = this.relicsData.relics.filter((r) => r.rarity === "cursed");
+      if (forbiddenPool.length > 0) {
+        const def = forbiddenPool[Math.floor(rng() * forbiddenPool.length)];
+        return this.createRelicInstance(def, stratumDef, rng, { forceCursed: true });
+      }
+    }
+
     let pool = this.relicsData.relics.filter(
-      (r) => r.stratum === stratumDef.index,
+      (r) => r.stratum <= stratumDef.index && r.rarity !== "cursed",
     );
     if (pool.length === 0) {
-      pool = this.relicsData.relics.filter((r) => r.stratum === 1);
+      pool = this.relicsData.relics.filter((r) => r.stratum === 1 && r.rarity !== "cursed");
     }
-    const passivePool = pool.filter((r) => isPassiveRarity(r.rarity));
-    const commonPool = pool.filter((r) => r.rarity === "common");
+    const passivePool = pool.filter((r) => r.rarity !== "common");
+    const commonPool =
+      hasScalesOfMaat && stratumDef.index >= 3
+        ? pool.filter((r) => r.rarity === "gilded")
+        : pool.filter((r) => r.rarity === "common");
 
     const minRank =
       minRarity && RARITY_RANK[minRarity] !== undefined
@@ -266,12 +276,12 @@ export class Inventory {
       const targetRarity =
         minRarity === "mythic"
           ? "mythic"
-          : rng() < 0.77
+          : rng() < Math.max(0.45, 0.77 - mythicBonus)
             ? "royal"
             : "mythic";
-      const targetPool = passivePool.filter((r) => r.rarity === targetRarity);
-      const minPool = passivePool.filter(
-        (r) => (RARITY_RANK[r.rarity] || 0) >= minRank,
+      const targetPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
+      const minPool = this.relicsData.relics.filter(
+        (r) => r.rarity !== "cursed" && (RARITY_RANK[r.rarity] || 0) >= minRank,
       );
       chosenPool =
         targetPool.length > 0
@@ -283,13 +293,14 @@ export class Inventory {
       const pickPassive =
         guaranteedGilded ||
         minRank === RARITY_RANK.gilded ||
-        (passivePool.length > 0 && rng() < gildedChance);
+        (passivePool.length > 0 && rng() < gildedChance + mythicBonus);
 
       if (pickPassive && passivePool.length > 0) {
         const tierRoll = rng();
+        const mythicCutoff = 0.08 + mythicBonus;
         const targetRarity =
-          tierRoll < 0.65 ? "gilded" : tierRoll < 0.92 ? "royal" : "mythic";
-        const tierPool = passivePool.filter((r) => r.rarity === targetRarity);
+          tierRoll < mythicCutoff ? "mythic" : tierRoll < mythicCutoff + 0.27 ? "royal" : "gilded";
+        const tierPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
         chosenPool = tierPool.length > 0 ? tierPool : passivePool;
       }
     }
@@ -620,9 +631,12 @@ export class Inventory {
     const def = this.getStaffDef(staffId);
     if (!def) return { ok: false, reason: "invalid", def: null };
     if (this.hasStaff(staffId)) return { ok: false, reason: "owned", def };
-    if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
+    const discount =
+      staffId === "cleaner" ? Math.min(0.5, this.getMountedEffectSum("cleanerDiscountPct")) : 0;
+    const cost = Math.max(10, Math.round(def.cost * (1 - discount)));
+    if (!economy.spend(cost)) return { ok: false, reason: "gold", def };
     this.staff[staffId] = true;
-    return { ok: true, def };
+    return { ok: true, def, cost };
   }
 
   getCabinetCapacity() {
@@ -666,8 +680,50 @@ export class Inventory {
     return existing;
   }
 
+  getMountedEffectSum(key) {
+    let sum = 0;
+    for (const r of this.pedestals) {
+      if (r?.effect?.[key]) sum += r.effect[key];
+      if (r?.curseEffect?.[key]) sum += r.curseEffect[key];
+    }
+    return sum;
+  }
+
+  hasMountedPassive(name) {
+    return this.pedestals.some(
+      (r) => r?.effect?.passive === name || r?.effect?.[name] === true,
+    );
+  }
+
+  getUnidentifiedSellValue(relic) {
+    return Math.max(10, Math.round((relic?.value || 25) * 0.4));
+  }
+
+  sellUnidentifiedRelic(uid, economy) {
+    const idx = this.unknownChest.findIndex((r) => r.uid === uid);
+    if (idx === -1) return { ok: false, gold: 0, relic: null };
+    const [relic] = this.unknownChest.splice(idx, 1);
+    const gold = this.getUnidentifiedSellValue(relic);
+    economy.earn(gold);
+    return { ok: true, gold, relic };
+  }
+
+  sellAllUnidentified(economy) {
+    if (this.unknownChest.length === 0) return { count: 0, gold: 0 };
+    let total = 0;
+    const count = this.unknownChest.length;
+    for (const relic of this.unknownChest) {
+      total += this.getUnidentifiedSellValue(relic);
+    }
+    this.unknownChest = [];
+    economy.earn(total);
+    return { count, gold: total };
+  }
+
   getNextPedestalCost() {
-    return 100 + Math.max(0, this.maxPedestals - 2) * 75;
+    const base = 100 + Math.max(0, this.maxPedestals - 2) * 75;
+    const discount = Math.min(0.5, this.getMountedEffectSum("pedestalDiscountPct"));
+    return Math.max(25, Math.round(base * (1 - discount)));
   }
 
   canMountPedestal() {
@@ -798,12 +854,18 @@ export class Inventory {
     return this.getKineticGearList().find((g) => g.id === id) || null;
   }
 
+  getKineticGearCost(def) {
+    const mult = Math.max(0.5, 1 - this.getMountedEffectSum("marketDiscountPct"));
+    return Math.max(10, Math.round((def?.cost || 0) * mult));
+  }
+
   refreshShopStock(rng = Math.random) {
     const remaining = this.getKineticGearList().filter(
       (g) => !this.ownedGear.has(g.id),
     );
     const selected = [];
-    const targetCount = Math.min(SHOP_STOCK_SIZE, remaining.length);
+    const extraSlots = this.getMountedEffectSum("extraMarketSlots");
+    const targetCount = Math.min(SHOP_STOCK_SIZE + extraSlots, remaining.length);
 
     while (selected.length < targetCount && remaining.length > 0) {
       const availableTiers = [];
@@ -856,7 +918,8 @@ export class Inventory {
 
   recordRunCompleted(rng = Math.random) {
     this.runsCompleted += 1;
-    this.shopRunsUntilRefresh = Math.max(0, this.shopRunsUntilRefresh - 1);
+    const refreshEvery = this.hasMountedPassive("refreshEveryRun");
+    this.shopRunsUntilRefresh = refreshEvery ? 0 : Math.max(0, this.shopRunsUntilRefresh - 1);
     if (this.shopRunsUntilRefresh <= 0) {
       this.refreshShopStock(rng);
       this.shopJustRefreshed = true;
@@ -880,10 +943,11 @@ export class Inventory {
     if (!this.shopStock.includes(id)) {
       return { ok: false, reason: "not_in_stock", def };
     }
-    if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
+    const price = this.getKineticGearCost(def);
+    if (!economy.spend(price)) return { ok: false, reason: "gold", def, cost: price };
     this.ownedGear.add(id);
     this.equippedGear[def.slot] = def.id;
-    return { ok: true, def };
+    return { ok: true, def, cost: price };
   }
 
   equipKineticGear(slot, id) {
