@@ -2132,13 +2132,25 @@ export class Game {
             if (pr.inputIndex >= pr.sequence.length) {
               pr.state = "solved";
               this.sound.puzzleWin();
-              const reward = this.inventory.rollRandomLoot("outer_sand");
+              const reward = this.inventory.rollRandomLoot("outer_sand", {
+                minRarity: "royal",
+              });
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
-              this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
+              const burstColor =
+                reward.rarity === "mythic"
+                  ? "#7ef9ff"
+                  : reward.rarity === "royal"
+                    ? "#e056fd"
+                    : PALETTE.gold;
+              const tierWord =
+                reward.rarity === "mythic"
+                  ? "Mythic"
+                  : reward.rarity === "royal"
+                    ? "Royal"
+                    : "Gilded";
+              this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, burstColor, 16, 170, 0.5, 4);
               this.hud.toast(
-                reward.rarity === "gilded"
-                  ? "Puzzle solved! A passive Gilded relic materializes!"
-                  : "Puzzle solved! A relic materializes!",
+                `Puzzle solved! A ${tierWord} relic${reward.cursed ? " (Cursed!)" : ""} materializes!`,
                 "good",
                 3400,
               );
@@ -2269,7 +2281,7 @@ export class Game {
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
           const r1 = this.inventory.rollRandomLoot("outer_sand", {
-            guaranteedGilded: true,
+            minRarity: "royal",
           });
           const r2 = this.inventory.rollRandomLoot("outer_sand", {
             gildedChance: 0.25,

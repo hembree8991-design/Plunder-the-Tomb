@@ -1,4 +1,5 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
+const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3 };
 
 export function isPassiveRarity(rarity) {
   return rarity === "gilded" || rarity === "royal" || rarity === "mythic";
@@ -177,6 +178,7 @@ export class Inventory {
     {
       guaranteedGilded = false,
       gildedChance = DEFAULT_PASSIVE_RELIC_CHANCE,
+      minRarity = null,
       rng = Math.random,
     } = {},
   ) {
@@ -187,16 +189,43 @@ export class Inventory {
     const passivePool = pool.filter((r) => isPassiveRarity(r.rarity));
     const commonPool = pool.filter((r) => r.rarity === "common");
 
-    const pickPassive =
-      guaranteedGilded || (passivePool.length > 0 && rng() < gildedChance);
+    const minRank =
+      minRarity && RARITY_RANK[minRarity] !== undefined
+        ? RARITY_RANK[minRarity]
+        : null;
+
     let chosenPool = commonPool.length > 0 ? commonPool : pool;
 
-    if (pickPassive && passivePool.length > 0) {
-      const tierRoll = rng();
+    if (minRank !== null && minRank >= RARITY_RANK.royal && passivePool.length > 0) {
       const targetRarity =
-        tierRoll < 0.65 ? "gilded" : tierRoll < 0.92 ? "royal" : "mythic";
-      const tierPool = passivePool.filter((r) => r.rarity === targetRarity);
-      chosenPool = tierPool.length > 0 ? tierPool : passivePool;
+        minRarity === "mythic"
+          ? "mythic"
+          : rng() < 0.77
+            ? "royal"
+            : "mythic";
+      const targetPool = passivePool.filter((r) => r.rarity === targetRarity);
+      const minPool = passivePool.filter(
+        (r) => (RARITY_RANK[r.rarity] || 0) >= minRank,
+      );
+      chosenPool =
+        targetPool.length > 0
+          ? targetPool
+          : minPool.length > 0
+            ? minPool
+            : passivePool;
+    } else {
+      const pickPassive =
+        guaranteedGilded ||
+        minRank === RARITY_RANK.gilded ||
+        (passivePool.length > 0 && rng() < gildedChance);
+
+      if (pickPassive && passivePool.length > 0) {
+        const tierRoll = rng();
+        const targetRarity =
+          tierRoll < 0.65 ? "gilded" : tierRoll < 0.92 ? "royal" : "mythic";
+        const tierPool = passivePool.filter((r) => r.rarity === targetRarity);
+        chosenPool = tierPool.length > 0 ? tierPool : passivePool;
+      }
     }
 
     const def = chosenPool[Math.floor(rng() * chosenPool.length)];
