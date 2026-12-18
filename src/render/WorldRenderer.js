@@ -1457,14 +1457,6 @@ export class WorldRenderer {
       ctx.strokeRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
     }
 
-    // Decorative wall braziers
-    for (const b of tomb.braziers) {
-      if (b.x < rect.left || b.x > rect.right || b.y < rect.top || b.y > rect.bottom) {
-        continue;
-      }
-      this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05, isStage2, isStage3);
-    }
-
     // Decorative tomb props (floor-resting and ceiling-hanging)
     if (tomb.props) {
       for (const p of tomb.props) {
@@ -2502,17 +2494,6 @@ export class WorldRenderer {
 
         ctx.fillStyle = "#f2c94c";
         ctx.fillRect(px - 18, ty + 8, 36, 3);
-
-        // Soft aura beneath active (unpicked) pedestal
-        if (!pg.triggered) {
-          const glow = ctx.createRadialGradient(px, ty - 14, 4, px, ty - 14, 34);
-          glow.addColorStop(0, `${pl.color}55`);
-          glow.addColorStop(1, `${pl.color}00`);
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(px, ty - 14, 34, 0, Math.PI * 2);
-          ctx.fill();
-        }
 
         // Color-coded tier tag directly beneath the pedestal lip
         ctx.fillStyle = "rgba(24, 16, 12, 0.88)";

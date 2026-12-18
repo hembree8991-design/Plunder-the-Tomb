@@ -17,21 +17,7 @@ export class EntityRenderer {
       const x = item.x;
       const y = item.y - 12 + bob;
 
-      // Subtle loot gleam
-      ctx.fillStyle = item.relic.cursed
-        ? "rgba(231, 76, 60, 0.42)"
-        : isMythic
-          ? "rgba(126, 249, 255, 0.34)"
-          : isRoyal
-            ? "rgba(224, 86, 253, 0.32)"
-            : isGilded
-              ? "rgba(242, 201, 76, 0.30)"
-              : "rgba(77, 182, 172, 0.22)";
-      ctx.beginPath();
-      ctx.arc(x, y, isMythic ? 22 : isRoyal ? 20 : isGilded ? 19 : 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Relic tier pickup sprite (fallback to dusty wrapped bundle if still loading)
+      // Clean relic pickup sprite without background glow hue (fallback shape while loading)
       const iconKey = item.relic.cursed
         ? "relic_cursed"
         : isMythic
@@ -78,20 +64,6 @@ export class EntityRenderer {
         ctx.stroke();
       }
 
-      // Sparkle glint
-      const glint = Math.sin(time * 6 + item.bobOffset);
-      if (glint > 0.3) {
-        ctx.fillStyle = isMythic
-          ? "#7ef9ff"
-          : isRoyal
-            ? "#e056fd"
-            : isPassive
-              ? PALETTE.gold
-              : PALETTE.verdigris;
-        ctx.beginPath();
-        ctx.arc(x + 6, y - 7, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
     }
   }
 
