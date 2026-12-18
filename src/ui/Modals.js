@@ -59,8 +59,12 @@ export class Modals {
     this._openedFromMenu = false;
     this._confirmAction = null;
     this._marketTab = "sell";
+    this._sellSubTab = "identified";
+    this._suppliesSubTab = "upgrades";
+    this._buyPage = 0;
     this._sellPage = 0;
     this._invTab = "items";
+    this._statsSubTab = "upgrades";
     this._invItemFilter = "vault";
     this._invPage = 0;
     this._invMode = "SURFACE";
@@ -439,21 +443,25 @@ export class Modals {
           const coreNames = getCoreForSlot(slot.key);
           const coreTagHtml =
             coreNames.length > 0
-              ? `<div class="reveal-boost" style="font-size:11px;margin-top:4px;">Core: <b>${coreNames.join(" • ")}</b></div>`
+              ? `<div class="reveal-boost" style="font-size:11px;">Core: <b>${coreNames.join(" • ")}</b></div>`
               : "";
 
           let swapHtml = "";
           if (ownedInSlot.length > 0 && canSwap) {
-            swapHtml = `<div class="inv-owned-list">${ownedInSlot
-              .map((g) => {
-                const isEq = g.id === equippedId;
-                return isEq
-                  ? `<button class="btn btn-sm" data-inv-equip-kgear="${slot.key}:" type="button">Unequip</button>`
-                  : `<button class="btn btn-gold btn-sm" data-inv-equip-kgear="${slot.key}:${g.id}" type="button">Equip ${g.name}</button>`;
-              })
-              .join("")}</div>`;
+            const opts = ownedInSlot
+              .map(
+                (g) =>
+                  `<option value="${g.id}" ${g.id === equippedId ? "selected" : ""}>${g.name} (${g.tier})</option>`,
+              )
+              .join("");
+            swapHtml = `
+              <select class="console-select" data-inv-equip-select="${slot.key}" aria-label="Equip ${slot.label}">
+                <option value="" ${!equippedId ? "selected" : ""}>-- Unequipped --</option>
+                ${opts}
+              </select>
+            `;
           } else if (ownedInSlot.length > 0 && !canSwap) {
-            swapHtml = `<div class="muted" style="font-size:11px;">Swap gear on Surface</div>`;
+            swapHtml = `<div class="muted" style="font-size:11px;">Swap gear on Surface (${ownedInSlot.length} owned)</div>`;
           }
 
           return `
@@ -468,8 +476,8 @@ export class Modals {
                       : `<span class="badge">Empty</span>`
                 }
               </div>
-              <div class="muted" style="font-size:12px;">
-                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : coreNames.length > 0 ? "Core upgrade active" : "Empty — buy at Town Market"}
+              <div class="muted" style="font-size:11px;line-height:1.25;">
+                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : coreNames.length > 0 ? "Core upgrade active" : "Empty — buy at Market"}
               </div>
               ${coreTagHtml}
               ${swapHtml}
@@ -491,67 +499,87 @@ export class Modals {
       tabBody = `
         <h4 class="section-sub">Kinetic Expedition Gear (5 Slots)</h4>
         <div class="console-grid-3">${slotCards}</div>
-        <h4 class="section-sub" style="margin-top:8px;">Core Upgrades Owned</h4>
+        <h4 class="section-sub" style="margin-top:6px;">Core Upgrades Owned</h4>
         <div class="inv-stat-bar">
-          ${ownedCorePills || `<span class="muted" style="font-size:12px;">No Core Upgrades purchased yet — visit the Outfitter at Cairo Market.</span>`}
+          ${ownedCorePills || `<span class="muted" style="font-size:11px;">No Core Upgrades purchased yet — visit the Outfitter at Cairo Market.</span>`}
         </div>
       `;
     } else {
-      const upgCards = inv.gearData.upgrades
-        .map((u) => {
-          const curTierNum = inv.ownedUpgrades[u.id] || 0;
-          const curTier = u.tiers.find((t) => t.tier === curTierNum);
-          return `
-            <div class="shop-card compact-card ${curTierNum >= u.tiers.length ? "shop-maxed" : ""}">
-              <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
-              <div class="muted" style="font-size:12px;">${curTier ? `${curTier.name} — ${curTier.description}` : "Not yet purchased"}</div>
-            </div>
-          `;
-        })
-        .join("");
-
-      const mountedRelics = inv.pedestals.filter(Boolean);
-      const shownMounted = mountedRelics.slice(0, 4);
-      const mountedExtra =
-        mountedRelics.length > 4
-          ? `<span class="muted" style="font-size:12px;">+${mountedRelics.length - 4} more mounted on pedestals</span>`
-          : "";
-      const mountedHtml =
-        mountedRelics.length === 0
-          ? `<p class="muted">No passive relics mounted on Display Cases.</p>`
-          : `<div class="console-grid-2">${shownMounted
-              .map(
-                (r) => `
-                <div class="vault-row compact-row gilded-row">
-                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                  <div class="vault-info">
-                    <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)}</span></div>
-                    <div class="reveal-boost">${r.boostLabel}</div>
-                  </div>
-                </div>
-              `,
-              )
-              .join("")}</div>`;
-
-      tabBody = `
-        <h4 class="section-sub">Mobility &amp; Tool Upgrades</h4>
-        <div class="console-grid-3">${upgCards}</div>
-        <h4 class="section-sub">Supplies &amp; Active Stats</h4>
-        <div class="inv-stat-bar">
-          <span class="inv-pipe-pill">❤ Max HP: <b>${stats.maxHp}</b></span>
-          <span class="inv-pipe-pill">⛏ Pickaxe: <b>${stats.pickaxeDamage} dmg</b></span>
-          <span class="inv-pipe-pill">🔫 Shotgun: <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
-          <span class="inv-pipe-pill">🔥 Flares: <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
-          <span class="inv-pipe-pill">⚓ Grapple: <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
-          <span class="inv-pipe-pill">Move: <b>+${Math.round((stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100)}%</b></span>
-          <span class="inv-pipe-pill">Jump: <b>+${Math.round(stats.jumpVelocityPct * 100)}%</b></span>
-          <span class="inv-pipe-pill">Air Jumps: <b>${stats.extraJumps}</b></span>
-          <span class="inv-pipe-pill">Extra Rolls: <b>${stats.extraRolls}</b></span>
-          <span class="inv-pipe-pill">Clean Speed: <b>${Math.round(stats.cleanSpeedMult * 100)}%</b></span>
+      const statsSubBar = `
+        <div class="sub-filter-bar">
+          <div class="modal-footer-row">
+            <button class="tab-btn btn-sm ${this._statsSubTab === "upgrades" ? "active" : ""}" data-stats-subtab="upgrades" type="button">
+              Core Upgrades (${inv.getOwnedUpgradeTierCount()})
+            </button>
+            <button class="tab-btn btn-sm ${this._statsSubTab === "buffs" ? "active" : ""}" data-stats-subtab="buffs" type="button">
+              Mounted Relics &amp; Supplies (${inv.getMountedPedestalCount()}/${inv.maxPedestals})
+            </button>
+          </div>
         </div>
-        <h4 class="section-sub">Mounted Display Relics (${mountedRelics.length}/${inv.maxPedestals}) ${mountedExtra}</h4>
-        ${mountedHtml}
       `;
+
+      if (this._statsSubTab === "buffs") {
+        const mountedRelics = inv.pedestals.filter(Boolean);
+        const shownMounted = mountedRelics.slice(0, 6);
+        const mountedExtra =
+          mountedRelics.length > 6
+            ? `<span class="muted" style="font-size:11px;">+${mountedRelics.length - 6} more mounted</span>`
+            : "";
+        const mountedHtml =
+          mountedRelics.length === 0
+            ? `<div class="empty-state"><p class="muted">No passive relics mounted on Display Cases yet.</p></div>`
+            : `<div class="console-grid-2">${shownMounted
+                .map(
+                  (r) => `
+                  <div class="vault-row compact-row gilded-row">
+                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 30 })}
+                    <div class="vault-info">
+                      <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)}</span></div>
+                      <div class="reveal-boost">${r.boostLabel}</div>
+                    </div>
+                  </div>
+                `,
+                )
+                .join("")}</div>`;
+
+        tabBody = `
+          ${statsSubBar}
+          <div class="inv-stat-bar">
+            <span class="inv-pipe-pill">🔥 Flares: <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
+            <span class="inv-pipe-pill">⚓ Grapple: <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
+            <span class="inv-pipe-pill">Air Jumps: <b>${stats.extraJumps}</b></span>
+            <span class="inv-pipe-pill">Extra Rolls: <b>${stats.extraRolls}</b></span>
+            <span class="inv-pipe-pill">Clean Speed: <b>${Math.round(stats.cleanSpeedMult * 100)}%</b></span>
+          </div>
+          <h4 class="section-sub">Mounted Display Relics (${mountedRelics.length}/${inv.maxPedestals}) ${mountedExtra}</h4>
+          ${mountedHtml}
+        `;
+      } else {
+        const upgCards = inv.gearData.upgrades
+          .map((u) => {
+            const curTierNum = inv.ownedUpgrades[u.id] || 0;
+            const curTier = u.tiers.find((t) => t.tier === curTierNum);
+            return `
+              <div class="shop-card compact-card ${curTierNum >= u.tiers.length ? "shop-maxed" : ""}">
+                <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
+                <div class="muted" style="font-size:11px;">${curTier ? `${curTier.name} — ${curTier.description}` : "Not yet purchased"}</div>
+              </div>
+            `;
+          })
+          .join("");
+
+        tabBody = `
+          ${statsSubBar}
+          <div class="console-grid-3">${upgCards}</div>
+          <div class="inv-stat-bar" style="margin-top:8px;">
+            <span class="inv-pipe-pill">❤ Max HP: <b>${stats.maxHp}</b></span>
+            <span class="inv-pipe-pill">⛏ Pickaxe: <b>${stats.pickaxeDamage} dmg</b></span>
+            <span class="inv-pipe-pill">🔫 Shotgun: <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
+            <span class="inv-pipe-pill">Move: <b>+${Math.round((stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100)}%</b></span>
+            <span class="inv-pipe-pill">Jump: <b>+${Math.round(stats.jumpVelocityPct * 100)}%</b></span>
+          </div>
+        `;
+      }
     }
 
     const locLabel =
@@ -591,6 +619,24 @@ export class Modals {
       btn.addEventListener("click", () => {
         this._invPage = Number(btn.getAttribute("data-inv-page"));
         this._renderInventory();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-stats-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._statsSubTab = btn.getAttribute("data-stats-subtab");
+        this._focusIndex = 0;
+        this._renderInventory();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-inv-equip-select]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const slot = sel.getAttribute("data-inv-equip-select");
+        const id = sel.value || null;
+        if (this.inventory.equipKineticGear(slot, id)) {
+          this.sound.pickup();
+          this._renderInventory();
+          this.onStateChange?.();
+        }
       });
     });
     this.modalLayer.querySelectorAll("[data-inv-equip-kgear]").forEach((btn) => {
@@ -867,7 +913,13 @@ export class Modals {
     this.locked = false;
     this.inventory.shopJustRefreshed = false;
     this._sellPage = 0;
+    this._buyPage = 0;
     this._marketTab = initialTab;
+    if (this.inventory.revealedVault.length === 0 && this.inventory.unknownChest.length > 0) {
+      this._sellSubTab = "unidentified";
+    } else {
+      this._sellSubTab = "identified";
+    }
     this.onStateChange?.();
     this._renderMarket();
   }
@@ -921,110 +973,114 @@ export class Modals {
         0,
       );
 
-      let unidSection = "";
-      if (unidItems.length > 0) {
-        const unidRows = unidItems
-          .slice(0, 4)
+      if (this._sellSubTab === "unidentified" && unidItems.length === 0 && items.length > 0) {
+        this._sellSubTab = "identified";
+      } else if (this._sellSubTab === "identified" && items.length === 0 && unidItems.length > 0) {
+        this._sellSubTab = "unidentified";
+      }
+
+      const activeList = this._sellSubTab === "unidentified" ? unidItems : items;
+      const paged = this._paginate(activeList, this._sellPage, 6);
+      this._sellPage = paged.page;
+
+      const bulkBtn =
+        this._sellSubTab === "unidentified"
+          ? unidItems.length > 0
+            ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
+            : ""
+          : commonCount > 1
+            ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell Common (${commonCount})</button>`
+            : "";
+
+      const subBar = `
+        <div class="sub-filter-bar">
+          <div class="modal-footer-row" style="align-items:center;">
+            <button class="tab-btn btn-sm ${this._sellSubTab === "identified" ? "active" : ""}" data-sell-subtab="identified" type="button">
+              Identified (${items.length})
+            </button>
+            <button class="tab-btn btn-sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
+              Unidentified (${unidItems.length})
+            </button>
+            ${bulkBtn}
+          </div>
+          ${this._pagerHtml(paged.page, paged.totalPages, "sell-page")}
+        </div>
+      `;
+
+      let gridHtml = "";
+      if (paged.items.length === 0) {
+        gridHtml = `<div class="empty-state"><p>${
+          this._sellSubTab === "unidentified"
+            ? "No cleaned unidentified relics waiting."
+            : "No identified relics ready to sell."
+        }</p><p class="muted">Clean your plunder at the Cleaning Shop first — quick-sell unidentified finds (40%) or identify for full value.</p></div>`;
+      } else if (this._sellSubTab === "unidentified") {
+        gridHtml = `<div class="console-grid-2">${paged.items
           .map((r) => {
             const val = this.inventory.getUnidentifiedSellValue(r);
             return `
             <div class="vault-row compact-row">
               ${getRelicIconSvg(r.defId, { state: "unknown", size: 32 })}
               <div class="vault-info">
-                <div><b>Unidentified Relic</b> <span class="badge">Cleaned • Unappraised</span></div>
-                <div class="muted" style="font-size:11px;">Quick-sale at 40% value — unlock the Identifier Desk for full price!</div>
+                <div><b>Unidentified Relic</b> <span class="badge">Cleaned • 40%</span></div>
+                <div class="muted" style="font-size:11px;">Quick-sale price — identify later for full value</div>
               </div>
-              <button class="btn btn-sm" data-sell-unid="${r.uid}" type="button">+${val}g</button>
+              <button class="btn btn-gold btn-sm" data-sell-unid="${r.uid}" type="button">+${val}g</button>
             </div>
           `;
           })
-          .join("");
-        const moreTag =
-          unidItems.length > 4
-            ? `<span class="muted" style="font-size:11px;">+${unidItems.length - 4} more unidentified</span>`
-            : "";
-        unidSection = `
-          <div class="sub-filter-bar" style="margin-top:8px;">
-            <div>
-              <b>Unidentified Relics (${unidItems.length})</b> ${moreTag}
-            </div>
-            <button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All Unidentified (+${unidTotal}g)</button>
-          </div>
-          <div class="console-grid-2">${unidRows}</div>
-        `;
-      }
-
-      if (items.length === 0 && unidItems.length === 0) {
-        tabBody = `<div class="empty-state"><p>No relics ready to sell.</p><p class="muted">Clean your plunder at the Cleaning Shop first — sell unidentified finds cheaply or unlock the Identifier Desk for full value.</p></div>`;
+          .join("")}</div>`;
       } else {
-        let idSection = "";
-        if (items.length > 0) {
-          const paged = this._paginate(items, this._sellPage, 6);
-          this._sellPage = paged.page;
-          const rows = paged.items
-            .map((r) => {
-              const rowCls =
-                r.rarity === "cursed"
-                  ? "curse-row"
-                  : r.rarity === "mythic"
-                    ? "mythic-row"
-                    : r.rarity === "royal"
-                      ? "royal-row"
-                      : r.rarity === "gilded"
-                        ? "gilded-row"
-                        : "";
-              const curseTag = r.cursed
-                ? `<div class="badge-curse">☠ ${r.curseName}</div>`
-                : "";
-              const sellVal = calcSellPrice(r);
-              return `
-              <div class="vault-row compact-row ${rowCls}">
-                ${getRelicIconSvg(r.defId, { state: "revealed", size: 36 })}
-                <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                  ${
-                    r.boostLabel
-                      ? `<div class="warn-keep">${r.boostLabel}</div>`
-                      : `<div class="muted">${r.setTag}</div>`
-                  }
-                  ${curseTag}
-                </div>
-                <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">+${sellVal}g</button>
+        gridHtml = `<div class="console-grid-2">${paged.items
+          .map((r) => {
+            const rowCls =
+              r.rarity === "cursed"
+                ? "curse-row"
+                : r.rarity === "mythic"
+                  ? "mythic-row"
+                  : r.rarity === "royal"
+                    ? "royal-row"
+                    : r.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+            const curseTag = r.cursed
+              ? `<div class="badge-curse">☠ ${r.curseName}</div>`
+              : "";
+            const sellVal = calcSellPrice(r);
+            return `
+            <div class="vault-row compact-row ${rowCls}">
+              ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
+              <div class="vault-info">
+                <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                <div class="${r.boostLabel ? "warn-keep" : "muted"}" style="font-size:11px;">${r.boostLabel || r.setTag}</div>
+                ${curseTag}
               </div>
-            `;
-            })
-            .join("");
-
-          idSection = `
-            <div class="sub-filter-bar">
-              <div>
-                ${
-                  commonCount > 1
-                    ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell All Common (${commonCount})</button>`
-                    : `<span class="muted">Identified vault ready for appraisal sale</span>`
-                }
-              </div>
-              ${this._pagerHtml(paged.page, paged.totalPages, "sell-page")}
+              <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">+${sellVal}g</button>
             </div>
-            <div class="console-grid-2">${rows}</div>
           `;
-        }
-        tabBody = `${idSection}${unidSection}`;
+          })
+          .join("")}</div>`;
       }
+
+      tabBody = `${subBar}${gridHtml}`;
     } else if (this._marketTab === "buy") {
       const runs = this.inventory.shopRunsUntilRefresh;
       const refreshText =
         runs <= 1
-          ? `Restocks after next run <span class="muted">(every 2–5 runs)</span>`
-          : `Restocks in <b>${runs}</b> runs <span class="muted">(every 2–5 runs)</span>`;
+          ? `Restocks after next run <span class="muted">(2–5 runs)</span>`
+          : `Restocks in <b>${runs}</b> runs <span class="muted">(2–5 runs)</span>`;
+
+      const pagedBuy = this._paginate(stockDefs, this._buyPage, 4);
+      this._buyPage = pagedBuy.page;
 
       const metaBar = `
         <div class="shop-meta-bar">
           <div>${refreshText}</div>
-          <div class="modal-footer-row">
+          <div class="modal-footer-row" style="align-items:center;">
             <span class="badge badge-tier-fine">Fine ${SHOP_RARITY_WEIGHTS.Fine}%</span>
             <span class="badge badge-tier-masterwork">Masterwork ${SHOP_RARITY_WEIGHTS.Masterwork}%</span>
             <span class="badge badge-tier-legendary">Legendary ${SHOP_RARITY_WEIGHTS.Legendary}%</span>
+            ${this._pagerHtml(pagedBuy.page, pagedBuy.totalPages, "buy-page")}
           </div>
         </div>
       `;
@@ -1033,7 +1089,7 @@ export class Modals {
       if (stockDefs.length === 0) {
         showcase = `<div class="empty-state"><p>All 75 Kinetic Gear pieces owned!</p><p class="muted">Swap your equipped gear anytime in Inventory [I].</p></div>`;
       } else {
-        const cards = stockDefs
+        const cards = pagedBuy.items
           .map((g) => {
             const owned = this.inventory.ownedGear.has(g.id);
             const equipped = this.inventory.equippedGear[g.slot] === g.id;
@@ -1043,20 +1099,20 @@ export class Modals {
             const tierCls = `badge-tier-${tierLow}`;
             let actionBtn = "";
             if (equipped) {
-              actionBtn = `<button class="btn btn-sm" data-equip-kgear="${g.slot}:" type="button">Equipped ✓ (Unequip)</button>`;
+              actionBtn = `<button class="btn btn-sm" data-equip-kgear="${g.slot}:" type="button">Equipped ✓</button>`;
             } else if (owned) {
-              actionBtn = `<button class="btn btn-gold btn-sm" data-equip-kgear="${g.slot}:${g.id}" type="button">Owned — Equip</button>`;
+              actionBtn = `<button class="btn btn-gold btn-sm" data-equip-kgear="${g.slot}:${g.id}" type="button">Equip</button>`;
             } else {
               actionBtn = `<button class="btn btn-gold btn-sm" data-buy-kgear="${g.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${price}g)</button>`;
             }
             return `
-              <div class="shop-card tier-card-${tierLow} ${equipped ? "gilded-row" : ""}">
+              <div class="shop-card compact-card tier-card-${tierLow} ${equipped ? "gilded-row" : ""}">
                 <div class="shop-slot-tag">${g.slot.toUpperCase()}</div>
                 <div class="shop-title">
                   <span>${g.name}</span>
                   <span class="badge ${tierCls}">${g.tier}</span>
                 </div>
-                <div class="muted" style="flex:1;font-size:12px;">${g.description}</div>
+                <div class="muted" style="flex:1;font-size:11px;line-height:1.3;">${g.description}</div>
                 ${actionBtn}
               </div>
             `;
@@ -1067,53 +1123,63 @@ export class Modals {
 
       tabBody = `${metaBar}${showcase}`;
     } else {
-      const consumables = this.inventory.gearData.consumables;
-      const consHtml = Object.values(consumables)
-        .map((c) => {
-          const owned = this.inventory.consumables[c.id] || 0;
-          const full = owned >= c.max;
-          const canBuy = !full && this.economy.canAfford(c.cost);
-          return `
-            <div class="shop-card compact-card">
-              <div class="shop-title">${c.name} <span class="badge">${owned}/${c.max}</span></div>
-              <div class="muted" style="font-size:12px;">${c.description}</div>
-              <button class="btn btn-gold btn-sm" data-buy-cons="${c.id}" ${canBuy ? "" : "disabled"} type="button">
-                ${full ? "FULL" : `Buy 1 (${c.cost}g)`}
-              </button>
-            </div>
-          `;
-        })
-        .join("");
-
-      const upgHtml = this.inventory.gearData.upgrades
-        .map((u) => {
-          const curTierNum = this.inventory.ownedUpgrades[u.id] || 0;
-          const curTier = u.tiers.find((t) => t.tier === curTierNum);
-          const nextTier = this.inventory.getNextUpgradeTier(u.id);
-          const canBuy = nextTier && this.economy.canAfford(nextTier.cost);
-          return `
-            <div class="shop-card compact-card ${nextTier ? "" : "shop-maxed"}">
-              <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
-              <div class="muted" style="font-size:12px;">${curTier ? `Equipped: ${curTier.name}` : "Not yet equipped"}</div>
-              ${
-                nextTier
-                  ? `<div class="next-tier">Next: <b>${nextTier.name}</b> — ${nextTier.description}</div>
-                     <button class="btn btn-gold btn-sm" data-buy-upg="${u.id}" ${canBuy ? "" : "disabled"} type="button">
-                       Buy (${nextTier.cost}g)
-                     </button>`
-                  : `<div class="badge-gold">MAX TIER</div>`
-              }
-            </div>
-          `;
-        })
-        .join("");
-
-      tabBody = `
-        <h4 class="section-sub">Expedition Supplies</h4>
-        <div class="console-grid-2">${consHtml}</div>
-        <h4 class="section-sub">Core Upgrades</h4>
-        <div class="console-grid-3">${upgHtml}</div>
+      const subBar = `
+        <div class="sub-filter-bar">
+          <div class="modal-footer-row">
+            <button class="tab-btn btn-sm ${this._suppliesSubTab === "upgrades" ? "active" : ""}" data-supplies-subtab="upgrades" type="button">
+              Core Upgrades (${this.inventory.gearData.upgrades.length})
+            </button>
+            <button class="tab-btn btn-sm ${this._suppliesSubTab === "supplies" ? "active" : ""}" data-supplies-subtab="supplies" type="button">
+              Supplies (Flares &amp; Grapples)
+            </button>
+          </div>
+        </div>
       `;
+
+      if (this._suppliesSubTab === "supplies") {
+        const consumables = this.inventory.gearData.consumables;
+        const consHtml = Object.values(consumables)
+          .map((c) => {
+            const owned = this.inventory.consumables[c.id] || 0;
+            const full = owned >= c.max;
+            const canBuy = !full && this.economy.canAfford(c.cost);
+            return `
+              <div class="shop-card compact-card">
+                <div class="shop-title">${c.name} <span class="badge">${owned}/${c.max}</span></div>
+                <div class="muted" style="font-size:11.5px;flex:1;">${c.description}</div>
+                <button class="btn btn-gold btn-sm" data-buy-cons="${c.id}" ${canBuy ? "" : "disabled"} type="button">
+                  ${full ? "FULL" : `Buy 1 (${c.cost}g)`}
+                </button>
+              </div>
+            `;
+          })
+          .join("");
+        tabBody = `${subBar}<div class="console-grid-2">${consHtml}</div>`;
+      } else {
+        const upgHtml = this.inventory.gearData.upgrades
+          .map((u) => {
+            const curTierNum = this.inventory.ownedUpgrades[u.id] || 0;
+            const curTier = u.tiers.find((t) => t.tier === curTierNum);
+            const nextTier = this.inventory.getNextUpgradeTier(u.id);
+            const canBuy = nextTier && this.economy.canAfford(nextTier.cost);
+            return `
+              <div class="shop-card compact-card ${nextTier ? "" : "shop-maxed"}">
+                <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
+                <div class="muted" style="font-size:11px;">${curTier ? `Equipped: ${curTier.name}` : "Not yet equipped"}</div>
+                ${
+                  nextTier
+                    ? `<div class="next-tier" style="font-size:11px;">Next: <b>${nextTier.name}</b> — ${nextTier.description}</div>
+                       <button class="btn btn-gold btn-sm" data-buy-upg="${u.id}" ${canBuy ? "" : "disabled"} type="button">
+                         Buy (${nextTier.cost}g)
+                       </button>`
+                    : `<div class="badge-gold">MAX TIER</div>`
+                }
+              </div>
+            `;
+          })
+          .join("");
+        tabBody = `${subBar}<div class="console-grid-3">${upgHtml}</div>`;
+      }
     }
 
     this._showFrame(
@@ -1130,6 +1196,27 @@ export class Modals {
       btn.addEventListener("click", () => {
         this._marketTab = btn.getAttribute("data-tab");
         this._focusIndex = 0;
+        this._renderMarket();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-sell-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._sellSubTab = btn.getAttribute("data-sell-subtab");
+        this._sellPage = 0;
+        this._focusIndex = 0;
+        this._renderMarket();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-supplies-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._suppliesSubTab = btn.getAttribute("data-supplies-subtab");
+        this._focusIndex = 0;
+        this._renderMarket();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-buy-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._buyPage = Number(btn.getAttribute("data-buy-page"));
         this._renderMarket();
       });
     });

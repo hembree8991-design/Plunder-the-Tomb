@@ -397,7 +397,7 @@ body,
 
 .modal-card {
   width: min(1140px, 95vw);
-  max-height: 92vh;
+  max-height: min(92vh, 660px);
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, var(--mahogany) 0%, #341910 100%);
@@ -423,7 +423,7 @@ body,
 }
 
 .modal-head {
-  padding: 12px 18px;
+  padding: 9px 16px;
   background: rgba(0, 0, 0, 0.25);
   border-bottom: 2px solid rgba(242, 201, 76, 0.35);
 }
@@ -431,17 +431,17 @@ body,
 .modal-head h2 {
   font-family: Georgia, serif;
   color: var(--gold);
-  font-size: 20px;
+  font-size: 18px;
 }
 
 .modal-sub {
-  margin-top: 3px;
-  font-size: 12.5px;
+  margin-top: 2px;
+  font-size: 12px;
   color: #dbc39d;
 }
 
 .modal-body {
-  padding: 14px 18px;
+  padding: 10px 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -450,7 +450,7 @@ body,
 }
 
 .modal-foot {
-  padding: 10px 18px;
+  padding: 8px 16px;
   border-top: 1px solid rgba(230, 207, 168, 0.18);
   display: flex;
   justify-content: flex-end;
@@ -811,8 +811,8 @@ body,
 .section-sub {
   font-family: Georgia, serif;
   color: var(--gold);
-  margin: 6px 0 6px;
-  font-size: 13px;
+  margin: 4px 0 5px;
+  font-size: 12.5px;
 }
 
 .vault-list {
@@ -1264,9 +1264,32 @@ body,
 
 .compact-row,
 .compact-card {
-  padding: 8px 10px;
-  font-size: 12px;
+  padding: 7px 9px;
+  font-size: 11.5px;
   min-width: 0;
+}
+
+.console-select {
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(212, 180, 131, 0.45);
+  background: #23140e;
+  color: #f9ecd2;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.console-select:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(242, 201, 76, 0.28);
+}
+
+.console-select option {
+  background: #23140e;
+  color: #f9ecd2;
 }
 
 .compact-card h4 {
