@@ -1987,17 +1987,19 @@ export class WorldRenderer {
           const sx = col * m.cellW;
           const sy = rowIdx * m.cellH;
 
-          const scale = (TILE + 1.5) / (m.cubeWidth || 85);
-          const dw = m.cellW * scale;
-          const dh = m.cellH * scale;
-          const dx = wx - 0.75 - (m.cubeLeft || 17.5) * scale;
-          const dy = wy + TILE - (m.cubeBottom || m.anchorY) * scale;
+          const cubeH = (m.cubeBottom || m.anchorY) - (m.cubeTop || 25.25);
+          const scaleX = (TILE + 1.5) / (m.cubeWidth || 85.25);
+          const scaleY = (TILE + 1) / Math.max(1, cubeH);
+          const dw = m.cellW * scaleX;
+          const dh = m.cellH * scaleY;
+          const dx = wx - 0.75 - (m.cubeLeft || 17.5) * scaleX;
+          const dy = wy - (m.cubeTop || 25.25) * scaleY;
           ctx.drawImage(sheet.img, sx, sy, m.cellW, m.cellH, dx, dy, dw, dh);
         } else {
           ctx.fillStyle = "rgba(25, 130, 148, 0.82)";
-          ctx.fillRect(wx, wy + 6, TILE, TILE - 6);
+          ctx.fillRect(wx, wy, TILE, TILE);
           ctx.fillStyle = "rgba(126, 249, 255, 0.6)";
-          ctx.fillRect(wx, wy + 6, TILE, 3);
+          ctx.fillRect(wx, wy, TILE, 3);
         }
 
         if (row.isTelegraph && !row.isGushing) {

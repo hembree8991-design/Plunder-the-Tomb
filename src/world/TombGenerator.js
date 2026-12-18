@@ -863,6 +863,7 @@ export class TombGenerator {
       const { rows } = r.parsed;
       const localScarabs = [];
       const localProps = [];
+      const pendingWaterPits = [];
       let fightReward = null;
 
       for (let cy = 0; cy < r.h; cy++) {
@@ -877,7 +878,12 @@ export class TombGenerator {
           } else if (ch === "-") {
             tileMap.set(tx, ty, TILES.PLATFORM);
           } else if (ch === "^") {
-            tileMap.set(tx, ty, isStage2 ? TILES.WATER_PIT : TILES.SPIKE);
+            if (isStage2) {
+              tileMap.set(tx, ty, TILES.EMPTY);
+              pendingWaterPits.push({ tx, ty });
+            } else {
+              tileMap.set(tx, ty, TILES.SPIKE);
+            }
           } else {
             tileMap.set(tx, ty, TILES.EMPTY);
             if (ch === "L") {
@@ -908,6 +914,7 @@ export class TombGenerator {
       }
 
       // Safety pass: ensure entry/exit 4-wide shaft openings & drop lane have no solid blocks or hazards
+      const clearedPitCols = new Set();
       if (r.entryShaftX !== null) {
         for (let sx = r.entryShaftX; sx < r.entryShaftX + 4; sx++) {
           for (let sy = r.y; sy <= r.y + 1 && sy < r.y + r.h; sy++) {
@@ -922,6 +929,7 @@ export class TombGenerator {
             if (t === TILES.SPIKE || t === TILES.WATER_PIT) {
               tileMap.set(sx, sy, TILES.EMPTY);
             }
+            clearedPitCols.add(`${sx},${sy}`);
           }
         }
       }
@@ -932,7 +940,19 @@ export class TombGenerator {
             if (t === TILES.SOLID || t === TILES.SPIKE || t === TILES.WATER_PIT) {
               tileMap.set(sx, sy, TILES.EMPTY);
             }
+            clearedPitCols.add(`${sx},${sy}`);
           }
+        }
+      }
+
+      // Recess Stage 2 water pits into the solid ground tile directly underneath
+      for (const wp of pendingWaterPits) {
+        if (clearedPitCols.has(`${wp.tx},${wp.ty}`)) continue;
+        if (
+          tileMap.get(wp.tx, wp.ty + 1) === TILES.SOLID &&
+          tileMap.get(wp.tx, wp.ty + 2) !== TILES.EMPTY
+        ) {
+          tileMap.set(wp.tx, wp.ty + 1, TILES.WATER_PIT);
         }
       }
 
@@ -1054,11 +1074,11 @@ export class TombGenerator {
       tileMap.fillRect(s.x, s.y, s.w, s.h, TILES.EMPTY);
     }
 
-    // In Stage 2, add a few stackable water pit rows along wide weave corridors (away from shafts)
+    // In Stage 2, add a few stackable water pit rows recessed into wide weave corridor floors (away from shafts)
     if (isStage2) {
       for (const r of rooms) {
         if (r.type !== ROOM_TYPES.CORRIDOR || r.w < 24) continue;
-        const floorTy = r.y + r.h - 1;
+        const floorTy = r.y + r.h;
         const isNearShaft = (tx) =>
           shafts.some(
             (s) =>
@@ -1077,7 +1097,10 @@ export class TombGenerator {
           const startTx = candidates[i];
           const len = 3;
           for (let dx = 0; dx < len; dx++) {
-            if (tileMap.get(startTx + dx, floorTy) === TILES.EMPTY) {
+            if (
+              tileMap.get(startTx + dx, floorTy) === TILES.SOLID &&
+              tileMap.get(startTx + dx, floorTy + 1) !== TILES.EMPTY
+            ) {
               tileMap.set(startTx + dx, floorTy, TILES.WATER_PIT);
             }
           }
@@ -1369,8 +1392,8 @@ export class TombGenerator {
           if (
             tileMap.isSpike(tx - 1, ty) ||
             tileMap.isSpike(tx + 1, ty) ||
-            tileMap.isWaterPit(tx - 1, ty) ||
-            tileMap.isWaterPit(tx + 1, ty)
+            tileMap.isWaterPit(tx - 1, floorTy) ||
+            tileMap.isWaterPit(tx + 1, floorTy)
           ) {
             continue;
           }
