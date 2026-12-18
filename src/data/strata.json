@@ -5,6 +5,7 @@
       "index": 1,
       "name": "Stratum 1: Outer Sand",
       "curseChance": 0,
+      "testCurseChance": 0.18,
       "playable": true,
       "requiredStationId": null,
       "requiredStationName": null,

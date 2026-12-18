@@ -150,6 +150,9 @@ export class Scarab {
     this.dying = false;
     this.deathTimer = 0;
     this.dead = false;
+    this.bowlingTimer = 0;
+    this.burnCooldown = 0;
+    this._shrapnelCooldown = 0;
   }
 
   get cx() {
@@ -207,10 +210,15 @@ export class Scarab {
     );
   }
 
-  update(dt, tileMap, player, onFallDamage, onEnemyEvent) {
+  update(dt, tileMap, player, onFallDamage, onEnemyEvent, decoy = null) {
     if (this.dead) return;
     this.animTimer += dt;
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    if (this.bowlingTimer > 0) this.bowlingTimer = Math.max(0, this.bowlingTimer - dt);
+    if (this.burnCooldown > 0) this.burnCooldown = Math.max(0, this.burnCooldown - dt);
+    if (this._shrapnelCooldown > 0) {
+      this._shrapnelCooldown = Math.max(0, this._shrapnelCooldown - dt);
+    }
 
     if (this.dying) {
       this.deathTimer -= dt;
@@ -259,13 +267,21 @@ export class Scarab {
       this.vx *= Math.max(0, 1 - dt * 8);
     } else if (this.attackAnimTimer > 0) {
       const elapsed = def.attackDuration - this.attackAnimTimer;
+      const target =
+        decoy &&
+        decoy.life > 0 &&
+        Math.abs(decoy.x - this.x) < def.detectX * 1.15 &&
+        Math.abs(decoy.y - this.y) < def.detectY
+          ? decoy
+          : player;
+
       if (!this.attackTriggered) {
         if (def.ranged && elapsed >= def.fireAt) {
           this.attackTriggered = true;
           const sx = this.x + this.facing * 14;
           const sy = this.y - 22;
-          const dx = player.cx - sx;
-          const dy = player.cy - sy;
+          const dx = target.cx - sx;
+          const dy = target.cy - sy;
           const rawAngle = Math.atan2(dy, dx);
           const baseAngle = this.facing >= 0 ? 0 : Math.PI;
           let rel = rawAngle - baseAngle;
@@ -291,8 +307,15 @@ export class Scarab {
       }
       this.vx *= Math.max(0, 1 - dt * 7);
     } else if (this.onGround) {
-      const dx = player.x - this.x;
-      const dy = Math.abs(player.y - this.y);
+      const target =
+        decoy &&
+        decoy.life > 0 &&
+        Math.abs(decoy.x - this.x) < def.detectX * 1.15 &&
+        Math.abs(decoy.y - this.y) < def.detectY
+          ? decoy
+          : player;
+      const dx = target.x - this.x;
+      const dy = Math.abs(target.y - this.y);
       const absDx = Math.abs(dx);
       const chasing = absDx < def.detectX && dy < def.detectY;
       this.chasing = chasing;
@@ -360,6 +383,9 @@ export class Scarab {
       const tx = Math.floor((this.x + halfW) / TILE);
       for (let ty = tyTop; ty <= tyBot; ty++) {
         if (tileMap.isSolid(tx, ty)) {
+          if (Math.abs(this.vx) > 180) {
+            onEnemyEvent?.({ type: "wall_slam", enemy: this });
+          }
           this.x = tx * TILE - halfW - 0.01;
           this.facing = -1;
           this.vx = this.stunTimer > 0 ? 0 : -Math.abs(this.vx);
@@ -370,6 +396,9 @@ export class Scarab {
       const tx = Math.floor((this.x - halfW) / TILE);
       for (let ty = tyTop; ty <= tyBot; ty++) {
         if (tileMap.isSolid(tx, ty)) {
+          if (Math.abs(this.vx) > 180) {
+            onEnemyEvent?.({ type: "wall_slam", enemy: this });
+          }
           this.x = (tx + 1) * TILE + halfW + 0.01;
           this.facing = 1;
           this.vx = this.stunTimer > 0 ? 0 : Math.abs(this.vx);

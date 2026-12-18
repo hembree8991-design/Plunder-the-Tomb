@@ -80,6 +80,14 @@ export class Game {
     this.grapples = [];
     this.pickups = [];
     this.particles = new Particles();
+    this.shockwaves = [];
+    this.groundTrails = [];
+    this.decoys = [];
+    this.ghostHands = [];
+    this.tetherFx = [];
+    this._visitedRooms = new Set();
+    this._whisperTimer = 6;
+    this._oilTrailTimer = 0;
 
     this.camera = new Camera();
     this.atlas = new SpriteAtlas();
@@ -157,7 +165,9 @@ export class Game {
     return this.playerStats.compute({
       ownedUpgrades: this.inventory.ownedUpgrades,
       pedestals: this.inventory.pedestals,
+      equippedGear: this.inventory.equippedGear,
       inTomb: this.mode === "TOMB",
+      satchelSlotsUsed: this.inventory.getSatchelUsedSlots(),
     });
   }
 
@@ -220,13 +230,259 @@ export class Game {
     );
     if (s.isElite) {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
-      this.economy.add(40);
+      this.economy.earn(40);
       const bonus = this.inventory.rollRandomLoot("outer_sand", { gildedChance: 0.5 });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
       this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
       this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
       this._syncHud();
     }
+
+    if (this.mode === "TOMB") {
+      const stats = this._getCurrentStats();
+      if (stats.passives.has("blood_tether")) {
+        let best = null;
+        let bestDist = 420;
+        for (const lp of this.pickups) {
+          if (lp.collected) continue;
+          const d = Math.hypot(lp.x - this.player.cx, lp.y - 12 - this.player.cy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: lp.x, y: lp.y - 12 };
+          }
+        }
+        for (const other of this.scarabs) {
+          if (!other.alive || other === s) continue;
+          const d = Math.hypot(other.cx - this.player.cx, other.cy - this.player.cy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: other.cx, y: other.cy };
+          }
+        }
+        if (best) {
+          const dx = best.x - this.player.cx;
+          const dy = best.y - this.player.cy;
+          const len = Math.hypot(dx, dy) || 1;
+          this.player.vx = (dx / len) * 640;
+          this.player.vy = (dy / len) * 520 - 120;
+          this.player.onGround = false;
+          this.player.sprintBurstTimer = 1.4;
+          this.tetherFx.push({
+            x1: this.player.cx,
+            y1: this.player.cy,
+            x2: best.x,
+            y2: best.y,
+            color: PALETTE.crimsonVelvetBright,
+            life: 0.35,
+            maxLife: 0.35,
+          });
+        }
+      }
+
+      if (stats.passives.has("stalkers_blink") && this.stalkers.length > 0) {
+        const halfW = this.camera.viewWidth / (2 * this.camera.zoom);
+        const halfH = this.camera.viewHeight / (2 * this.camera.zoom);
+        let blinkedAny = false;
+        for (const st of this.stalkers) {
+          if (
+            Math.abs(st.x - this.camera.x) <= halfW &&
+            Math.abs(st.y - this.camera.y) <= halfH
+          ) {
+            st.stun(2.0);
+            st.bump((st.x >= this.player.x ? 1 : -1) * 180, -80);
+            this.particles.floatText(st.x, st.y - 58, "BLINKED!", "#a29bfe");
+            blinkedAny = true;
+          }
+        }
+        if (blinkedAny) {
+          this.sound.flarePop();
+          this.shockwaves.push({
+            x: this.player.cx,
+            y: this.player.cy,
+            maxRadius: 220,
+            color: "#a29bfe",
+            life: 0.36,
+            maxLife: 0.36,
+          });
+        }
+      }
+    }
+  }
+
+  _damagePlayer(amount, knockX, knockY, burstColor = "#c94a3c", shakeMag = 6) {
+    if (
+      this.player.sandFormTimer > 0 ||
+      this.player.isRolling() ||
+      this.player.invulnTimer > 0 ||
+      this.player.dead
+    ) {
+      return false;
+    }
+
+    const stats = this._getCurrentStats();
+    if (
+      stats.passives.has("sacrificial_idol") &&
+      this.player.hp - amount <= 0 &&
+      this.inventory.satchel.length > 0
+    ) {
+      const burned = this.inventory.removeHighestValueSatchelRelic();
+      this.player.hp = Math.min(this.player.maxHp, 2);
+      this.player.invulnTimer = 1.6;
+      this.player.vx = knockX * 0.4;
+      this.player.vy = -220;
+      this._triggerShockwave(this.player.cx, this.player.cy, 650, 4, PALETTE.gold, 420, true);
+      for (const st of this.stalkers) st.stun(3.0);
+      this.sound.tombUnlock();
+      this.hud.toast(
+        `Sacrificial Idol vaporized ${burned.name} to save your life!`,
+        "warn",
+        3800,
+      );
+      this._syncHud();
+      return true;
+    }
+
+    const hit = this.player.takeDamage(amount, knockX, knockY);
+    if (!hit) return false;
+
+    this.sound.hurt();
+    this.camera.shake(shakeMag, 0.24);
+    this.particles.burst(this.player.cx, this.player.cy, burstColor, 12, 150, 0.4, 3.5);
+
+    if (this.inventory.getActiveCurseIds().has("shatter_bound")) {
+      const cracked = this.inventory.crackRandomSatchelRelic();
+      if (cracked) {
+        this.hud.toast(
+          `Shatter-Bound Curse! ${cracked.relic.name} cracked (${cracked.oldLabel} → ${cracked.newLabel})!`,
+          "danger",
+          3200,
+        );
+      }
+    }
+    return true;
+  }
+
+  _triggerShockwave(x, y, radius, damage, color, knockForce = 340, stun = false) {
+    this.shockwaves.push({
+      x,
+      y,
+      maxRadius: radius,
+      color,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    this.camera.shake(6, 0.2);
+    for (const s of this.scarabs) {
+      if (!s.alive) continue;
+      const dist = Math.hypot(s.cx - x, s.cy - y);
+      if (dist <= radius) {
+        const dir = s.cx >= x ? 1 : -1;
+        if (damage > 0) {
+          const died = s.takeDamage(damage, dir * knockForce, -260);
+          if (died) {
+            this._onEnemyKilled(s);
+          } else {
+            this.sound.enemyHit();
+            if (stun) s.stun(1.8);
+          }
+          this.particles.floatText(s.x, s.y - s.h - 6, `-${damage}`, color);
+        } else {
+          s.vx = dir * knockForce * s.knockResist;
+          s.vy = -220 * s.knockResist;
+          if (stun) s.stun(1.8);
+        }
+      }
+    }
+  }
+
+  _spawnBoneShrapnel(x, y) {
+    const angles = [-2.6, -2.0, -1.1, -0.5];
+    for (const a of angles) {
+      this.projectiles.push({
+        x,
+        y,
+        vx: Math.cos(a) * 380,
+        vy: Math.sin(a) * 380,
+        radius: 5,
+        life: 0.55,
+        damage: 1,
+        kind: "bone",
+        fromPlayer: true,
+      });
+    }
+  }
+
+  _onRelicPickedUp(relic, stats) {
+    if (stats.passives.has("mummy_wrappings")) {
+      for (const dir of [-1, 1]) {
+        this.projectiles.push({
+          x: this.player.cx + dir * 12,
+          y: this.player.cy,
+          vx: dir * 540,
+          vy: 0,
+          radius: 10,
+          life: 0.65,
+          damage: 0,
+          kind: "bandage",
+          fromPlayer: true,
+        });
+      }
+    }
+    if (stats.passives.has("scarab_burst")) {
+      for (let i = 0; i < 3; i++) {
+        this.projectiles.push({
+          x: this.player.cx,
+          y: this.player.cy - 6,
+          vx: (-1 + i) * 140,
+          vy: -220 - i * 25,
+          radius: 7,
+          life: 2.2,
+          damage: 2,
+          kind: "homing_scarab",
+          fromPlayer: true,
+        });
+      }
+    }
+    if (stats.passives.has("sand_form")) {
+      this.player.sandFormTimer = 1.5;
+      this.particles.burst(this.player.cx, this.player.cy, PALETTE.surfaceSand, 14, 150, 0.45, 3.5);
+    }
+    if (stats.passives.has("gravity_pop") && !this.player.onGround) {
+      this._triggerShockwave(this.player.cx, this.player.y, 130, 1, "#5dade2", 300);
+      this.player.vy = stats.jumpVelocity * 0.92;
+      this.sound.boostJump();
+    }
+    if (stats.passives.has("cursed_magnet")) {
+      this.diveTimer.advance(2.0);
+      this.particles.floatText(this.player.x, this.player.top - 10, "+2s DREAD", PALETTE.curseViolet);
+    }
+  }
+
+  _collectPickup(item, stats) {
+    if (!item || item.collected) return false;
+    if (!this.inventory.addToSatchel(item.relic)) return false;
+    item.collected = true;
+    this.sound.pickup();
+    const color =
+      item.relic.rarity === "mythic"
+        ? "#7ef9ff"
+        : item.relic.rarity === "royal"
+          ? "#e056fd"
+          : item.relic.rarity === "gilded"
+            ? PALETTE.gold
+            : PALETTE.verdigris;
+    const tag =
+      item.relic.rarity === "mythic"
+        ? "+Mythic Relic!"
+        : item.relic.rarity === "royal"
+          ? "+Royal Relic!"
+          : item.relic.rarity === "gilded"
+            ? "+Gilded Relic!"
+            : "+Relic";
+    this.particles.burst(item.x, item.y - 12, color, 10, 130, 0.4, 3.5);
+    this.particles.floatText(item.x, item.y - 26, tag, color);
+    this._onRelicPickedUp(item.relic, stats);
+    return true;
   }
 
   _enterTomb() {
@@ -262,6 +518,15 @@ export class Game {
       this.flares = [];
       this.grapples = [];
       this.particles.clear();
+      this.shockwaves = [];
+      this.groundTrails = [];
+      this.decoys = [];
+      this.ghostHands = [];
+      this.tetherFx = [];
+      this._visitedRooms = new Set();
+      if (this.tomb.rooms[0]?.id) this._visitedRooms.add(this.tomb.rooms[0].id);
+      this._whisperTimer = 6;
+      this._oilTrailTimer = 0;
 
       this.diveTimer.start(
         {
@@ -298,6 +563,12 @@ export class Game {
       this.grapples = [];
       this.pickups = [];
       this.particles.clear();
+      this.shockwaves = [];
+      this.groundTrails = [];
+      this.decoys = [];
+      this.ghostHands = [];
+      this.tetherFx = [];
+      this._visitedRooms.clear();
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
       this.modals.openExtractionSummary(banked, this.divesCompleted);
@@ -321,6 +592,12 @@ export class Game {
       this.grapples = [];
       this.pickups = [];
       this.particles.clear();
+      this.shockwaves = [];
+      this.groundTrails = [];
+      this.decoys = [];
+      this.ghostHands = [];
+      this.tetherFx = [];
+      this._visitedRooms.clear();
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
       this.modals.openExpeditionLost(lost);
@@ -457,17 +734,131 @@ export class Game {
           this.sound.jump();
           this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 5, 80, 0.28, 3);
         }
+        if (
+          this.mode === "TOMB" &&
+          this.inventory.getActiveCurseIds().has("haunted_satchel")
+        ) {
+          this.ghostHands.push({
+            x: p.x,
+            y: p.y,
+            life: 3.5,
+            maxLife: 3.5,
+            hitCooldown: 0,
+          });
+        }
       },
-      onLand: (p) => {
+      onLand: (p, info) => {
         this.sound.land();
         this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 4, 70, 0.22, 2.5);
+        if (this.mode === "TOMB" && info) {
+          if (info.wasPlunging) {
+            this.sound.rockBreak();
+            this._triggerShockwave(
+              p.cx,
+              p.y,
+              135 + stats.plungeRadiusBonus,
+              2,
+              PALETTE.gold,
+              380,
+            );
+            p.plungeHopTimer = 0.28;
+          }
+          if (info.fallTime > 1.0 && stats.passives.has("canopic_meteor")) {
+            this.sound.rockBreak();
+            this._triggerShockwave(
+              p.cx,
+              p.y,
+              140 + stats.plungeRadiusBonus,
+              2,
+              "#f39c12",
+              420,
+            );
+          }
+        }
       },
       onRoll: (p) => {
         this.sound.roll();
         this.particles.burst(p.x, p.y - 6, PALETTE.tombSandstone, 7, 100, 0.3, 3);
+        if (this.mode === "TOMB" && stats.passives.has("ka_decoy")) {
+          this.decoys = [
+            {
+              x: p.x,
+              y: p.y,
+              cx: p.x,
+              cy: p.y - 21,
+              w: 24,
+              h: 42,
+              life: 5.0,
+              maxLife: 5.0,
+            },
+          ];
+        }
       },
-      onSwing: () => {
+      onSwing: (p, info) => {
         this.sound.swing();
+        if (
+          this.mode === "TOMB" &&
+          stats.gear.pickaxe === "khamsin_crowbar" &&
+          info?.isSprinting
+        ) {
+          p.vx = p.facing * 520;
+          p.vy = Math.min(p.vy, -80);
+          this.projectiles.push({
+            x: p.cx + p.facing * 18,
+            y: p.cy,
+            vx: p.facing * 620,
+            vy: 0,
+            radius: 18,
+            life: 0.32,
+            damage: 0,
+            kind: "wind",
+            fromPlayer: true,
+            hitIds: new Set(),
+          });
+          this.particles.burst(p.cx, p.cy, "#dff9fb", 10, 180, 0.3, 3);
+        }
+      },
+      onGrappleRelease: (p, zip) => {
+        if (this.mode !== "TOMB" || !zip) return;
+        const whipStun = (color) => {
+          const bx = p.cx - p.facing * 65;
+          for (const s of this.scarabs) {
+            if (s.alive && Math.hypot(s.cx - bx, s.cy - p.cy) <= 150) {
+              s.stun(2.2);
+              this.particles.floatText(s.x, s.y - s.h - 8, "WHIPPED!", color);
+            }
+          }
+          this.tetherFx.push({
+            x1: p.cx,
+            y1: p.cy,
+            x2: p.cx - p.facing * 110,
+            y2: p.cy - 10,
+            color,
+            life: 0.25,
+            maxLife: 0.25,
+          });
+        };
+        if (
+          stats.gear.grapple === "linen_whip_grapple" &&
+          zip.anchorY < zip.startY - 24
+        ) {
+          p.vx += p.facing * 260;
+          whipStun("#efe0c0");
+        }
+        if (zip.diveKick) {
+          this.sound.rockBreak();
+          this._triggerShockwave(
+            p.cx,
+            p.y,
+            120 + stats.plungeRadiusBonus,
+            2,
+            "#2ecc71",
+            340,
+          );
+        }
+        if (stats.passives.has("grapple_snap")) {
+          whipStun(PALETTE.gold);
+        }
       },
       onShootShotgun: (p, angle) => {
         this.sound.shotgunBlast();
@@ -530,14 +921,39 @@ export class Game {
         }
         this.inventory.consumables.flare -= 1;
         this.sound.flareToss();
+        let variant = "standard";
+        if (stats.gear.flares === "brimstone_hop_flares" && dir.y > 0.45) {
+          variant = "brimstone";
+          p.vy = stats.jumpVelocity * 1.25;
+          p.onGround = false;
+        } else if (stats.gear.flares === "sun_track_flares") {
+          variant = "sun_track";
+        } else if (stats.gear.flares === "eclipse_breaker_flares") {
+          variant = "eclipse";
+        }
+
+        const vx =
+          variant === "eclipse"
+            ? dir.x * 760
+            : variant === "brimstone"
+              ? 0
+              : dir.x * 480 + p.vx * 0.25;
+        const vy =
+          variant === "eclipse"
+            ? dir.y * 760
+            : variant === "brimstone"
+              ? 280
+              : dir.y * 480 - 90;
+
         this.flares.push(
           new Flare(
             p.cx,
             p.cy - 4,
-            dir.x * 480 + p.vx * 0.25,
-            dir.y * 480 - 90,
+            vx,
+            vy,
             stats.flareStunRadius,
             stats.flareStunDuration,
+            variant,
           ),
         );
         this._syncHud();
@@ -549,9 +965,49 @@ export class Game {
           return;
         }
         if (this.grapples.length > 0 || p.grappleZip) return;
+        const avarice = stats.gear.grapple === "avarice_hook";
+        const serpent = stats.gear.grapple === "serpent_fang_grapple";
+        let fireDir = dir;
+        if (avarice) {
+          let bestLoot = null;
+          let bestDist = stats.grappleRange;
+          for (const lp of this.pickups) {
+            if (lp.collected) continue;
+            const dx = lp.x - p.cx;
+            const dy = lp.y - 12 - p.cy;
+            const d = Math.hypot(dx, dy);
+            if (dx * p.facing >= -24 && d < bestDist) {
+              bestDist = d;
+              bestLoot = { dx, dy, d };
+            }
+          }
+          if (bestLoot && bestLoot.d > 4) {
+            fireDir = { x: bestLoot.dx / bestLoot.d, y: bestLoot.dy / bestLoot.d };
+          }
+        }
         this.sound.grappleFire();
         this.grapples.push(
-          new GrappleHook(p.cx, p.cy, dir.x, dir.y, stats.grappleRange),
+          new GrappleHook(p.cx, p.cy, fireDir.x, fireDir.y, stats.grappleRange, {
+            lootRadius: avarice ? 64 : 36,
+            hitEnemies: serpent,
+            enemies: this.scarabs,
+            onLatchEnemy: (enemy) => {
+              this.inventory.consumables.grapple = Math.max(
+                0,
+                this.inventory.consumables.grapple - 1,
+              );
+              this.sound.grappleLatch();
+              p.grappleZip = {
+                anchorX: enemy.cx,
+                anchorY: enemy.cy,
+                startY: p.cy,
+                timer: 0.6,
+                diveKick: fireDir.y > 0.45,
+              };
+              this.particles.burst(enemy.cx, enemy.cy, PALETTE.gold, 8, 120, 0.3, 3);
+              this._syncHud();
+            },
+          }),
         );
       },
     };
@@ -772,9 +1228,17 @@ export class Game {
       }
     }
 
-    // Pickaxe hits: Scarabs, Curse Stalkers
+    // Pickaxe hits: Scarabs, Curse Stalkers, Pogo-Pick spikes
     const swingBox = this.player.getPickaxeHitbox();
     if (swingBox) {
+      const canPogo =
+        stats.gear.pickaxe === "pogo_pick" &&
+        !this.player.onGround &&
+        this.player.swingAngle > 0.9 &&
+        this.player.swingAngle < 2.25;
+      const isBowling = stats.gear.pickaxe === "bowling_bash_pickaxe";
+      const kbMult = isBowling ? 1.65 : 1;
+
       // Enemies
       for (const s of this.scarabs) {
         if (!s.alive || this.player.swingHitIds.has(`s_${s.id}`)) continue;
@@ -784,9 +1248,17 @@ export class Game {
           const dir = s.x >= this.player.x ? 1 : -1;
           const died = s.takeDamage(
             stats.pickaxeDamage,
-            dir * stats.pickaxeKnockback,
+            dir * stats.pickaxeKnockback * kbMult,
             -210,
           );
+          if (isBowling && !died) {
+            s.bowlingTimer = 1.1;
+          }
+          if (canPogo) {
+            this.player.vy = stats.jumpVelocity * 0.88;
+            this.player.airJumpsLeft = stats.extraJumps;
+            this.sound.boostJump();
+          }
           if (died) {
             this._onEnemyKilled(s);
           } else {
@@ -794,6 +1266,30 @@ export class Game {
             this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
           }
           this.particles.floatText(s.x, s.y - s.h - 6, `-${stats.pickaxeDamage}`, "#f3c169");
+        }
+      }
+
+      // Pogo-Pick bounce off floor spikes
+      if (canPogo && !this.player.swingHitIds.has("pogo_spike")) {
+        const stx0 = Math.floor(swingBox.x / TILE);
+        const stx1 = Math.floor((swingBox.x + swingBox.w) / TILE);
+        const sty0 = Math.floor(swingBox.y / TILE);
+        const sty1 = Math.floor((swingBox.y + swingBox.h) / TILE);
+        let hitSpike = false;
+        for (let ty = sty0; ty <= sty1 && !hitSpike; ty++) {
+          for (let tx = stx0; tx <= stx1; tx++) {
+            if (this.tomb.tileMap.isSpike(tx, ty)) {
+              hitSpike = true;
+              break;
+            }
+          }
+        }
+        if (hitSpike) {
+          this.player.swingHitIds.add("pogo_spike");
+          this.player.vy = stats.jumpVelocity * 0.92;
+          this.player.airJumpsLeft = stats.extraJumps;
+          this.sound.rockHit();
+          this.particles.burst(this.player.x, this.player.y, PALETTE.gold, 6, 110, 0.25, 2.5);
         }
       }
 
@@ -816,24 +1312,80 @@ export class Game {
       const f = this.flares[i];
       f.update(dt, this.tomb.tileMap, (detonated) => {
         this.sound.flarePop();
-        this.particles.burst(detonated.x, detonated.y, PALETTE.tombAmberBright, 16, 200, 0.45, 3.5);
-        for (const s of this.scarabs) {
-          if (s.alive && Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius) {
-            s.stun(detonated.stunDuration);
-            this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
+        const burstCol =
+          detonated.variant === "eclipse"
+            ? "#a29bfe"
+            : detonated.variant === "brimstone"
+              ? "#ff6b57"
+              : PALETTE.tombAmberBright;
+        this.particles.burst(detonated.x, detonated.y, burstCol, 16, 200, 0.45, 3.5);
+
+        if (detonated.variant === "eclipse") {
+          const hostRoom = this.tomb.rooms.find(
+            (r) =>
+              detonated.x >= r.x * TILE &&
+              detonated.x <= (r.x + r.w) * TILE &&
+              detonated.y >= r.y * TILE &&
+              detonated.y <= (r.y + r.h) * TILE,
+          );
+          for (const s of this.scarabs) {
+            if (!s.alive) continue;
+            const inRoom = hostRoom
+              ? s.cx >= hostRoom.x * TILE &&
+                s.cx <= (hostRoom.x + hostRoom.w) * TILE &&
+                s.cy >= hostRoom.y * TILE &&
+                s.cy <= (hostRoom.y + hostRoom.h) * TILE
+              : Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= 600;
+            if (inRoom) {
+              s.stun(detonated.stunDuration + 0.8);
+              this.particles.floatText(s.x, s.y - s.h - 8, "ECLIPSED!", "#a29bfe");
+            }
           }
-        }
-        for (const st of this.stalkers) {
-          if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
-            st.stun(detonated.stunDuration + 0.4);
-            this.particles.floatText(st.x, st.y - 58, "STUNNED!", PALETTE.tombAmberBright);
+          for (const st of this.stalkers) {
+            st.stun(detonated.stunDuration + 0.8);
+            this.particles.floatText(st.x, st.y - 58, "STALLED!", "#a29bfe");
+          }
+          this.diveTimer.stall(3.0);
+          this.hud.toast("Eclipse-Breaker! Room stunned & tomb timer stalled 3s!", "good", 2600);
+        } else {
+          for (const s of this.scarabs) {
+            if (
+              s.alive &&
+              Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius
+            ) {
+              s.stun(detonated.stunDuration);
+              if (detonated.variant === "brimstone") {
+                const dir = s.cx >= detonated.x ? 1 : -1;
+                s.vx = dir * 340 * s.knockResist;
+                s.vy = -220 * s.knockResist;
+              }
+              this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
+            }
+          }
+          for (const st of this.stalkers) {
+            if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
+              st.stun(detonated.stunDuration + 0.4);
+              this.particles.floatText(st.x, st.y - 58, "STUNNED!", PALETTE.tombAmberBright);
+            }
           }
         }
       });
+      if (f.variant === "sun_track" && !f.dead && f.trailTimer <= 0) {
+        f.trailTimer = 0.08;
+        this.groundTrails.push({
+          kind: "sun",
+          x: f.x,
+          y: f.y,
+          life: 4.5,
+          maxLife: 4.5,
+        });
+      }
       if (f.dead) this.flares.splice(i, 1);
     }
 
     // Grapple hooks
+    const avariceHook = stats.gear.grapple === "avarice_hook";
+    const serpentHook = stats.gear.grapple === "serpent_fang_grapple";
     for (let i = this.grapples.length - 1; i >= 0; i--) {
       const g = this.grapples[i];
       g.update(
@@ -847,17 +1399,32 @@ export class Game {
             this.inventory.consumables.grapple - 1,
           );
           this.sound.grappleLatch();
-          this.player.grappleZip = { anchorX: ax, anchorY: ay, timer: 0.75 };
+          this.player.grappleZip = {
+            anchorX: ax,
+            anchorY: ay,
+            startY: this.player.cy,
+            timer: 0.75,
+            diveKick: serpentHook && g.dirY > 0.45,
+          };
           this.particles.burst(ax, ay, PALETTE.gold, 8, 120, 0.3, 3);
           this._syncHud();
         },
-        () => {
-          this.inventory.consumables.grapple = Math.max(
-            0,
-            this.inventory.consumables.grapple - 1,
-          );
-          this.sound.grappleLatch();
-          this.particles.floatText(g.x, g.y - 16, "YANK!", PALETTE.verdigris);
+        (loot) => {
+          if (avariceHook) {
+            if (this._collectPickup(loot, stats)) {
+              const idx = this.pickups.indexOf(loot);
+              if (idx !== -1) this.pickups.splice(idx, 1);
+              g.dead = true;
+              this.particles.floatText(loot.x, loot.y - 26, "AVARICE!", PALETTE.gold);
+            }
+          } else {
+            this.inventory.consumables.grapple = Math.max(
+              0,
+              this.inventory.consumables.grapple - 1,
+            );
+            this.sound.grappleLatch();
+            this.particles.floatText(g.x, g.y - 16, "YANK!", PALETTE.verdigris);
+          }
           this._syncHud();
         },
       );
@@ -866,6 +1433,7 @@ export class Game {
 
     // Enemies & Fight Rooms
     const fightRoomById = new Map(this.tomb.fightRooms.map((fr) => [fr.id, fr]));
+    const activeDecoy = this.decoys[0] || null;
     for (let i = this.scarabs.length - 1; i >= 0; i--) {
       const s = this.scarabs[i];
       const hostRoom = s.roomId ? fightRoomById.get(s.roomId) : null;
@@ -880,6 +1448,10 @@ export class Game {
         this.player,
         (scarab, dmg) => {
           this.particles.floatText(scarab.x, scarab.y - scarab.h - 6, `FALL -${dmg}`, "#ff9470");
+          if (stats.passives.has("bone_shrapnel") && scarab._shrapnelCooldown <= 0) {
+            scarab._shrapnelCooldown = 0.5;
+            this._spawnBoneShrapnel(scarab.cx, scarab.cy);
+          }
           if (!scarab.alive) {
             this._onEnemyKilled(scarab);
           } else {
@@ -887,7 +1459,12 @@ export class Game {
           }
         },
         (ev) => {
-          if (ev.type === "spit") {
+          if (ev.type === "wall_slam") {
+            if (stats.passives.has("bone_shrapnel") && ev.enemy._shrapnelCooldown <= 0) {
+              ev.enemy._shrapnelCooldown = 0.5;
+              this._spawnBoneShrapnel(ev.enemy.cx, ev.enemy.cy);
+            }
+          } else if (ev.type === "spit") {
             this.sound.venomSpit();
             this.projectiles.push({
               x: ev.x,
@@ -913,59 +1490,140 @@ export class Game {
               x: this.player.left + 2,
               y: this.player.top + 4,
               w: this.player.w - 4,
-              h: this.player.h - 4,
+              h: this.player.bottom - this.player.top - 4,
             };
             if (rectsOverlap(slashBox, pBox)) {
-              if (
-                this.player.takeDamage(
-                  en.damage,
-                  en.facing * en.def.knockX,
-                  en.def.knockY,
-                )
-              ) {
-                this.sound.hurt();
-                this.camera.shake(7, 0.24);
-                this.particles.burst(
-                  this.player.cx,
-                  this.player.cy,
-                  PALETTE.curseViolet,
-                  12,
-                  150,
-                  0.4,
-                  3.5,
-                );
-              }
+              this._damagePlayer(
+                en.damage,
+                en.facing * en.def.knockX,
+                en.def.knockY,
+                PALETTE.curseViolet,
+                7,
+              );
             }
           }
         },
+        activeDecoy,
       );
+
+      // Bowling-Bash enemy-vs-enemy billiard shatter
+      if (s.alive && s.bowlingTimer > 0) {
+        for (const other of this.scarabs) {
+          if (!other.alive || other === s) continue;
+          if (Math.hypot(s.cx - other.cx, s.cy - other.cy) < 34) {
+            s.takeDamage(99, 0, -180);
+            other.takeDamage(99, 0, -180);
+            this._onEnemyKilled(s);
+            this._onEnemyKilled(other);
+            this.player.sprintBurstTimer = 1.8;
+            this.camera.shake(7, 0.25);
+            this.particles.floatText(other.x, other.y - 40, "STRIKE!", PALETTE.gold);
+            break;
+          }
+        }
+      }
+
+      // Ka-Decoy contact shatter
+      if (s.alive && activeDecoy && activeDecoy.life > 0) {
+        const dBox = {
+          x: activeDecoy.x - activeDecoy.w * 0.5,
+          y: activeDecoy.y - activeDecoy.h,
+          w: activeDecoy.w,
+          h: activeDecoy.h,
+        };
+        const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
+        if (rectsOverlap(dBox, sBox)) {
+          activeDecoy.life = 0;
+          this.sound.rockBreak();
+          this.particles.burst(activeDecoy.cx, activeDecoy.cy, PALETTE.surfaceSandMid, 16, 170, 0.45, 4);
+          for (const en of this.scarabs) {
+            if (en.alive && Math.hypot(en.cx - activeDecoy.cx, en.cy - activeDecoy.cy) <= 140) {
+              en.stun(2.6);
+              this.particles.floatText(en.x, en.y - en.h - 8, "SHATTER STUN!", PALETTE.surfaceSand);
+            }
+          }
+        }
+      }
 
       if (s.alive && s.stunTimer <= 0) {
         const pBox = {
           x: this.player.left + 2,
           y: this.player.top + 4,
           w: this.player.w - 4,
-          h: this.player.h - 4,
+          h: this.player.bottom - this.player.top - 4,
         };
         const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
-        if (rectsOverlap(pBox, sBox)) {
+
+        // Khepri Spring-Straps head stomp
+        if (
+          stats.gear.boots === "khepri_spring_straps" &&
+          this.player.vy > 40 &&
+          this.player.y <= s.y - s.h + 18 &&
+          Math.abs(this.player.x - s.x) < s.w * 0.6 + 10
+        ) {
+          this.player.vy = stats.jumpVelocity * 1.38;
+          this.player.rollCooldownTimer = 0;
+          this.player.rollsLeft = 1 + (stats.extraRolls || 0);
+          const died = s.takeDamage(1, 0, 80);
+          if (died) this._onEnemyKilled(s);
+          else this.sound.enemyHit();
+          this.sound.boostJump();
+          this.particles.floatText(s.x, s.y - s.h - 10, "STOMP!", PALETTE.gold);
+        } else if (
+          stats.gear.boots === "jackal_stride_boots" &&
+          this.player.isRolling() &&
+          !this.player.rollHitIds.has(s.id) &&
+          rectsOverlap(pBox, sBox)
+        ) {
+          // Jackal-Stride Boots roll-through snap
+          this.player.rollHitIds.add(s.id);
+          this.player.x = s.x + this.player.facing * (s.w * 0.5 + 18);
+          this.player.sprintBurstTimer = 1.5;
+          this.particles.burst(this.player.cx, this.player.cy, PALETTE.gold, 8, 130, 0.3, 3);
+        } else if (rectsOverlap(pBox, sBox)) {
           const knockDir = this.player.x >= s.x ? 1 : -1;
-          if (this.player.takeDamage(s.damage, knockDir * s.def.knockX, s.def.knockY)) {
+          if (
+            this._damagePlayer(
+              s.damage,
+              knockDir * s.def.knockX,
+              s.def.knockY,
+              "#c94a38",
+              6,
+            )
+          ) {
             if (s.attackAnimTimer <= 0 && !s.def.ranged && s.def.attackRange === 0) {
               s.attackAnimTimer = 0.36;
             }
-            this.sound.hurt();
-            this.camera.shake(6, 0.22);
-            this.particles.burst(this.player.cx, this.player.cy, "#c94a38", 10, 140, 0.4, 3.5);
           }
         }
       }
       if (s.dead) this.scarabs.splice(i, 1);
     }
 
-    // Projectiles (shotgun pellets, scorpion venom spit & wall trap arrows)
+    // Projectiles (shotgun pellets, scorpion venom spit, arrows & kinetic/relic projectiles)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (p.kind === "homing_scarab") {
+        let nearest = null;
+        let bestD = 360;
+        for (const s of this.scarabs) {
+          if (!s.alive) continue;
+          const d = Math.hypot(s.cx - p.x, s.cy - p.y);
+          if (d < bestD) {
+            bestD = d;
+            nearest = s;
+          }
+        }
+        if (nearest) {
+          const dx = nearest.cx - p.x;
+          const dy = nearest.cy - p.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const speed = 320;
+          p.vx += ((dx / dist) * speed - p.vx) * Math.min(1, dt * 7);
+          p.vy += ((dy / dist) * speed - p.vy) * Math.min(1, dt * 7);
+        }
+      }
+
       const steps = p.kind === "pellet" || p.kind === "arrow" ? 2 : 1;
       const stepDt = dt / steps;
       let removed = false;
@@ -974,10 +1632,10 @@ export class Game {
         p.x += p.vx * stepDt;
         p.y += p.vy * stepDt;
         p.life -= stepDt;
-        const hitWall = this.tomb.tileMap.isSolid(
-          Math.floor(p.x / TILE),
-          Math.floor(p.y / TILE),
-        );
+        const hitWall =
+          p.kind !== "homing_scarab" &&
+          p.kind !== "wind" &&
+          this.tomb.tileMap.isSolid(Math.floor(p.x / TILE), Math.floor(p.y / TILE));
         if (p.life <= 0 || hitWall) {
           this.particles.burst(
             p.x,
@@ -1004,10 +1662,31 @@ export class Game {
         if (p.fromPlayer) {
           for (const s of this.scarabs) {
             if (!s.alive) continue;
+            if (p.hitIds && p.hitIds.has(s.id)) continue;
             const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
             if (rectsOverlap(sBox, projBox)) {
               const dir = Math.sign(p.vx || 1);
-              const died = s.takeDamage(p.damage, dir * 95, -55);
+              if (p.kind === "bandage") {
+                s.vx = dir * 380 * s.knockResist;
+                s.vy = -160 * s.knockResist;
+                s.stun(1.6);
+                this.particles.floatText(s.x, s.y - s.h - 6, "PINNED!", "#efe0c0");
+                removed = true;
+                break;
+              }
+              if (p.kind === "wind") {
+                p.hitIds?.add(s.id);
+                s.vx = dir * 320 * s.knockResist;
+                s.vy = -160 * s.knockResist;
+                this.particles.floatText(s.x, s.y - s.h - 6, "GUST!", "#dff9fb");
+                continue;
+              }
+              const kbX = p.kind === "bone" ? dir * 160 : dir * 95;
+              const kbY = p.kind === "bone" ? -110 : -55;
+              const died = s.takeDamage(p.damage, kbX, kbY);
+              if (p.kind === "homing_scarab" && !died) {
+                s.stun(1.0);
+              }
               if (died) {
                 this._onEnemyKilled(s);
               } else {
@@ -1026,7 +1705,7 @@ export class Game {
             if (rectsOverlap(stBox, projBox)) {
               st.bump(Math.sign(p.vx || 1) * 35, -10);
               const key = `${p.shotId}_${st.id}`;
-              if (!this._stalkerImmuneShotIds.has(key)) {
+              if (p.shotId && !this._stalkerImmuneShotIds.has(key)) {
                 this._stalkerImmuneShotIds.add(key);
                 this.sound.immune();
                 this.particles.floatText(st.x, st.y - 58, "IMMUNE!", "#8e44ad");
@@ -1040,22 +1719,16 @@ export class Game {
             x: this.player.left + 2,
             y: this.player.top + 4,
             w: this.player.w - 4,
-            h: this.player.h - 4,
+            h: this.player.bottom - this.player.top - 4,
           };
           if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
-            if (this.player.takeDamage(p.damage, Math.sign(p.vx || 1) * 200, -200)) {
-              this.sound.hurt();
-              this.camera.shake(5, 0.18);
-              this.particles.burst(
-                p.x,
-                p.y,
-                p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
-                9,
-                130,
-                0.3,
-                3,
-              );
-            }
+            this._damagePlayer(
+              p.damage,
+              Math.sign(p.vx || 1) * 200,
+              -200,
+              p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
+              5,
+            );
             removed = true;
             break;
           }
@@ -1075,32 +1748,173 @@ export class Game {
           x: this.player.left + 3,
           y: this.player.top + 4,
           w: this.player.w - 6,
-          h: this.player.h - 6,
+          h: this.player.bottom - this.player.top - 4,
         };
         const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };
         if (rectsOverlap(pBox, stBox)) {
           const knockDir = this.player.x >= st.x ? 1 : -1;
-          if (this.player.takeDamage(st.damage, knockDir * 290, -270)) {
-            this.sound.hurt();
-            this.camera.shake(9, 0.3);
-            this.particles.burst(this.player.cx, this.player.cy, PALETTE.curseViolet, 14, 170, 0.5, 4);
-          }
+          this._damagePlayer(
+            st.damage,
+            knockDir * 290,
+            -270,
+            PALETTE.curseViolet,
+            9,
+          );
         }
       }
     }
 
     // Spikes check on player feet
-    if (!this.player.dead && this.player.invulnTimer <= 0 && !this.player.isRolling()) {
+    if (
+      !this.player.dead &&
+      this.player.invulnTimer <= 0 &&
+      !this.player.isRolling() &&
+      this.player.sandFormTimer <= 0
+    ) {
       const txL = Math.floor((this.player.left + 4) / TILE);
       const txR = Math.floor((this.player.right - 4) / TILE);
       const tyFoot = Math.floor((this.player.y - 2) / TILE);
       for (let tx = txL; tx <= txR; tx++) {
         if (this.tomb.tileMap.isSpike(tx, tyFoot)) {
-          if (this.player.takeDamage(1, -this.player.facing * 180, -320)) {
-            this.sound.hurt();
-            this.camera.shake(5, 0.2);
-          }
+          this._damagePlayer(1, -this.player.facing * 180, -320, "#c94a38", 5);
           break;
+        }
+      }
+    }
+
+    // Drop-Shaft Bandolier (free stun-flare on entering a new room)
+    if (stats.gear.satchel === "drop_shaft_bandolier") {
+      const curRoom = this.tomb.rooms.find(
+        (r) =>
+          this.player.cx >= r.x * TILE &&
+          this.player.cx <= (r.x + r.w) * TILE &&
+          this.player.cy >= r.y * TILE &&
+          this.player.cy <= (r.y + r.h) * TILE,
+      );
+      if (curRoom && !this._visitedRooms.has(curRoom.id)) {
+        this._visitedRooms.add(curRoom.id);
+        this.sound.flareToss();
+        this.flares.push(
+          new Flare(
+            this.player.cx - this.player.facing * 14,
+            this.player.cy,
+            -this.player.facing * 90,
+            -40,
+            stats.flareStunRadius,
+            stats.flareStunDuration,
+          ),
+        );
+      }
+    }
+
+    // Oil-Soaked Funerary Lamp (Burning Trail)
+    if (
+      stats.passives.has("burning_trail") &&
+      this.player.onGround &&
+      Math.abs(this.player.vx) >= stats.moveSpeed * 0.9
+    ) {
+      this._oilTrailTimer -= dt;
+      if (this._oilTrailTimer <= 0) {
+        this._oilTrailTimer = 0.09;
+        this.groundTrails.push({
+          kind: "fire",
+          x: this.player.x - this.player.facing * 8,
+          y: this.player.y,
+          life: 2.0,
+          maxLife: 2.0,
+        });
+      }
+    }
+
+    // Update ground trails (Sun-Track speed + Burning Trail scorch)
+    let onSun = false;
+    for (let i = this.groundTrails.length - 1; i >= 0; i--) {
+      const tr = this.groundTrails[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        this.groundTrails.splice(i, 1);
+        continue;
+      }
+      if (
+        tr.kind === "sun" &&
+        Math.abs(this.player.x - tr.x) < 28 &&
+        Math.abs(this.player.y - tr.y) < 24
+      ) {
+        onSun = true;
+      } else if (tr.kind === "fire") {
+        for (const s of this.scarabs) {
+          if (
+            s.alive &&
+            s.burnCooldown <= 0 &&
+            Math.abs(s.x - tr.x) < 22 &&
+            Math.abs(s.y - tr.y) < 24
+          ) {
+            s.burnCooldown = 0.6;
+            const died = s.takeDamage(1, 0, -90);
+            if (died) this._onEnemyKilled(s);
+            else this.sound.enemyHit();
+            this.particles.floatText(s.x, s.y - s.h - 6, "-1 🔥", "#ff7f50");
+          }
+        }
+      }
+    }
+    this.player.onSunTrail = onSun;
+
+    // Update shockwaves, decoys, tetherFx & ghost hands (Haunted Satchel curse)
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      this.shockwaves[i].life -= dt;
+      if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
+    }
+    for (let i = this.decoys.length - 1; i >= 0; i--) {
+      this.decoys[i].life -= dt;
+      if (this.decoys[i].life <= 0) this.decoys.splice(i, 1);
+    }
+    for (let i = this.tetherFx.length - 1; i >= 0; i--) {
+      this.tetherFx[i].life -= dt;
+      if (this.tetherFx[i].life <= 0) this.tetherFx.splice(i, 1);
+    }
+
+    const activeCurses = this.inventory.getActiveCurseIds();
+    for (let i = this.ghostHands.length - 1; i >= 0; i--) {
+      const gh = this.ghostHands[i];
+      gh.life -= dt;
+      if (gh.hitCooldown > 0) gh.hitCooldown = Math.max(0, gh.hitCooldown - dt);
+      if (gh.life <= 0) {
+        this.ghostHands.splice(i, 1);
+        continue;
+      }
+      if (
+        activeCurses.has("haunted_satchel") &&
+        this.player.standStillTimer > 2.0 &&
+        gh.hitCooldown <= 0
+      ) {
+        gh.hitCooldown = 2.0;
+        this.player.standStillTimer = 0;
+        this._damagePlayer(1, -this.player.facing * 120, -180, PALETTE.curseViolet, 5);
+        this.particles.floatText(this.player.x, this.player.top, "HAUNTED!", PALETTE.curseViolet);
+      }
+    }
+
+    // Whispering Gold curse (mimic Stalker audio near unopened relics)
+    if (activeCurses.has("whispering_gold") && this.pickups.length > 0) {
+      this._whisperTimer -= dt;
+      if (this._whisperTimer <= 0) {
+        this._whisperTimer = 7 + Math.random() * 6;
+        const nearby = this.pickups.find(
+          (lp) =>
+            !lp.collected &&
+            Math.hypot(lp.x - this.player.cx, lp.y - this.player.cy) < 420,
+        );
+        if (nearby) {
+          this.sound.stalkerSpawn();
+          this.shockwaves.push({
+            x: nearby.x,
+            y: nearby.y - 12,
+            maxRadius: 65,
+            color: PALETTE.curseViolet,
+            life: 0.45,
+            maxLife: 0.45,
+          });
         }
       }
     }
@@ -1167,31 +1981,22 @@ export class Game {
     this._updateArrowTraps(dt, stats);
     this._updateLockedTombs(dt, stats);
 
-    // Loot pickups
+    // Loot pickups (plus Lodestone Jackal Idol magnet pull)
+    const hasMagnet = stats.passives.has("cursed_magnet");
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const item = this.pickups[i];
       item.update(dt);
       if (item.collected) continue;
-      const dist = Math.hypot(item.x - this.player.cx, item.y - 10 - this.player.cy);
+      const dx = this.player.cx - item.x;
+      const dy = this.player.cy - (item.y - 10);
+      const dist = Math.hypot(dx, dy);
+      if (hasMagnet && dist > 26 && dist < 520) {
+        const pull = 380 * dt;
+        item.x += (dx / dist) * pull;
+        item.y += (dy / dist) * pull;
+      }
       if (dist < 28) {
-        if (this.inventory.addToSatchel(item.relic)) {
-          item.collected = true;
-          this.sound.pickup();
-          this.particles.burst(
-            item.x,
-            item.y - 12,
-            item.relic.rarity === "gilded" ? PALETTE.gold : PALETTE.verdigris,
-            10,
-            130,
-            0.4,
-            3.5,
-          );
-          this.particles.floatText(
-            item.x,
-            item.y - 26,
-            item.relic.rarity === "gilded" ? "+Gilded Relic!" : "+Relic",
-            item.relic.rarity === "gilded" ? PALETTE.gold : PALETTE.verdigris,
-          );
+        if (this._collectPickup(item, stats)) {
           this.pickups.splice(i, 1);
         } else {
           this.hud.toast("Satchel full (6/6)! Press [X] or click a slot to drop an item.", "warn", 2200);
@@ -1568,6 +2373,10 @@ export class Game {
 
       // Re-apply world transform after screen-space vignette inside renderTomb
       this.camera.applyTransform(ctx);
+      const stats = this._getCurrentStats();
+      this.entityRenderer.renderGroundTrails(ctx, this.groundTrails, this.time);
+      this.entityRenderer.renderDecoys(ctx, this.decoys);
+      this.entityRenderer.renderGhostHands(ctx, this.ghostHands, this.time);
       this.entityRenderer.renderLootPickups(ctx, this.pickups, this.time);
       this.entityRenderer.renderFlares(ctx, this.flares, this.time);
       this.entityRenderer.renderGrapples(ctx, this.grapples, this.player);
@@ -1583,9 +2392,16 @@ export class Game {
           dreadIntensity,
           aimStick: this.input.getAimStick(),
           inTomb: true,
+          sandForm: this.player.sandFormTimer > 0,
+          plunging: this.player.plunging,
+          meteorReady:
+            this.player.airFallTimer > 1.0 && stats.passives.has("canopic_meteor"),
+          sliding: this.player.sliding,
         },
         this.time,
       );
+      this.entityRenderer.renderShockwaves(ctx, this.shockwaves);
+      this.entityRenderer.renderTetherFx(ctx, this.tetherFx);
       this.entityRenderer.renderParticles(ctx, this.particles);
     }
     ctx.restore();

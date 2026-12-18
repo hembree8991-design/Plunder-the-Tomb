@@ -1,5 +1,9 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 
+export function isPassiveRarity(rarity) {
+  return rarity === "gilded" || rarity === "royal" || rarity === "mythic";
+}
+
 export class Inventory {
   constructor(relicsData, gearData, strataData) {
     this.relicsData = relicsData;
@@ -42,6 +46,14 @@ export class Inventory {
       grapple: gearData.consumables.grapple.start,
     };
     this.ownedUpgrades = {};
+    this.ownedGear = new Set();
+    this.equippedGear = {
+      boots: null,
+      grapple: null,
+      pickaxe: null,
+      flares: null,
+      satchel: null,
+    };
     this.unlockedStations = new Set([
       "cleaning_station",
       "pedestal_0",
@@ -122,10 +134,15 @@ export class Inventory {
     const cleanSeconds =
       this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
     const value = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
+    const curseRate =
+      stratumDef?.curseChance || stratumDef?.testCurseChance || 0;
     const cursed =
-      Boolean(relicDef.curseEligible) &&
-      (stratumDef?.curseChance || 0) > 0 &&
-      rng() < stratumDef.curseChance;
+      Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
+    const curseList = this.relicsData.curses || [];
+    const curseDef =
+      cursed && curseList.length > 0
+        ? curseList[Math.floor(rng() * curseList.length)]
+        : null;
 
     return {
       uid: `rel_${this._nextUid++}`,
@@ -142,11 +159,16 @@ export class Inventory {
       conditionLabel: condition.label,
       value,
       category: relicDef.category,
+      group: relicDef.group || null,
       boostLabel: relicDef.boostLabel,
       effect: relicDef.effect || null,
       setTag: relicDef.setTag,
       curseEligible: Boolean(relicDef.curseEligible),
       cursed,
+      curseId: curseDef ? curseDef.id : null,
+      curseName: curseDef ? curseDef.name : null,
+      curseSeverity: curseDef ? curseDef.severity : null,
+      curseDescription: curseDef ? curseDef.description : null,
     };
   }
 
@@ -162,17 +184,21 @@ export class Inventory {
     const pool = this.relicsData.relics.filter(
       (r) => r.stratum === stratumDef.index,
     );
-    const gildedPool = pool.filter((r) => r.rarity === "gilded");
+    const passivePool = pool.filter((r) => isPassiveRarity(r.rarity));
     const commonPool = pool.filter((r) => r.rarity === "common");
 
-    const pickGilded =
-      guaranteedGilded || (gildedPool.length > 0 && rng() < gildedChance);
-    const chosenPool =
-      pickGilded && gildedPool.length > 0
-        ? gildedPool
-        : commonPool.length > 0
-          ? commonPool
-          : pool;
+    const pickPassive =
+      guaranteedGilded || (passivePool.length > 0 && rng() < gildedChance);
+    let chosenPool = commonPool.length > 0 ? commonPool : pool;
+
+    if (pickPassive && passivePool.length > 0) {
+      const tierRoll = rng();
+      const targetRarity =
+        tierRoll < 0.65 ? "gilded" : tierRoll < 0.92 ? "royal" : "mythic";
+      const tierPool = passivePool.filter((r) => r.rarity === targetRarity);
+      chosenPool = tierPool.length > 0 ? tierPool : passivePool;
+    }
+
     const def = chosenPool[Math.floor(rng() * chosenPool.length)];
     return this.createRelicInstance(def, stratumDef, rng);
   }
@@ -316,7 +342,7 @@ export class Inventory {
     const idx = this.revealedVault.findIndex((r) => r.uid === uid);
     if (idx === -1) return false;
     const relic = this.revealedVault[idx];
-    if (relic.rarity !== "gilded") return false;
+    if (!isPassiveRarity(relic.rarity)) return false;
 
     this.revealedVault.splice(idx, 1);
     this.pedestals.push(relic);
@@ -377,5 +403,78 @@ export class Inventory {
 
   hasCursedInSatchel() {
     return this.satchel.some((r) => r.cursed);
+  }
+
+  getActiveCurseIds() {
+    const ids = new Set();
+    for (const r of this.satchel) {
+      if (r?.cursed && r.curseId) ids.add(r.curseId);
+    }
+    for (const r of this.pedestals) {
+      if (r?.cursed && r.curseId) ids.add(r.curseId);
+    }
+    return ids;
+  }
+
+  crackRandomSatchelRelic(rng = Math.random) {
+    const conds = this.relicsData.conditions || [];
+    const candidates = this.satchel.filter((r) => {
+      const idx = conds.findIndex((c) => c.id === r.conditionId);
+      return idx > 0;
+    });
+    if (candidates.length === 0) return null;
+    const target = candidates[Math.floor(rng() * candidates.length)];
+    const oldIdx = conds.findIndex((c) => c.id === target.conditionId);
+    const oldLabel = target.conditionLabel;
+    const newCond = conds[oldIdx - 1];
+    target.conditionId = newCond.id;
+    target.conditionLabel = newCond.label;
+    const baseGold = this.getRelicDef(target.defId)?.baseGold ?? target.value;
+    target.value = Math.max(5, Math.round(baseGold * newCond.mult));
+    return { relic: target, oldLabel, newLabel: newCond.label };
+  }
+
+  removeHighestValueSatchelRelic() {
+    if (this.satchel.length === 0) return null;
+    let bestIdx = 0;
+    for (let i = 1; i < this.satchel.length; i++) {
+      if ((this.satchel[i].value || 0) > (this.satchel[bestIdx].value || 0)) {
+        bestIdx = i;
+      }
+    }
+    const [removed] = this.satchel.splice(bestIdx, 1);
+    return removed || null;
+  }
+
+  getKineticGearList() {
+    return this.gearData.kineticGear || [];
+  }
+
+  getKineticGearDef(id) {
+    return this.getKineticGearList().find((g) => g.id === id) || null;
+  }
+
+  buyKineticGear(id, economy) {
+    const def = this.getKineticGearDef(id);
+    if (!def) return { ok: false, reason: "invalid" };
+    if (this.ownedGear.has(id)) return { ok: false, reason: "owned", def };
+    if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
+    this.ownedGear.add(id);
+    this.equippedGear[def.slot] = def.id;
+    return { ok: true, def };
+  }
+
+  equipKineticGear(slot, id) {
+    if (!Object.prototype.hasOwnProperty.call(this.equippedGear, slot)) {
+      return false;
+    }
+    if (id === null) {
+      this.equippedGear[slot] = null;
+      return true;
+    }
+    const def = this.getKineticGearDef(id);
+    if (!def || def.slot !== slot || !this.ownedGear.has(id)) return false;
+    this.equippedGear[slot] = id;
+    return true;
   }
 }

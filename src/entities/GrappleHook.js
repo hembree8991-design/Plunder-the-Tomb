@@ -1,5 +1,5 @@
 export class GrappleHook {
-  constructor(x, y, dirX, dirY, maxRange) {
+  constructor(x, y, dirX, dirY, maxRange, opts = {}) {
     this.originX = x;
     this.originY = y;
     this.x = x;
@@ -9,6 +9,11 @@ export class GrappleHook {
     this.dirY = dirY / len;
     this.speed = 1220;
     this.maxRange = maxRange;
+
+    this.lootRadius = opts.lootRadius || 36;
+    this.hitEnemies = Boolean(opts.hitEnemies);
+    this.enemies = opts.enemies || [];
+    this.onLatchEnemy = opts.onLatchEnemy || null;
 
     this.state = "extending"; // extending | retracting | pulling_loot
     this.pulledLoot = null;
@@ -28,11 +33,25 @@ export class GrappleHook {
       for (const loot of lootPickups) {
         if (loot.collected) continue;
         const d = Math.hypot(loot.x - nextX, loot.y - 12 - nextY);
-        if (d <= 36) {
+        if (d <= this.lootRadius) {
           this.pulledLoot = loot;
           this.state = "pulling_loot";
           onGrabLoot?.(loot);
           return;
+        }
+      }
+
+      // Optional enemy latch (e.g. Serpent-Fang Grapple)
+      if (this.hitEnemies) {
+        for (const e of this.enemies) {
+          if (!e || !e.alive) continue;
+          if (Math.hypot(e.cx - nextX, e.cy - nextY) <= 26) {
+            this.x = e.cx;
+            this.y = e.cy;
+            this.dead = true;
+            this.onLatchEnemy?.(e);
+            return;
+          }
         }
       }
 

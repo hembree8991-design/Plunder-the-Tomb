@@ -8,6 +8,7 @@ export class DiveTimer {
     this.phase = 0; // 0: calm, 1: stirring, 2: approaching, 3: hunted
     this.stalkersSpawned = 0;
     this.active = false;
+    this.stallTimer = 0;
   }
 
   start(
@@ -36,14 +37,30 @@ export class DiveTimer {
     this.phase = 0;
     this.stalkersSpawned = 0;
     this.active = true;
+    this.stallTimer = 0;
+  }
+
+  stall(seconds) {
+    if (!this.active) return;
+    this.stallTimer = Math.max(this.stallTimer, Math.max(0, seconds));
+  }
+
+  advance(seconds) {
+    if (!this.active) return;
+    this.elapsed += Math.max(0, seconds);
   }
 
   stop() {
     this.active = false;
+    this.stallTimer = 0;
   }
 
   update(dt) {
     if (!this.active) return [];
+    if (this.stallTimer > 0) {
+      this.stallTimer = Math.max(0, this.stallTimer - dt);
+      return [];
+    }
     this.elapsed += dt;
     const events = [];
     const ratio = this.elapsed / this.duration;

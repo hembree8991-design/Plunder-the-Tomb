@@ -3,7 +3,13 @@ export class PlayerStats {
     this.gearData = gearData;
   }
 
-  compute({ ownedUpgrades = {}, pedestals = [], inTomb = false } = {}) {
+  compute({
+    ownedUpgrades = {},
+    pedestals = [],
+    equippedGear = {},
+    inTomb = false,
+    satchelSlotsUsed = 0,
+  } = {}) {
     let moveSpeedPct = 0;
     let tombMoveSpeedPct = 0;
     let jumpVelocityPct = 0;
@@ -16,6 +22,7 @@ export class PlayerStats {
     let theftReductionPct = 0;
     let puzzleShowMult = 1;
     let extraDiveSeconds = 0;
+    const passives = new Set();
 
     for (const upgradeDef of this.gearData.upgrades) {
       const tierNum = ownedUpgrades[upgradeDef.id] || 0;
@@ -49,8 +56,25 @@ export class PlayerStats {
       if (fx.puzzleShowPct) puzzleShowMult += fx.puzzleShowPct;
       if (fx.tileLitPct) puzzleShowMult += fx.tileLitPct;
       if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
+      if (fx.passive) passives.add(fx.passive);
     }
 
+    if (equippedGear?.boots === "khepri_spring_straps") {
+      extraJumps += 1;
+    }
+    if (inTomb && passives.has("light_footed_greed")) {
+      const emptySlots = Math.max(0, 6 - satchelSlotsUsed);
+      tombMoveSpeedPct += emptySlots * 0.08;
+    }
+
+    let maxFallSpeed = 780;
+    let plungeRadiusBonus = 0;
+    if (equippedGear?.satchel === "heavy_haul_rig") {
+      maxFallSpeed += satchelSlotsUsed * 65;
+      plungeRadiusBonus = Math.min(140, satchelSlotsUsed * 16);
+    }
+
+    const grappleRange = equippedGear?.grapple === "avarice_hook" ? 490 : 350;
     const totalMoveMult = 1 + moveSpeedPct + (inTomb ? tombMoveSpeedPct : 0);
 
     return {
@@ -62,7 +86,8 @@ export class PlayerStats {
       extraJumps,
       extraRolls,
       gravity: 1350,
-      maxFallSpeed: 780,
+      maxFallSpeed,
+      plungeRadiusBonus,
       maxHp: 5,
       pickaxeDamage: 1,
       pickaxeKnockback: Math.round(350 * (1 + pickaxeKnockbackPct)),
@@ -73,7 +98,7 @@ export class PlayerStats {
       rollSpeed: Math.round(500 * (1 + moveSpeedPct * 0.4)),
       rollDuration: 0.24,
       rollCooldown: 0.65,
-      grappleRange: 350,
+      grappleRange,
       grappleSpeed: 780,
       cleanSpeedMult: 1 + cleanSpeedPct,
       cleanSpeedPct,
@@ -82,6 +107,8 @@ export class PlayerStats {
       puzzleShowMult,
       tileLitMult: puzzleShowMult,
       extraDiveSeconds,
+      gear: { ...equippedGear },
+      passives,
     };
   }
 }

@@ -74,5 +74,127 @@
         }
       ]
     }
+  ],
+  "kineticGear": [
+    {
+      "id": "ras_plunge_greaves",
+      "name": "Ra’s Plunge Greaves",
+      "slot": "boots",
+      "tier": "Legendary",
+      "cost": 800,
+      "description": "Hold Down in mid-air to rocket downward as a solar comet; landing triggers a shockwave and a dash-cancel hop."
+    },
+    {
+      "id": "sand_skimmer_boots",
+      "name": "Sand-Skimmer Boots",
+      "slot": "boots",
+      "tier": "Masterwork",
+      "cost": 450,
+      "description": "Sprinting builds a sand cushion; keep full momentum off ledges, slide under projectiles, and auto-vault low obstacles."
+    },
+    {
+      "id": "khepri_spring_straps",
+      "name": "Khepri Spring-Straps",
+      "slot": "boots",
+      "tier": "Fine",
+      "cost": 250,
+      "description": "Grants a double-jump; stomping an enemy's head launches you at double height and resets dodge-roll cooldown."
+    },
+    {
+      "id": "jackal_stride_boots",
+      "name": "Jackal-Stride Boots",
+      "slot": "boots",
+      "tier": "Masterwork",
+      "cost": 420,
+      "description": "Dodge-rolling through an enemy snaps you behind them with a 1.5s sprint burst."
+    },
+    {
+      "id": "serpent_fang_grapple",
+      "name": "Serpent-Fang Grapple",
+      "slot": "grapple",
+      "tier": "Masterwork",
+      "cost": 480,
+      "description": "Fire downward into enemies or floors to yank yourself straight down into a high-speed dive-kick."
+    },
+    {
+      "id": "linen_whip_grapple",
+      "name": "Linen-Whip Grapple",
+      "slot": "grapple",
+      "tier": "Fine",
+      "cost": 280,
+      "description": "Ceiling latches grant a heavy horizontal slingshot boost on release; trailing linen whips and stuns pursuers."
+    },
+    {
+      "id": "avarice_hook",
+      "name": "Avarice Hook",
+      "slot": "grapple",
+      "tier": "Legendary",
+      "cost": 750,
+      "description": "Grapple directly onto distant relics to yank them into your satchel mid-flight without slowing down."
+    },
+    {
+      "id": "pogo_pick",
+      "name": "Pogo-Pick",
+      "slot": "pickaxe",
+      "tier": "Fine",
+      "cost": 220,
+      "description": "Swinging downward in mid-air bounces you off enemies and floor spikes."
+    },
+    {
+      "id": "khamsin_crowbar",
+      "name": "Khamsin Crowbar",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 400,
+      "description": "Swinging while sprinting fires a forward wind gust that propels you across gaps like an air-dash."
+    },
+    {
+      "id": "bowling_bash_pickaxe",
+      "name": "Bowling-Bash Pickaxe",
+      "slot": "pickaxe",
+      "tier": "Masterwork",
+      "cost": 380,
+      "description": "Knocking an enemy launches them like a billiard ball; slamming into another enemy shatters both and grants a speed surge."
+    },
+    {
+      "id": "brimstone_hop_flares",
+      "name": "Brimstone-Hop Flares",
+      "slot": "flares",
+      "tier": "Fine",
+      "cost": 180,
+      "description": "Toss straight down at your feet to rocket-jump upward while blasting nearby enemies away."
+    },
+    {
+      "id": "sun_track_flares",
+      "name": "Sun-Track Flares",
+      "slot": "flares",
+      "tier": "Masterwork",
+      "cost": 320,
+      "description": "Skips across the floor leaving a glowing gold trail; sprinting on the trail grants +30% movement speed."
+    },
+    {
+      "id": "eclipse_breaker_flares",
+      "name": "Eclipse-Breaker Flares",
+      "slot": "flares",
+      "tier": "Legendary",
+      "cost": 650,
+      "description": "Fires in a fast, flat line; detonating stuns all enemies in the room and stalls the hidden tomb timer by 3 seconds."
+    },
+    {
+      "id": "heavy_haul_rig",
+      "name": "Heavy-Haul Rig",
+      "slot": "satchel",
+      "tier": "Masterwork",
+      "cost": 400,
+      "description": "Each filled satchel slot increases terminal fall speed, making downward plunges faster with wider impact shockwaves."
+    },
+    {
+      "id": "drop_shaft_bandolier",
+      "name": "Drop-Shaft Bandolier",
+      "slot": "satchel",
+      "tier": "Fine",
+      "cost": 260,
+      "description": "Automatically pops a free stun-flare behind you whenever you drop into a new room."
+    }
   ]
 }

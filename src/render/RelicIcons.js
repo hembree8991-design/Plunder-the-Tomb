@@ -53,6 +53,90 @@ const ICON_BODIES = {
     <rect x="40" y="34" width="6" height="17" rx="2.5" transform="rotate(-38 40 34)" fill="#8c5a2b" stroke="#1e1610" stroke-width="2.2"/>
     <circle cx="51" cy="49" r="3" fill="#f2c94c" stroke="#1e1610" stroke-width="1.8"/>
   `,
+  embalmers_bandage_spool: `
+    <rect x="16" y="13" width="32" height="7" rx="2" fill="#8c5a2b" stroke="#1e1610" stroke-width="2.2"/>
+    <rect x="16" y="44" width="32" height="7" rx="2" fill="#8c5a2b" stroke="#1e1610" stroke-width="2.2"/>
+    <rect x="20" y="20" width="24" height="24" fill="#efe0c0" stroke="#1e1610" stroke-width="2.2"/>
+    <path d="M20 26 H44 M20 32 H44 M20 38 H44" stroke="#b59d78" stroke-width="2"/>
+    <path d="M44 35 Q54 36 53 48" fill="none" stroke="#efe0c0" stroke-width="4" stroke-linecap="round"/>
+  `,
+  gilded_scarab_brooch: `
+    <ellipse cx="32" cy="34" rx="14" ry="18" fill="#f2c94c" stroke="#1e1610" stroke-width="2.4"/>
+    <path d="M18 32 H46 M32 28 V52" stroke="#1e1610" stroke-width="2"/>
+    <path d="M18 24 L11 20 M16 34 L9 34 M18 44 L12 49 M46 24 L53 20 M48 34 L55 34 M46 44 L52 49" stroke="#8c5a2b" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="32" cy="21" r="5" fill="#4db6ac" stroke="#1e1610" stroke-width="1.8"/>
+  `,
+  hourglass_of_dunes: `
+    <rect x="17" y="10" width="30" height="5" rx="2" fill="#d9a13b" stroke="#1e1610" stroke-width="2.2"/>
+    <rect x="17" y="49" width="30" height="5" rx="2" fill="#d9a13b" stroke="#1e1610" stroke-width="2.2"/>
+    <path d="M20 15 L44 15 L34 31 L44 49 L20 49 L30 31 Z" fill="#d6eaf8" stroke="#1e1610" stroke-width="2.2" stroke-linejoin="round"/>
+    <polygon points="24,49 40,49 32,37" fill="#e5a23c"/>
+    <polygon points="25,18 39,18 32,27" fill="#f3c169"/>
+  `,
+  sky_barge_amulet: `
+    <path d="M12 36 Q32 52 52 36 L46 46 Q32 56 18 46 Z" fill="#f2c94c" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+    <circle cx="32" cy="27" r="10" fill="#e5a23c" stroke="#1e1610" stroke-width="2.2"/>
+    <path d="M16 36 L26 29 M48 36 L38 29" stroke="#4db6ac" stroke-width="2.6" stroke-linecap="round"/>
+  `,
+  amber_canopic_jar: `
+    <path d="M22 24 H42 L39 52 H25 Z" fill="#d97706" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M24 18 C24 10, 40 10, 40 18 L43 24 H21 Z" fill="#f2c94c" stroke="#1e1610" stroke-width="2.2"/>
+    <path d="M24 34 H40 M25 42 H39" stroke="#f8dc81" stroke-width="2"/>
+  `,
+  sandstone_ka_statuette: `
+    <rect x="20" y="48" width="24" height="7" rx="2" fill="#9e825a" stroke="#1e1610" stroke-width="2.2"/>
+    <rect x="25" y="25" width="14" height="23" rx="3" fill="#d4b483" stroke="#1e1610" stroke-width="2.2"/>
+    <circle cx="32" cy="18" r="6" fill="#d4b483" stroke="#1e1610" stroke-width="2.2"/>
+    <path d="M18 12 V20 H25 M46 12 V20 H39" fill="none" stroke="#f2c94c" stroke-width="2.6" stroke-linecap="round"/>
+  `,
+  oil_soaked_lamp: `
+    <path d="M14 38 C14 30, 44 30, 50 38 C46 48, 20 48, 14 38 Z" fill="#b87e52" stroke="#1e1610" stroke-width="2.4"/>
+    <path d="M14 36 C8 30, 10 24, 16 26" fill="none" stroke="#8c5a2b" stroke-width="3" stroke-linecap="round"/>
+    <path d="M49 34 Q55 23 50 16 Q45 23 48 34 Z" fill="#ff7f50" stroke="#e5a23c" stroke-width="1.6"/>
+    <circle cx="50" cy="27" r="3" fill="#fff3b0"/>
+  `,
+  charioteers_rein_clasp: `
+    <circle cx="24" cy="30" r="11" fill="none" stroke="#f2c94c" stroke-width="5"/>
+    <circle cx="24" cy="30" r="11" fill="none" stroke="#1e1610" stroke-width="1.8"/>
+    <circle cx="40" cy="34" r="11" fill="none" stroke="#c0392b" stroke-width="5"/>
+    <circle cx="40" cy="34" r="11" fill="none" stroke="#1e1610" stroke-width="1.8"/>
+    <rect x="28" y="27" width="8" height="10" rx="2" fill="#e5a23c" stroke="#1e1610" stroke-width="2"/>
+  `,
+  ivory_rib_dagger: `
+    <path d="M48 12 L26 36 L20 30 L48 12 Z" fill="#f7f1e3" stroke="#1e1610" stroke-width="2.2" stroke-linejoin="round"/>
+    <line x1="16" y1="26" x2="30" y2="40" stroke="#8c5a2b" stroke-width="4" stroke-linecap="round"/>
+    <line x1="12" y1="48" x2="22" y2="38" stroke="#4a2518" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="11" cy="49" r="3" fill="#f2c94c" stroke="#1e1610" stroke-width="1.6"/>
+  `,
+  crimson_ankh_tether: `
+    <circle cx="32" cy="19" r="8" fill="none" stroke="#c0392b" stroke-width="5"/>
+    <circle cx="32" cy="19" r="8" fill="none" stroke="#1e1610" stroke-width="1.8"/>
+    <line x1="20" y1="31" x2="44" y2="31" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/>
+    <line x1="32" y1="27" x2="32" y2="52" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="32" cy="31" r="3" fill="#f2c94c" stroke="#1e1610" stroke-width="1.5"/>
+  `,
+  pharaohs_prism_lens: `
+    <polygon points="32,10 52,48 12,48" fill="#5dade2" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+    <polygon points="32,16 44,44 20,44" fill="#a29bfe" opacity="0.65"/>
+    <line x1="32" y1="10" x2="32" y2="48" stroke="#f2c94c" stroke-width="2"/>
+    <circle cx="32" cy="34" r="4" fill="#ffffff"/>
+  `,
+  feather_of_maat: `
+    <path d="M18 50 Q22 22 46 12 Q44 36 22 46 Z" fill="#4db6ac" stroke="#1e1610" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M16 52 Q28 32 45 14" fill="none" stroke="#f2c94c" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M27 25 L35 28 M23 33 L32 36" stroke="#e6cfa8" stroke-width="1.6"/>
+  `,
+  golden_ushabti: `
+    <path d="M24 22 C24 14, 40 14, 40 22 L38 52 H26 Z" fill="#f2c94c" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+    <circle cx="32" cy="21" r="6" fill="#f8dc81" stroke="#1e1610" stroke-width="1.8"/>
+    <path d="M26 30 L32 35 L38 30 M26 40 H38" stroke="#8c5a2b" stroke-width="2" fill="none"/>
+  `,
+  lodestone_jackal_idol: `
+    <path d="M22 48 L24 26 L21 12 L28 20 L36 20 L43 12 L40 26 L42 48 Z" fill="#4a235a" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+    <circle cx="28" cy="26" r="2.2" fill="#e74c3c"/>
+    <circle cx="36" cy="26" r="2.2" fill="#e74c3c"/>
+    <path d="M16 32 Q12 36 16 40 M48 32 Q52 36 48 40" fill="none" stroke="#5dade2" stroke-width="2.2" stroke-linecap="round"/>
+  `,
   terracotta_shard: `
     <polygon points="18,16 44,12 49,33 37,51 16,44 21,28" fill="#c7714a" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M22 25 L39 22 M20 35 L42 31" stroke="#7d3b22" stroke-width="2" stroke-linecap="round"/>

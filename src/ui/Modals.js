@@ -1,4 +1,19 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
+import { isPassiveRarity } from "../systems/Inventory.js";
+
+function rarityLabel(rarity) {
+  if (rarity === "mythic") return "✦ MYTHIC";
+  if (rarity === "royal") return "★★ ROYAL";
+  if (rarity === "gilded") return "★ GILDED";
+  return "COMMON";
+}
+
+function rarityClass(rarity, prefix = "rarity") {
+  if (rarity === "mythic" || rarity === "royal" || rarity === "gilded") {
+    return `${prefix}-${rarity}`;
+  }
+  return `${prefix}-common`;
+}
 
 export class Modals {
   constructor(modalLayer, { economy, inventory, playerStats, sound, hud, onStateChange }) {
@@ -178,7 +193,7 @@ export class Modals {
     if (!relic) return;
 
     this._packSessionCards.push({ relic, justFlipped: true });
-    if (relic.rarity === "gilded") {
+    if (isPassiveRarity(relic.rarity)) {
       this.sound.revealGilded();
     } else {
       this.sound.revealCommon();
@@ -190,15 +205,15 @@ export class Modals {
   _revealAllInPack() {
     if (this.inventory.unknownChest.length === 0) return;
     this.sound.packOpen();
-    let anyGilded = false;
+    let anyPassive = false;
     while (this.inventory.unknownChest.length > 0) {
       const r = this.inventory.revealNextUnknown();
       if (r) {
-        if (r.rarity === "gilded") anyGilded = true;
+        if (isPassiveRarity(r.rarity)) anyPassive = true;
         this._packSessionCards.push({ relic: r, justFlipped: true });
       }
     }
-    if (anyGilded) this.sound.revealGilded();
+    if (anyPassive) this.sound.revealGilded();
     else this.sound.revealCommon();
     this._renderIdentifier();
     this.onStateChange?.();
@@ -224,14 +239,16 @@ export class Modals {
 
       const revealedCards = flipped
         .map(({ relic, justFlipped }) => {
-          const isGilded = relic.rarity === "gilded";
+          const curseLine = relic.cursed
+            ? `<div class="badge-curse">☠ ${relic.curseName}: ${relic.curseDescription}</div>`
+            : `<div class="reveal-tags">${relic.setTag} • Curse: Safe</div>`;
           return `
-            <div class="reveal-card ${isGilded ? "rarity-gilded" : "rarity-common"} ${justFlipped ? "card-flip-in" : ""}">
-              <div class="reveal-rarity">${isGilded ? "★ GILDED" : "COMMON"} • ${relic.conditionLabel}</div>
+            <div class="reveal-card ${rarityClass(relic.rarity, "rarity")} ${justFlipped ? "card-flip-in" : ""}">
+              <div class="reveal-rarity">${rarityLabel(relic.rarity)} • ${relic.conditionLabel}</div>
               <div class="reveal-icon">${getRelicIconSvg(relic.defId, { state: "revealed", size: 64 })}</div>
               <div class="reveal-name">${relic.name}</div>
               <div class="reveal-value">${relic.value}g</div>
-              <div class="reveal-tags">${relic.setTag} • Curse: Safe (0%)</div>
+              ${curseLine}
               ${
                 relic.boostLabel
                   ? `<div class="reveal-boost">Plinth Buff: ${relic.boostLabel}</div>`
@@ -339,18 +356,28 @@ export class Modals {
 
     const plinthCards = slotCards.join("");
 
-    const gildedVault = this.inventory.revealedVault.filter((r) => r.rarity === "gilded");
+    const passiveVault = this.inventory.revealedVault.filter((r) => isPassiveRarity(r.rarity));
     const listHtml =
-      gildedVault.length === 0
-        ? `<div class="empty-state"><p>No unmounted Gilded relics in your vault.</p><p class="muted">Reveal Gilded relics at the Identifier Desk to mount them here.</p></div>`
-        : gildedVault
-            .map(
-              (r) => `
-              <div class="vault-row gilded-row">
+      passiveVault.length === 0
+        ? `<div class="empty-state"><p>No unmounted Gilded, Royal, or Mythic relics in your vault.</p><p class="muted">Reveal passive relics at the Identifier Desk to mount them here.</p></div>`
+        : passiveVault
+            .map((r) => {
+              const rowCls =
+                r.rarity === "mythic"
+                  ? "mythic-row"
+                  : r.rarity === "royal"
+                    ? "royal-row"
+                    : "gilded-row";
+              const curseTag = r.cursed
+                ? `<div class="badge-curse">☠ ${r.curseName}: ${r.curseDescription}</div>`
+                : "";
+              return `
+              <div class="vault-row ${rowCls}">
                 ${getRelicIconSvg(r.defId, { state: "revealed", size: 42 })}
                 <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge-gold">${r.conditionLabel}</span></div>
+                  <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
                   <div class="reveal-boost">${r.boostLabel}</div>
+                  ${curseTag}
                 </div>
                 <div class="vault-actions">
                   <button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" ${hasOpenSlot ? "" : "disabled"} type="button">
@@ -358,14 +385,14 @@ export class Modals {
                   </button>
                 </div>
               </div>
-            `,
-            )
+            `;
+            })
             .join("");
 
     this._showFrame(
       `Relic Display Pedestals (${mountedCount}/${max} Active)`,
-      "Mount Gilded relics for permanent stacked passive buffs. Buy extra pedestals with Gold.",
-      `<div class="plinth-grid">${plinthCards}</div><h4 class="section-sub">Revealed Gilded Relics</h4><div class="vault-list">${listHtml}</div>`,
+      "Mount Gilded, Royal, or Mythic relics for permanent stacked passive buffs. Buy extra pedestals with Gold.",
+      `<div class="plinth-grid">${plinthCards}</div><h4 class="section-sub">Revealed Passive Relics</h4><div class="vault-list">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
@@ -436,22 +463,34 @@ export class Modals {
         tabBody = `<div class="empty-state"><p>No identified relics ready to sell.</p><p class="muted">Clean and reveal your plunder at the Compound first.</p></div>`;
       } else {
         const rows = items
-          .map(
-            (r) => `
-            <div class="vault-row ${r.rarity === "gilded" ? "gilded-row" : ""}">
+          .map((r) => {
+            const rowCls =
+              r.rarity === "mythic"
+                ? "mythic-row"
+                : r.rarity === "royal"
+                  ? "royal-row"
+                  : r.rarity === "gilded"
+                    ? "gilded-row"
+                    : "";
+            const curseTag = r.cursed
+              ? `<div class="badge-curse">☠ ${r.curseName}: ${r.curseDescription}</div>`
+              : "";
+            return `
+            <div class="vault-row ${rowCls}">
               ${getRelicIconSvg(r.defId, { state: "revealed", size: 42 })}
               <div class="vault-info">
-                <div><b>${r.name}</b> <span class="badge">${r.conditionLabel}</span></div>
+                <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
                 ${
                   r.boostLabel
-                    ? `<div class="warn-keep">Gilded Passive: ${r.boostLabel} (Keep for pedestals or sell!)</div>`
+                    ? `<div class="warn-keep">${r.boostLabel} (Keep for pedestals or sell!)</div>`
                     : `<div class="muted">${r.setTag} • Common Find</div>`
                 }
+                ${curseTag}
               </div>
               <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">Sell +${r.value}g</button>
             </div>
-          `,
-          )
+          `;
+          })
           .join("");
 
         tabBody = `
@@ -506,11 +545,52 @@ export class Modals {
         })
         .join("");
 
+      const kineticSlots = [
+        { key: "boots", label: "Boots" },
+        { key: "grapple", label: "Grapple" },
+        { key: "pickaxe", label: "Pickaxe" },
+        { key: "flares", label: "Flares" },
+        { key: "satchel", label: "Satchel" },
+      ];
+      const allKinetic = this.inventory.getKineticGearList();
+      const kineticHtml = kineticSlots
+        .map((slot) => {
+          const items = allKinetic.filter((g) => g.slot === slot.key);
+          const equippedId = this.inventory.equippedGear[slot.key];
+          const cards = items
+            .map((g) => {
+              const owned = this.inventory.ownedGear.has(g.id);
+              const equipped = equippedId === g.id;
+              const canBuy = !owned && this.economy.canAfford(g.cost);
+              const tierCls = `badge-tier-${g.tier.toLowerCase()}`;
+              let actionBtn = "";
+              if (equipped) {
+                actionBtn = `<button class="btn btn-sm" data-equip-kgear="${slot.key}:" type="button">Equipped ✓ (Unequip)</button>`;
+              } else if (owned) {
+                actionBtn = `<button class="btn btn-gold btn-sm" data-equip-kgear="${slot.key}:${g.id}" type="button">Equip</button>`;
+              } else {
+                actionBtn = `<button class="btn btn-gold btn-sm" data-buy-kgear="${g.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${g.cost}g)</button>`;
+              }
+              return `
+                <div class="shop-card ${equipped ? "gilded-row" : ""}">
+                  <div class="shop-title">${g.name} <span class="badge ${tierCls}">${g.tier}</span></div>
+                  <div class="muted">${g.description}</div>
+                  ${actionBtn}
+                </div>
+              `;
+            })
+            .join("");
+          return `<div class="gear-slot-heading">${slot.label}</div><div class="shop-grid">${cards}</div>`;
+        })
+        .join("");
+
       tabBody = `
         <h4 class="section-sub">Expedition Consumables</h4>
         <div class="shop-grid">${consHtml}</div>
         <h4 class="section-sub">Mobility & Gear Upgrades</h4>
         <div class="shop-grid">${upgHtml}</div>
+        <h4 class="section-sub">Kinetic Expedition Gear (Equip 1 per Slot)</h4>
+        ${kineticHtml}
       `;
     }
 
@@ -601,6 +681,33 @@ export class Modals {
         }
       });
     });
+
+    this.modalLayer.querySelectorAll("[data-buy-kgear]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-buy-kgear");
+        const res = this.inventory.buyKineticGear(id, this.economy);
+        if (res.ok) {
+          this.sound.revealGilded();
+          this.hud.toast(`Purchased & equipped ${res.def.name}!`, "good");
+          this._renderMarket();
+          this.onStateChange?.();
+        } else {
+          this.sound.error();
+        }
+      });
+    });
+
+    this.modalLayer.querySelectorAll("[data-equip-kgear]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = btn.getAttribute("data-equip-kgear") || "";
+        const [slot, id] = raw.split(":");
+        if (this.inventory.equipKineticGear(slot, id || null)) {
+          this.sound.pickup();
+          this._renderMarket();
+          this.onStateChange?.();
+        }
+      });
+    });
   }
 
   openExtractionSummary(bankedList, divesCompleted) {
@@ -610,14 +717,30 @@ export class Modals {
       bankedList.length === 0
         ? `<p class="muted">You escaped empty-handed, but alive to dive again.</p>`
         : `<div class="summary-grid">${bankedList
-            .map(
-              (r) => `
-              <div class="summary-chip ${r.rarity === "gilded" ? "chip-gilded" : ""}">
+            .map((r) => {
+              const chipCls =
+                r.rarity === "mythic"
+                  ? "chip-mythic"
+                  : r.rarity === "royal"
+                    ? "chip-royal"
+                    : r.rarity === "gilded"
+                      ? "chip-gilded"
+                      : "";
+              const label =
+                r.rarity === "mythic"
+                  ? "Mythic Find"
+                  : r.rarity === "royal"
+                    ? "Royal Find"
+                    : r.rarity === "gilded"
+                      ? "Gilded Find"
+                      : "Dirty Relic";
+              return `
+              <div class="summary-chip ${chipCls}">
                 ${getRelicIconSvg(r.defId, { state: "dirty", size: 36 })}
-                <span>${r.rarity === "gilded" ? "Gilded Find" : "Dirty Relic"}</span>
+                <span>${label}</span>
               </div>
-            `,
-            )
+            `;
+            })
             .join("")}</div>`;
 
     this._showFrame(

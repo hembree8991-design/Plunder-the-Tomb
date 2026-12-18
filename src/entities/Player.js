@@ -49,6 +49,18 @@ export class Player {
     this.animState = "idle";
     this.throwTimer = 0;
     this.dead = false;
+
+    this.plunging = false;
+    this.plungeHoldTimer = 0;
+    this.plungeHopTimer = 0;
+    this.skimCharge = 0;
+    this.sliding = false;
+    this.sprintBurstTimer = 0;
+    this.sandFormTimer = 0;
+    this.onSunTrail = false;
+    this.airFallTimer = 0;
+    this.standStillTimer = 0;
+    this.rollHitIds = new Set();
   }
 
   get cx() {
@@ -68,7 +80,7 @@ export class Player {
   }
 
   get top() {
-    return this.y - this.h;
+    return this.sliding ? this.y - 20 : this.y - this.h;
   }
 
   get bottom() {
@@ -107,6 +119,18 @@ export class Player {
     this.animState = "idle";
     this.throwTimer = 0;
     this.dead = false;
+
+    this.plunging = false;
+    this.plungeHoldTimer = 0;
+    this.plungeHopTimer = 0;
+    this.skimCharge = 0;
+    this.sliding = false;
+    this.sprintBurstTimer = 0;
+    this.sandFormTimer = 0;
+    this.onSunTrail = false;
+    this.airFallTimer = 0;
+    this.standStillTimer = 0;
+    this.rollHitIds.clear();
   }
 
   isRolling() {
@@ -114,7 +138,14 @@ export class Player {
   }
 
   takeDamage(amount, knockX = 0, knockY = -220) {
-    if (this.dead || this.invulnTimer > 0 || this.rollTimer > 0) return false;
+    if (
+      this.dead ||
+      this.invulnTimer > 0 ||
+      this.rollTimer > 0 ||
+      this.sandFormTimer > 0
+    ) {
+      return false;
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnTimer = 1.05;
     this.grappleZip = null;
@@ -170,6 +201,19 @@ export class Player {
     if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     if (this.jumpBufferTimer > 0)
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    if (this.plungeHopTimer > 0)
+      this.plungeHopTimer = Math.max(0, this.plungeHopTimer - dt);
+    if (this.sprintBurstTimer > 0)
+      this.sprintBurstTimer = Math.max(0, this.sprintBurstTimer - dt);
+    if (this.sandFormTimer > 0)
+      this.sandFormTimer = Math.max(0, this.sandFormTimer - dt);
+
+    const effectiveMoveSpeed =
+      stats.moveSpeed *
+      (this.sprintBurstTimer > 0 ? 1.4 : 1) *
+      (this.onSunTrail ? 1.3 : 1);
+    const hasSkimmer = stats.gear?.boots === "sand_skimmer_boots";
+    const hasPlungeGreaves = stats.gear?.boots === "ras_plunge_greaves";
 
     const moveLeft =
       input.anyDown(["KeyA", "ArrowLeft"]) || Boolean(input.gpDown?.("left"));
@@ -201,19 +245,34 @@ export class Player {
       this.grappleZip = null;
       this.shotgunHoldTimer = 0;
       this.shootTimer = 0;
+      this.plunging = false;
+      this.rollHitIds.clear();
       this.rollTimer = stats.rollDuration;
       this.rollCooldownTimer = stats.rollCooldown;
       this.rollsLeft -= 1;
       const rollDir = moveDir !== 0 ? moveDir : this.facing;
       this.facing = rollDir;
       this.vx = rollDir * stats.rollSpeed;
-      if (this.vy > 0) this.vy *= 0.3;
+      if (this.plungeHopTimer > 0) {
+        this.vy = stats.jumpVelocity * 0.65;
+        this.plungeHopTimer = 0;
+      } else if (this.vy > 0) {
+        this.vy *= 0.3;
+      }
       callbacks.onRoll?.(this);
     }
 
     // Jump buffering & drop-through one-way platform
     if (jumpPressed) {
-      if (holdingDown && this.onGround && mode === "TOMB") {
+      if (this.plungeHopTimer > 0) {
+        this.vy = stats.jumpVelocity * 0.9;
+        this.vx = this.facing * 420;
+        this.onGround = false;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        this.plungeHopTimer = 0;
+        callbacks.onJump?.(this, true);
+      } else if (holdingDown && this.onGround && mode === "TOMB") {
         this.dropThroughTimer = 0.22;
         this.onGround = false;
         this.coyoteTimer = 0;
@@ -231,26 +290,42 @@ export class Player {
       const dist = Math.hypot(dx, dy);
 
       if (jumpPressed) {
+        const endedZip = this.grappleZip;
         this.grappleZip = null;
         this.vy = stats.jumpVelocity * 0.82;
         this.airJumpsLeft = stats.extraJumps;
         callbacks.onJump?.(this, false);
+        callbacks.onGrappleRelease?.(this, endedZip, true);
       } else if (dist < 28 || this.grappleZip.timer <= 0) {
+        const endedZip = this.grappleZip;
         this.grappleZip = null;
         this.vx *= 0.55;
-        this.vy = Math.min(this.vy, -120);
+        this.vy = endedZip.diveKick ? Math.max(this.vy, 520) : Math.min(this.vy, -120);
+        callbacks.onGrappleRelease?.(this, endedZip, false);
       } else {
-        this.vx = (dx / dist) * stats.grappleSpeed;
-        this.vy = (dy / dist) * stats.grappleSpeed;
+        const zipSpeed = stats.grappleSpeed * (this.grappleZip.diveKick ? 1.25 : 1);
+        this.vx = (dx / dist) * zipSpeed;
+        this.vy = (dy / dist) * zipSpeed;
       }
     } else if (this.rollTimer > 0) {
       this.rollTimer = Math.max(0, this.rollTimer - dt);
+      this.sliding = false;
       this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
     } else {
+      // Sand-Skimmer Boots charge & slide
+      if (hasSkimmer && this.onGround && Math.abs(this.vx) >= effectiveMoveSpeed * 0.72) {
+        this.skimCharge = Math.min(1, this.skimCharge + dt / 0.45);
+      } else if (!hasSkimmer || (this.onGround && Math.abs(this.vx) < effectiveMoveSpeed * 0.35)) {
+        this.skimCharge = Math.max(0, this.skimCharge - dt * 2.5);
+      }
+      this.sliding = Boolean(
+        hasSkimmer && this.onGround && holdingDown && moveDir !== 0 && this.skimCharge >= 0.45,
+      );
+
       // Standard horizontal motion
       const accel = this.onGround ? 2400 : 1550;
-      const decel = this.onGround ? 2600 : 900;
-      const targetVx = moveDir * stats.moveSpeed;
+      const decel = this.onGround ? 2600 : hasSkimmer && this.skimCharge >= 0.7 ? 120 : 900;
+      const targetVx = moveDir * effectiveMoveSpeed * (this.sliding ? 1.15 : 1);
 
       if (moveDir !== 0) {
         if (this.vx < targetVx) {
@@ -287,8 +362,26 @@ export class Player {
         this.vy *= 0.54;
       }
 
+      // Ra's Plunge Greaves solar comet dive
+      if (
+        mode === "TOMB" &&
+        hasPlungeGreaves &&
+        !this.onGround &&
+        holdingDown
+      ) {
+        this.plungeHoldTimer += dt;
+        if (this.plungeHoldTimer >= 0.08) {
+          this.plunging = true;
+          this.vy = Math.max(this.vy, stats.maxFallSpeed * 1.45);
+          this.vx *= Math.max(0, 1 - dt * 8);
+        }
+      } else if (!holdingDown) {
+        this.plungeHoldTimer = 0;
+      }
+
       // Gravity
-      this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
+      const fallCap = this.plunging ? stats.maxFallSpeed * 1.45 : stats.maxFallSpeed;
+      this.vy = Math.min(fallCap, this.vy + stats.gravity * dt);
     }
 
     // Combat & tools in TOMB mode
@@ -372,7 +465,11 @@ export class Player {
         this.swingTimer = 0.18;
         this.swingCooldownTimer = 0.28;
         this.swingHitIds.clear();
-        callbacks.onSwing?.(this);
+        callbacks.onSwing?.(this, {
+          isSprinting:
+            Math.abs(this.vx) >= effectiveMoveSpeed * 0.72 ||
+            this.sprintBurstTimer > 0,
+        });
       }
 
       // Toss Flare (Q or LB/LT)
@@ -382,7 +479,9 @@ export class Player {
       ) {
         const aimStick = input.getAimStick?.();
         let dir;
-        if (aimStick) {
+        if (holdingDown) {
+          dir = { x: 0, y: 1 };
+        } else if (aimStick) {
           dir = { x: aimStick.x, y: aimStick.y };
         } else if (this.aimTarget) {
           const dx = this.aimTarget.cx - this.cx;
@@ -411,7 +510,9 @@ export class Player {
       ) {
         const aimStick = input.getAimStick?.();
         let dir;
-        if (aimStick) {
+        if (holdingDown) {
+          dir = { x: this.facing * 0.25, y: 0.97 };
+        } else if (aimStick) {
           dir = { x: aimStick.x, y: aimStick.y };
         } else {
           const fx = this.facing * 0.72;
@@ -430,20 +531,39 @@ export class Player {
       this.swingTimer = Math.max(0, this.swingTimer - dt);
     }
 
+    // Track airborne fall time before landing & standing still timer
+    if (!this.onGround && !this.grappleZip && this.vy > 120) {
+      this.airFallTimer += dt;
+    } else if (this.grappleZip || this.vy <= 0) {
+      this.airFallTimer = 0;
+    }
+
     // Move & collide
     const wasOnGround = this.onGround;
     if (mode === "SURFACE") {
       this._moveSurface(dt, world);
     } else {
-      this._moveTomb(dt, world);
+      this._moveTomb(dt, world, hasSkimmer && this.skimCharge >= 0.45);
     }
 
     if (this.onGround) {
       this.coyoteTimer = 0.11;
       this.airJumpsLeft = stats.extraJumps;
       if (!wasOnGround && this.vy === 0) {
-        callbacks.onLand?.(this);
+        callbacks.onLand?.(this, {
+          wasPlunging: this.plunging,
+          fallTime: this.airFallTimer,
+        });
       }
+      this.plunging = false;
+      this.plungeHoldTimer = 0;
+      this.airFallTimer = 0;
+    }
+
+    if (this.onGround && Math.abs(this.vx) < 12 && !this.sliding && this.rollTimer <= 0) {
+      this.standStillTimer += dt;
+    } else {
+      this.standStillTimer = 0;
     }
 
     // Visual animation cycles
@@ -547,31 +667,60 @@ export class Player {
     }
   }
 
-  _moveTomb(dt, tileMap) {
+  _moveTomb(dt, tileMap, autoVault = false) {
     const halfW = this.w * 0.5;
+    const effH = this.sliding ? 20 : this.h;
 
     // Horizontal step
     this.x += this.vx * dt;
-    const tyTop = Math.floor((this.y - this.h + 2) / TILE);
+    const tyTop = Math.floor((this.y - effH + 2) / TILE);
     const tyBot = Math.floor((this.y - 2) / TILE);
 
     if (this.vx > 0) {
       const tx = Math.floor((this.x + halfW) / TILE);
+      let blocked = false;
       for (let ty = tyTop; ty <= tyBot; ty++) {
         if (tileMap.isSolid(tx, ty)) {
-          this.x = tx * TILE - halfW - 0.01;
-          this.vx = 0;
+          if (
+            autoVault &&
+            this.onGround &&
+            ty === tyBot &&
+            !tileMap.isSolid(tx, tyBot - 1) &&
+            !tileMap.isSolid(tx, tyBot - 2)
+          ) {
+            this.y = tyBot * TILE;
+            continue;
+          }
+          blocked = true;
           break;
         }
       }
+      if (blocked) {
+        this.x = tx * TILE - halfW - 0.01;
+        this.vx = 0;
+      }
     } else if (this.vx < 0) {
       const tx = Math.floor((this.x - halfW) / TILE);
+      let blocked = false;
       for (let ty = tyTop; ty <= tyBot; ty++) {
         if (tileMap.isSolid(tx, ty)) {
-          this.x = (tx + 1) * TILE + halfW + 0.01;
-          this.vx = 0;
+          if (
+            autoVault &&
+            this.onGround &&
+            ty === tyBot &&
+            !tileMap.isSolid(tx, tyBot - 1) &&
+            !tileMap.isSolid(tx, tyBot - 2)
+          ) {
+            this.y = tyBot * TILE;
+            continue;
+          }
+          blocked = true;
           break;
         }
+      }
+      if (blocked) {
+        this.x = (tx + 1) * TILE + halfW + 0.01;
+        this.vx = 0;
       }
     }
 
@@ -600,10 +749,10 @@ export class Player {
         }
       }
     } else {
-      const ty = Math.floor((this.y - this.h + 0.5) / TILE);
+      const ty = Math.floor((this.y - effH + 0.5) / TILE);
       for (let tx = txLeft; tx <= txRight; tx++) {
         if (tileMap.isSolid(tx, ty)) {
-          this.y = (ty + 1) * TILE + this.h;
+          this.y = (ty + 1) * TILE + effH;
           this.vy = 0;
           break;
         }

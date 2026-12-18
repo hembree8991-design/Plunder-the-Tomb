@@ -8,21 +8,35 @@ export class EntityRenderer {
   renderLootPickups(ctx, pickups, time) {
     for (const item of pickups) {
       if (item.collected) continue;
-      const isGilded = item.relic.rarity === "gilded";
+      const r = item.relic.rarity;
+      const isMythic = r === "mythic";
+      const isRoyal = r === "royal";
+      const isGilded = r === "gilded";
+      const isPassive = isMythic || isRoyal || isGilded;
       const bob = Math.sin(item.bobOffset) * 3.5;
       const x = item.x;
       const y = item.y - 12 + bob;
 
       // Subtle loot gleam
-      ctx.fillStyle = isGilded
-        ? "rgba(242, 201, 76, 0.30)"
-        : "rgba(77, 182, 172, 0.22)";
+      ctx.fillStyle = isMythic
+        ? "rgba(126, 249, 255, 0.34)"
+        : isRoyal
+          ? "rgba(224, 86, 253, 0.32)"
+          : isGilded
+            ? "rgba(242, 201, 76, 0.30)"
+            : "rgba(77, 182, 172, 0.22)";
       ctx.beginPath();
-      ctx.arc(x, y, isGilded ? 19 : 15, 0, Math.PI * 2);
+      ctx.arc(x, y, isMythic ? 22 : isRoyal ? 20 : isGilded ? 19 : 15, 0, Math.PI * 2);
       ctx.fill();
 
       // Dusty relic bundle
-      ctx.fillStyle = isGilded ? "#d4a438" : "#9c8260";
+      ctx.fillStyle = isMythic
+        ? "#48dbfb"
+        : isRoyal
+          ? "#9b59b6"
+          : isGilded
+            ? "#d4a438"
+            : "#9c8260";
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -31,7 +45,13 @@ export class EntityRenderer {
       ctx.stroke();
 
       // Wrap ribbon
-      ctx.strokeStyle = isGilded ? PALETTE.crimsonVelvetBright : "#5c4934";
+      ctx.strokeStyle = isMythic
+        ? PALETTE.gold
+        : isRoyal
+          ? "#f8dc81"
+          : isGilded
+            ? PALETTE.crimsonVelvetBright
+            : "#5c4934";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x - 9, y);
@@ -41,7 +61,13 @@ export class EntityRenderer {
       // Sparkle glint
       const glint = Math.sin(time * 6 + item.bobOffset);
       if (glint > 0.3) {
-        ctx.fillStyle = isGilded ? PALETTE.gold : PALETTE.verdigris;
+        ctx.fillStyle = isMythic
+          ? "#7ef9ff"
+          : isRoyal
+            ? "#e056fd"
+            : isPassive
+              ? PALETTE.gold
+              : PALETTE.verdigris;
         ctx.beginPath();
         ctx.arc(x + 6, y - 7, 2.5, 0, Math.PI * 2);
         ctx.fill();
@@ -263,6 +289,56 @@ export class EntityRenderer {
         continue;
       }
 
+      if (p.kind === "bandage") {
+        const dir = Math.sign(p.vx || 1);
+        ctx.strokeStyle = "#efe0c0";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(p.x - dir * 18, p.y - 2);
+        ctx.quadraticCurveTo(p.x - dir * 6, p.y + Math.sin(time * 28) * 5, p.x + dir * 8, p.y);
+        ctx.stroke();
+        continue;
+      }
+
+      if (p.kind === "homing_scarab") {
+        ctx.fillStyle = PALETTE.gold;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fff8d6";
+        ctx.beginPath();
+        ctx.arc(p.x - 2, p.y - 2, 2, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      if (p.kind === "bone") {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(time * 14);
+        ctx.fillStyle = "#f7f1e3";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-5, -2, 10, 4);
+        ctx.strokeRect(-5, -2, 10, 4);
+        ctx.restore();
+        continue;
+      }
+
+      if (p.kind === "wind") {
+        const dir = Math.sign(p.vx || 1);
+        ctx.strokeStyle = "rgba(223, 249, 251, 0.78)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 16, dir > 0 ? -0.9 : Math.PI - 0.9, dir > 0 ? 0.9 : Math.PI + 0.9);
+        ctx.stroke();
+        continue;
+      }
+
       const tailX = p.x - p.vx * 0.045;
       const tailY = p.y - p.vy * 0.045;
       ctx.strokeStyle = "rgba(125, 255, 79, 0.55)";
@@ -401,15 +477,138 @@ export class EntityRenderer {
     }
   }
 
+  renderShockwaves(ctx, shockwaves) {
+    for (const sw of shockwaves) {
+      const progress = 1 - Math.max(0, sw.life / sw.maxLife);
+      const r = Math.max(8, sw.maxRadius * progress);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - progress);
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 5 * (1 - progress * 0.6);
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  renderGroundTrails(ctx, trails, time) {
+    for (const tr of trails) {
+      const alpha = Math.max(0, Math.min(1, tr.life / tr.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      if (tr.kind === "sun") {
+        ctx.fillStyle = PALETTE.gold;
+        ctx.beginPath();
+        ctx.ellipse(tr.x, tr.y - 2, 14, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const flicker = Math.sin(time * 18 + tr.x * 0.1) * 3;
+        ctx.fillStyle = "#ff7f50";
+        ctx.beginPath();
+        ctx.moveTo(tr.x - 9, tr.y);
+        ctx.quadraticCurveTo(tr.x, tr.y - 16 - flicker, tr.x + 9, tr.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f9ca24";
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y - 5, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  renderDecoys(ctx, decoys) {
+    for (const d of decoys) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.9, d.life / 1.2);
+      ctx.fillStyle = PALETTE.surfaceSandMid;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.fillRect(d.x - 10, d.y - 34, 20, 34);
+      ctx.strokeRect(d.x - 10, d.y - 34, 20, 34);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y - 40, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(d.x - 6, d.y - 28, 12, 4);
+      ctx.restore();
+    }
+  }
+
+  renderGhostHands(ctx, hands, time) {
+    for (const h of hands) {
+      const alpha = Math.max(0, Math.min(1, h.life / h.maxLife));
+      const rise = Math.sin(time * 8 + h.x) * 2;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = "rgba(142, 68, 173, 0.75)";
+      ctx.strokeStyle = PALETTE.curseEmerald;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(h.x - 7, h.y);
+      ctx.lineTo(h.x - 8, h.y - 14 + rise);
+      ctx.lineTo(h.x - 3, h.y - 20 + rise);
+      ctx.lineTo(h.x, h.y - 13 + rise);
+      ctx.lineTo(h.x + 3, h.y - 21 + rise);
+      ctx.lineTo(h.x + 8, h.y - 14 + rise);
+      ctx.lineTo(h.x + 7, h.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  renderTetherFx(ctx, tethers) {
+    for (const t of tethers) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(t.x1, t.y1);
+      ctx.lineTo(t.x2, t.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   renderPlayer(
     ctx,
     player,
-    { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0, aimStick = null, inTomb = false },
+    {
+      satchelRatio = 0,
+      cursedLoot = false,
+      dreadIntensity = 0,
+      aimStick = null,
+      inTomb = false,
+      sandForm = false,
+      plunging = false,
+      meteorReady = false,
+      sliding = false,
+    },
     time,
   ) {
     // Blink during post-hit i-frames
     if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
       ctx.globalAlpha = 0.45;
+    }
+    if (sandForm) {
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = "rgba(230, 207, 168, 0.42)";
+      ctx.beginPath();
+      ctx.arc(player.cx, player.cy, 28 + Math.sin(time * 16) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (plunging || meteorReady) {
+      const col = plunging ? "rgba(242, 201, 76, 0.5)" : "rgba(243, 156, 18, 0.42)";
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(player.cx, player.cy, plunging ? 30 : 24, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Diegetic cursed satchel / dread aura
@@ -422,6 +621,12 @@ export class EntityRenderer {
     }
 
     if (this.atlas?.isSheetReady("main_character")) {
+      ctx.save();
+      if (sliding) {
+        ctx.translate(player.x, player.y);
+        ctx.scale(1, 0.58);
+        ctx.translate(-player.x, -player.y);
+      }
       const useShotgunSheet =
         inTomb &&
         !player.isRolling() &&
@@ -461,6 +666,7 @@ export class EntityRenderer {
           this._drawShotgunEffects(ctx, player);
         }
       }
+      ctx.restore();
 
       if (inTomb && player.aimTarget && player.aimTarget.alive) {
         this._drawAutoAimLock(ctx, player.aimTarget, time);
