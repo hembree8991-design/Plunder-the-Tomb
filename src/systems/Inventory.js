@@ -84,7 +84,7 @@ export class Inventory {
       "identifier",
       "unknown_chest",
     ]);
-    this.unlockedStratum = 1;
+    this.unlockedStratum = 2; // Playtest: Stage 2 open without restrictions
     this.selectedStratum = 1;
     this._nextUid = 1;
     this.refreshShopStock();
@@ -136,6 +136,30 @@ export class Inventory {
     return (
       this.strataData.strata.find((s) => s.id === stratumId) ||
       this.strataData.strata[0]
+    );
+  }
+
+  getStratumByIndex(index = 1) {
+    return (
+      this.strataData.strata.find((s) => s.index === index) ||
+      this.strataData.strata[0]
+    );
+  }
+
+  getSelectedStratumDef() {
+    return this.getStratumByIndex(this.selectedStratum);
+  }
+
+  setSelectedStratum(index) {
+    const def = this.strataData.strata.find((s) => s.index === index);
+    if (!def || def.index > this.unlockedStratum || !def.playable) return false;
+    this.selectedStratum = def.index;
+    return true;
+  }
+
+  getPlayableUnlockedStrata() {
+    return this.strataData.strata.filter(
+      (s) => s.index <= this.unlockedStratum && s.playable,
     );
   }
 
@@ -207,9 +231,12 @@ export class Inventory {
     } = {},
   ) {
     const stratumDef = this.getStratumDef(stratumId);
-    const pool = this.relicsData.relics.filter(
+    let pool = this.relicsData.relics.filter(
       (r) => r.stratum === stratumDef.index,
     );
+    if (pool.length === 0) {
+      pool = this.relicsData.relics.filter((r) => r.stratum === 1);
+    }
     const passivePool = pool.filter((r) => isPassiveRarity(r.rarity));
     const commonPool = pool.filter((r) => r.rarity === "common");
 

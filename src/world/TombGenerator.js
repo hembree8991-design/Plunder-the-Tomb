@@ -32,14 +32,17 @@ function pickOne(arr, rng) {
 }
 
 export class TombGenerator {
-  static generate({ seed = Date.now(), upgradeTierCount = 0, tileConfig = null } = {}) {
+  static generate({ seed = Date.now(), stratum = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
     const maxArrowTraps = tileConfig?.maxArrowTraps ?? 7;
     const puzzleLength = tileConfig?.puzzleLength ?? 4;
     const tombSteps = tileConfig?.tombSteps ?? 6;
     const tombWindow = tileConfig?.tombWindow ?? 1.65;
 
-    const stratumPool = getLinesForStratum(1);
+    let stratumPool = getLinesForStratum(stratum);
+    if (!stratumPool || stratumPool.length === 0) {
+      stratumPool = getLinesForStratum(1);
+    }
     const usedIds = new Set();
     const runDir = rng() < 0.5 ? 1 : -1;
 
@@ -870,6 +873,7 @@ export class TombGenerator {
     }
 
     return {
+      stratum,
       tileMap,
       rooms,
       shafts,

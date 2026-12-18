@@ -120,6 +120,7 @@ export class Game {
       sound: this.sound,
       hud: this.hud,
       onStateChange: () => this._syncHud(),
+      onDiveNow: () => this._enterTomb(),
     });
 
     this.time = 0;
@@ -500,9 +501,11 @@ export class Game {
   _enterTomb() {
     this._fadeTransition(() => {
       this.mode = "TOMB";
-      const stratumDef = this.inventory.getStratumDef("outer_sand");
+      const stratumDef = this.inventory.getSelectedStratumDef();
+      const baseTimer = this.inventory.getStratumDef("outer_sand").hiddenTimer;
       this.tomb = TombGenerator.generate({
         seed: Date.now() ^ Math.floor(Math.random() * 999999),
+        stratum: stratumDef.index,
         upgradeTierCount: this.inventory.getOwnedUpgradeTierCount(),
         tileConfig: stratumDef.tileConfig,
       });
@@ -518,7 +521,7 @@ export class Game {
           new LootPickup(
             lp.x,
             lp.y,
-            this.inventory.rollRandomLoot("outer_sand", {
+            this.inventory.rollRandomLoot(stratumDef.id, {
               guaranteedGilded: lp.guaranteedGilded,
               gildedChance: lp.gildedChance,
             }),
@@ -547,11 +550,11 @@ export class Game {
           mountedPedestals: this.inventory.getMountedPedestalCount(),
           extraSeconds: stats.extraDiveSeconds,
         },
-        stratumDef.hiddenTimer,
+        stratumDef.hiddenTimer || baseTimer,
       );
 
       this.hud.toast(
-        "Entered Stratum 1: Outer Sand. Reach the Extraction Rope to bank your loot!",
+        `Entered ${stratumDef.name}. Reach the Extraction Rope to bank your loot!`,
         "info",
         3800,
       );
@@ -1278,6 +1281,26 @@ export class Game {
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
       }
+    } else if (rawNearest?.id === "tomb_entrance") {
+      const sel = this.inventory.getSelectedStratumDef();
+      const playable = this.inventory.getPlayableUnlockedStrata();
+      const nextToggle =
+        playable.length > 1
+          ? playable[
+              (playable.findIndex((s) => s.index === sel.index) + 1) %
+                playable.length
+            ]
+          : null;
+      this._nearestInteractable = {
+        ...rawNearest,
+        label: `Descend into ${sel.name}`,
+        ...(nextToggle
+          ? {
+              subPrompt: `${hireKey} Switch to Stratum ${nextToggle.index}`,
+              subPromptAffordable: true,
+            }
+          : {}),
+      };
     } else if (rawNearest?.id === "pedestal_0") {
       this._nearestInteractable = {
         ...rawNearest,
@@ -1291,6 +1314,23 @@ export class Game {
       rawNearest &&
       (this.input.justPressed("KeyH") || this.input.gpJustPressed("attack"))
     ) {
+      if (rawNearest.id === "tomb_entrance") {
+        const sel = this.inventory.getSelectedStratumDef();
+        const playable = this.inventory.getPlayableUnlockedStrata();
+        if (playable.length > 1) {
+          const nextToggle =
+            playable[
+              (playable.findIndex((s) => s.index === sel.index) + 1) %
+                playable.length
+            ];
+          if (this.inventory.setSelectedStratum(nextToggle.index)) {
+            this.sound.pickup?.();
+            this.hud.toast(`Switched dive to ${nextToggle.name}`, "info", 2200);
+            this._syncHud();
+          }
+        }
+        return;
+      }
       const staffDef = this.inventory.getStaffForStation(rawNearest.id);
       if (staffDef && !this.inventory.hasStaff(staffDef.id)) {
         const res = this.inventory.hireStaff(staffDef.id, this.economy);

@@ -107,11 +107,11 @@ export class WorldRenderer {
       const maxCamX = Math.max(minCamX + 1, surface.width - halfW);
       const panFrac = Math.max(0, Math.min(1, (camera.x - minCamX) / (maxCamX - minCamX)));
       const dx = -(dw - viewW) * panFrac;
-      // Align the background's dune horizon (~67% down the image) above groundY so golden dunes
-      // fill behind the hub structures and the center distant pyramid rises above the tomb entrance.
-      const targetHorizonY = groundScreenY - 225 * camera.zoom;
+      // Align the background's dune horizon (~37% down the image) above groundY so golden dunes
+      // fill behind the hub structures and the distant pyramids rise cleanly in the sky.
+      const targetHorizonY = groundScreenY - 260 * camera.zoom;
       const minDy = groundScreenY + 16 - dh;
-      const dy = Math.max(minDy, Math.min(0, targetHorizonY - dh * 0.67));
+      const dy = Math.max(minDy, Math.min(0, targetHorizonY - dh * 0.37));
       ctx.drawImage(townBg, dx, dy, dw, dh);
     } else {
       // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
@@ -1271,25 +1271,31 @@ export class WorldRenderer {
     ctx.fillStyle = PALETTE.tombBg;
     ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
 
-    const pyramidPat = this.atlas?.getPyramidBgPattern(ctx);
-    if (pyramidPat) {
+    const isStage2 = tomb.stratum === 2;
+    const bgImg = this.atlas?.getImage(isStage2 ? "stage2_bg" : "pyramid_bg");
+    const bgPat = isStage2
+      ? this.atlas?.getStage2BgPattern(ctx)
+      : this.atlas?.getPyramidBgPattern(ctx);
+    if (bgPat && bgImg) {
       ctx.save();
-      const pScale = 0.62;
-      const offX = -((camera.x * 0.42) % (1024 * pScale));
-      const offY = -((camera.y * 0.42) % (576 * pScale));
+      const pScale = isStage2 ? 0.68 : 0.62;
+      const tw = bgImg.width || 1024;
+      const th = bgImg.height || 576;
+      const offX = -((camera.x * 0.42) % (tw * pScale));
+      const offY = -((camera.y * 0.42) % (th * pScale));
       ctx.translate(offX, offY);
       ctx.scale(pScale, pScale);
-      ctx.fillStyle = pyramidPat;
+      ctx.fillStyle = bgPat;
       ctx.fillRect(
-        -offX / pScale - 1024,
-        -offY / pScale - 576,
-        camera.viewWidth / pScale + 2048,
-        camera.viewHeight / pScale + 1152,
+        -offX / pScale - tw,
+        -offY / pScale - th,
+        camera.viewWidth / pScale + tw * 2,
+        camera.viewHeight / pScale + th * 2,
       );
       ctx.restore();
 
       // Subtle dark slate veil so carved hieroglyphs stay rich while player/loot/walls pop cleanly
-      ctx.fillStyle = "rgba(22, 24, 30, 0.56)";
+      ctx.fillStyle = isStage2 ? "rgba(16, 20, 26, 0.50)" : "rgba(22, 24, 30, 0.56)";
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     }
 
@@ -1303,7 +1309,7 @@ export class WorldRenderer {
     const endTy = Math.min(map.height - 1, Math.ceil(rect.bottom / TILE));
 
     // Fallback masonry bricks inside open rooms while texture loads
-    if (!pyramidPat) {
+    if (!bgPat) {
       for (let ty = startTy; ty <= endTy; ty++) {
         for (let tx = startTx; tx <= endTx; tx++) {
           if (map.get(tx, ty) === TILES.EMPTY) {
@@ -1398,20 +1404,35 @@ export class WorldRenderer {
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
-          ctx.fillStyle =
-            t === TILES.BEDROCK
-              ? PALETTE.tombSlateDark
-              : h > 0.65
-                ? PALETTE.tombOchre
-                : h > 0.28
-                  ? PALETTE.tombSandstoneDark
-                  : "#8d7452";
+          if (isStage2) {
+            ctx.fillStyle =
+              t === TILES.BEDROCK
+                ? "#12242a"
+                : h > 0.65
+                  ? "#2d5a63"
+                  : h > 0.28
+                    ? "#21444c"
+                    : "#1a363d";
+          } else {
+            ctx.fillStyle =
+              t === TILES.BEDROCK
+                ? PALETTE.tombSlateDark
+                : h > 0.65
+                  ? PALETTE.tombOchre
+                  : h > 0.28
+                    ? PALETTE.tombSandstoneDark
+                    : "#8d7452";
+          }
           ctx.fillRect(wx, wy, TILE, TILE);
 
           // Top highlight if air is above
           if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            ctx.fillStyle =
-              t === TILES.BEDROCK ? PALETTE.tombSlate : PALETTE.tombSandstone;
+            if (isStage2) {
+              ctx.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
+            } else {
+              ctx.fillStyle =
+                t === TILES.BEDROCK ? PALETTE.tombSlate : PALETTE.tombSandstone;
+            }
             ctx.fillRect(wx, wy, TILE, 5);
           }
 
@@ -1419,9 +1440,9 @@ export class WorldRenderer {
           ctx.lineWidth = 1.5;
           ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
         } else if (t === TILES.PLATFORM) {
-          ctx.fillStyle = PALETTE.mahoganyLight;
+          ctx.fillStyle = isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
           ctx.fillRect(wx, wy, TILE, 9);
-          ctx.fillStyle = PALETTE.tombAmber;
+          ctx.fillStyle = isStage2 ? "#e5b84b" : PALETTE.tombAmber;
           ctx.fillRect(wx + 2, wy + 2, TILE - 4, 2);
           ctx.strokeStyle = PALETTE.ink;
           ctx.lineWidth = 1.8;

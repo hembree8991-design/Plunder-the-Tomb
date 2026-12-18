@@ -20,7 +20,7 @@ function rarityClass(rarity, prefix = "rarity") {
 }
 
 export class Modals {
-  constructor(modalLayer, { economy, inventory, playerStats, sound, hud, onStateChange }) {
+  constructor(modalLayer, { economy, inventory, playerStats, sound, hud, onStateChange, onDiveNow }) {
     this.modalLayer = modalLayer;
     this.economy = economy;
     this.inventory = inventory;
@@ -28,6 +28,7 @@ export class Modals {
     this.sound = sound;
     this.hud = hud;
     this.onStateChange = onStateChange;
+    this.onDiveNow = onDiveNow;
 
     this.activeType = null;
     this.locked = false; // summary/death modals require explicit button click
@@ -1190,6 +1191,28 @@ export class Modals {
 
     const offer = this.inventory.getNextDelveOffer(this.economy.gold);
     const strata = this.inventory.getAllStrata();
+    const playable = this.inventory.getPlayableUnlockedStrata();
+    const selected = this.inventory.getSelectedStratumDef();
+
+    const quickSwitchBtns = playable
+      .map((s) => {
+        const isSel = s.index === selected.index;
+        return `<button class="btn btn-sm ${isSel ? "btn-gold" : ""}" data-select-stratum="${s.index}" type="button">Stage ${s.index}${isSel ? " (ACTIVE)" : ""}</button>`;
+      })
+      .join("");
+
+    const quickSwitchHtml = `
+      <div class="vault-row compact-row gilded-row" style="margin-bottom:8px;">
+        <div class="vault-info">
+          <div><b>Quick Switch (Playtest):</b> Currently diving <b>${selected.name}</b></div>
+          <div class="muted">Switch freely between open stages or jump straight in.</div>
+        </div>
+        <div class="vault-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${quickSwitchBtns}
+          <button class="btn btn-gold btn-sm" id="guide-dive-btn" type="button">Dive Now</button>
+        </div>
+      </div>
+    `;
 
     let dialogueHtml = "";
     if (!offer.next) {
@@ -1230,10 +1253,13 @@ export class Modals {
     const listHtml = strata
       .map((s) => {
         const isUnlocked = s.index <= this.inventory.unlockedStratum;
+        const isSelected = s.index === selected.index;
         const isNextReady = offer.next && offer.next.index === s.index && offer.requirementMet;
         let statusBadge = `<span class="badge">LOCKED</span>`;
         if (isUnlocked && s.playable) {
-          statusBadge = `<span class="badge-gold">OPEN</span>`;
+          statusBadge = isSelected
+            ? `<span class="badge-gold">ACTIVE</span>`
+            : `<button class="btn btn-sm" data-select-stratum="${s.index}" type="button">Select</button>`;
         } else if (isUnlocked && !s.playable) {
           statusBadge = `<span class="badge" style="background:rgba(242,201,76,0.2);color:#f2c94c;">SOON</span>`;
         } else if (isNextReady) {
@@ -1248,7 +1274,7 @@ export class Modals {
           : "";
 
         return `
-          <div class="shop-card compact-card ${isUnlocked ? "gilded-row" : ""}">
+          <div class="shop-card compact-card ${isSelected ? "gilded-row" : ""}">
             <div class="shop-title"><span>${s.name}</span> ${statusBadge}</div>
             <div class="muted" style="font-size:11px;">${reqText}</div>
             <div class="muted" style="font-size:11px;">${s.description}</div>
@@ -1261,11 +1287,27 @@ export class Modals {
     this._showFrame(
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
-      `${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–5)</h4><div class="console-grid-3">${listHtml}</div>`,
+      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–5)</h4><div class="console-grid-3">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelector("#guide-dive-btn")?.addEventListener("click", () => {
+      this.close();
+      this.onDiveNow?.();
+    });
+    for (const btn of this.modalLayer.querySelectorAll("[data-select-stratum]")) {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.selectStratum);
+        if (this.inventory.setSelectedStratum(idx)) {
+          const def = this.inventory.getSelectedStratumDef();
+          this.sound.pickup?.();
+          this.hud.toast(`Active dive set to ${def.name}`, "info", 2200);
+          this.onStateChange?.();
+          this.openPyramidGuide();
+        }
+      });
+    }
     this.modalLayer.querySelector("#guide-unlock-btn")?.addEventListener("click", () => {
       const res = this.inventory.unlockNextDelve(this.economy);
       if (res.ok) {

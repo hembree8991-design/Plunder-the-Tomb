@@ -1442,9 +1442,10 @@ async function packEliteCoffin(srcPath, outDir) {
 async function main() {
   const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const onlyNew = process.argv.includes("--only-new");
+  const onlyBg = process.argv.includes("--only-bg");
   const outputs = [];
 
-  if (!onlyTownsfolk && !onlyNew) {
+  if (!onlyTownsfolk && !onlyNew && !onlyBg) {
 
   console.log("Packing main_character sprite sheet...");
   const mc = await packSpriteSheet({
@@ -1684,9 +1685,9 @@ async function main() {
         bytes: res.bytes,
       });
     }
-  } // end !onlyTownsfolk && !onlyNew
+  } // end !onlyTownsfolk && !onlyNew && !onlyBg
 
-  if (!onlyTownsfolk || onlyNew) {
+  if (!onlyTownsfolk || onlyNew || onlyBg) {
     const townBkgSrc = path.join(ROOT, "sliced vireo output/Textures/town_bkg.jpeg");
     if (fs.existsSync(townBkgSrc)) {
       console.log("Compressing town background texture...");
@@ -1701,6 +1702,24 @@ async function main() {
         bytes: fs.statSync(townBgOut).size,
       });
     }
+
+    const stage2BkgSrc = path.join(ROOT, "sliced vireo output/Textures/stage2.jpeg");
+    if (fs.existsSync(stage2BkgSrc)) {
+      console.log("Compressing stage 2 background texture...");
+      const stage2BgOut = path.join(OUT_TEXTURES, "stage2_background.webp");
+      const info = await sharp(stage2BkgSrc)
+        .resize(1024, 1820, { fit: "fill" })
+        .webp({ quality: 82, effort: 5 })
+        .toFile(stage2BgOut);
+      outputs.push({
+        rel: "public/assets/textures/stage2_background.webp",
+        info: `${info.width}x${info.height}`,
+        bytes: fs.statSync(stage2BgOut).size,
+      });
+    }
+  }
+
+  if ((!onlyTownsfolk || onlyNew) && !onlyBg) {
 
     const coffinSrc = path.join(ROOT, "sliced vireo output/Sprites/props/tomb/elite_coffin.jpeg");
     if (fs.existsSync(coffinSrc)) {
@@ -1800,7 +1819,7 @@ async function main() {
     }
   }
 
-  if (!onlyNew) {
+  if (!onlyNew && !onlyBg) {
     const townsfolkDir = path.join(ROOT, "sliced vireo output/Sprites/townsfolk");
   if (fs.existsSync(townsfolkDir)) {
     console.log("Packing townsfolk sprite sheets...");

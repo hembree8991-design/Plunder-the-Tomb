@@ -93,7 +93,7 @@ export class HUD {
     const exCount = inventory.getTotalExorciseCount();
     const eqKey = Object.values(inventory.equippedGear || {}).join(",");
     const refreshedFlag = inventory.shopJustRefreshed ? 1 : 0;
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${idCount}|${exCount}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${refreshedFlag}|${inputMode}`;
+    const sig = `${mode}|${zone}|${inventory.selectedStratum}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${idCount}|${exCount}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${refreshedFlag}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -107,7 +107,9 @@ export class HUD {
 
     this.goldEl.textContent = `${economy.gold}g`;
     this.modeEl.textContent =
-      mode === "TOMB" ? "STRATUM 1: OUTER SAND" : "SURFACE HUB — CAIRO";
+      mode === "TOMB"
+        ? (inventory.getSelectedStratumDef?.()?.name || "STRATUM 1: OUTER SAND").toUpperCase()
+        : "SURFACE HUB — CAIRO";
     this.modeEl.className = `hud-mode-pill ${mode === "TOMB" ? "mode-tomb" : "mode-surface"}`;
 
     let shellsHtml = "";

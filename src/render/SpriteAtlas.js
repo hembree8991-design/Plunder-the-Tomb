@@ -68,6 +68,8 @@ export class SpriteAtlas {
     this._sandPatternCtx = null;
     this._pyramidBgPattern = null;
     this._pyramidBgPatternCtx = null;
+    this._stage2BgPattern = null;
+    this._stage2BgPatternCtx = null;
   }
 
   loadAll() {
@@ -90,6 +92,7 @@ export class SpriteAtlas {
     this._loadSheet("elite_coffin", "assets/sprites/elite_coffin");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
+    this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");
     this._loadImage("town_bg", "assets/textures/town_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
@@ -165,6 +168,18 @@ export class SpriteAtlas {
     const pat = ctx.createPattern(img, "repeat");
     this._pyramidBgPattern = pat;
     this._pyramidBgPatternCtx = ctx;
+    return pat;
+  }
+
+  getStage2BgPattern(ctx) {
+    const img = this.getImage("stage2_bg");
+    if (!img) return null;
+    if (this._stage2BgPattern && this._stage2BgPatternCtx === ctx) {
+      return this._stage2BgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._stage2BgPattern = pat;
+    this._stage2BgPatternCtx = ctx;
     return pat;
   }
 
