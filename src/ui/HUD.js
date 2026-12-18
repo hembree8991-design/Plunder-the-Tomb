@@ -17,8 +17,8 @@ export class HUD {
       </div>
       <div class="hud-top-right">
         <div class="hud-card hud-tools">
-          <span class="tool-badge" title="Toss Flare (Q / Right-Click)">🔥 <b id="hud-flares">3</b> <small>[Q]</small></span>
-          <span class="tool-badge" title="Grapple Hook (G / Middle-Click)">⚓ <b id="hud-grapples">3</b> <small>[G]</small></span>
+          <span class="tool-badge" title="Toss Flare (Q / Right-Click / LB)">🔥 <b id="hud-flares">3</b> <small id="hud-flare-key">[Q]</small></span>
+          <span class="tool-badge" title="Grapple Hook (G / Middle-Click / RT)">⚓ <b id="hud-grapples">3</b> <small id="hud-grapple-key">[G]</small></span>
         </div>
         <button class="hud-btn" id="hud-mute-btn" type="button" title="Toggle Sound (M)">🔊</button>
         <button class="hud-btn" id="hud-help-btn" type="button" title="Controls & Status (Esc)">?</button>
@@ -35,6 +35,8 @@ export class HUD {
     this.modeEl = this.hudLayer.querySelector("#hud-mode");
     this.flaresEl = this.hudLayer.querySelector("#hud-flares");
     this.grapplesEl = this.hudLayer.querySelector("#hud-grapples");
+    this.flareKeyEl = this.hudLayer.querySelector("#hud-flare-key");
+    this.grappleKeyEl = this.hudLayer.querySelector("#hud-grapple-key");
     this.buffsEl = this.hudLayer.querySelector("#hud-buffs");
     this.bottomCenterEl = this.hudLayer.querySelector("#hud-bottom-center");
     this.controlsEl = this.hudLayer.querySelector("#hud-controls");
@@ -63,7 +65,7 @@ export class HUD {
     }, durationMs);
   }
 
-  update({ mode, player, economy, inventory, muted }) {
+  update({ mode, player, economy, inventory, muted, inputMode = "keyboard" }) {
     const zone =
       mode === "TOMB"
         ? "TOMB"
@@ -75,7 +77,7 @@ export class HUD {
 
     const satchelIds = inventory.satchel.map((s) => s.uid).join(",");
     const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${satchelIds}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${inventory.unknownChest.length}|${inventory.revealedVault.length}`;
+    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${satchelIds}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${inventory.unknownChest.length}|${inventory.revealedVault.length}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -94,6 +96,8 @@ export class HUD {
 
     this.flaresEl.textContent = String(inventory.consumables.flare);
     this.grapplesEl.textContent = String(inventory.consumables.grapple);
+    this.flareKeyEl.textContent = inputMode === "gamepad" ? "[LB]" : "[Q]";
+    this.grappleKeyEl.textContent = inputMode === "gamepad" ? "[RT]" : "[G]";
     this.muteBtn.textContent = muted ? "🔇" : "🔊";
 
     // Active pedestal buffs
@@ -133,7 +137,9 @@ export class HUD {
         });
       });
       this.controlsEl.textContent =
-        "A/D Move • Space Jump • Shift Roll • Click/J Pickaxe • Q Flare • G Grapple • E Rope/Puzzle • X Drop";
+        inputMode === "gamepad"
+          ? "LS Move • A Jump • B/RB Roll • X Pickaxe • LB/LT Flare • RT Grapple • RS Aim • Y Interact • View Drop • Menu Help"
+          : "A/D Move • Space Jump • Shift Roll • Click/J Pickaxe • Q Flare • G Grapple • E Rope/Puzzle • X Drop";
     } else {
       const compoundExtra =
         inventory.dirtyVault.length > 0
@@ -153,7 +159,9 @@ export class HUD {
         </div>
       `;
       this.controlsEl.textContent =
-        "A/D Walk (~4s to Compound or Market) • Space Jump • Shift Roll • E Interact • Esc Menu";
+        inputMode === "gamepad"
+          ? "LS Walk (~4s to Compound or Market) • A Jump • B/RB Roll • Y Interact • Menu Controls"
+          : "A/D Walk (~4s to Compound or Market) • Space Jump • Shift Roll • E Interact • Esc Menu";
     }
   }
 }

@@ -120,12 +120,21 @@ export class Player {
     if (this.jumpBufferTimer > 0)
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
 
-    const moveLeft = input.anyDown(["KeyA", "ArrowLeft"]);
-    const moveRight = input.anyDown(["KeyD", "ArrowRight"]);
+    const moveLeft =
+      input.anyDown(["KeyA", "ArrowLeft"]) || Boolean(input.gpDown?.("left"));
+    const moveRight =
+      input.anyDown(["KeyD", "ArrowRight"]) || Boolean(input.gpDown?.("right"));
     const moveDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
-    const holdingDown = input.anyDown(["KeyS", "ArrowDown"]);
-    const jumpPressed = input.anyJustPressed(["Space", "KeyW", "ArrowUp"]);
-    const jumpReleased = input.anyJustReleased(["Space", "KeyW", "ArrowUp"]);
+    const holdingDown =
+      input.anyDown(["KeyS", "ArrowDown"]) || Boolean(input.gpDown?.("down"));
+    const holdingUp =
+      input.anyDown(["KeyW", "ArrowUp"]) || Boolean(input.gpDown?.("up"));
+    const jumpPressed =
+      input.anyJustPressed(["Space", "KeyW", "ArrowUp"]) ||
+      Boolean(input.gpJustPressed?.("jump"));
+    const jumpReleased =
+      input.anyJustReleased(["Space", "KeyW", "ArrowUp"]) ||
+      Boolean(input.gpJustReleased?.("jump"));
 
     if (moveDir !== 0 && this.rollTimer <= 0 && !this.grappleZip) {
       this.facing = moveDir;
@@ -133,7 +142,8 @@ export class Player {
 
     // Dodge-roll
     if (
-      input.anyJustPressed(["ShiftLeft", "ShiftRight", "KeyK"]) &&
+      (input.anyJustPressed(["ShiftLeft", "ShiftRight", "KeyK"]) ||
+        Boolean(input.gpJustPressed?.("roll"))) &&
       this.rollTimer <= 0 &&
       this.rollCooldownTimer <= 0
     ) {
@@ -229,20 +239,26 @@ export class Player {
 
     // Combat & tools in TOMB mode
     if (mode === "TOMB") {
-      // Pickaxe swing (Left Click or J)
+      // Pickaxe swing (Left Click, J, or X/Square)
       if (
-        (input.mouseJustPressed(0) || input.justPressed("KeyJ")) &&
+        (input.mouseJustPressed(0) ||
+          input.justPressed("KeyJ") ||
+          Boolean(input.gpJustPressed?.("attack"))) &&
         this.swingTimer <= 0 &&
         this.swingCooldownTimer <= 0
       ) {
         let angle = this.facing === 1 ? 0 : Math.PI;
+        const aimStick = input.getAimStick?.();
         if (input.mouseJustPressed(0) && camera) {
           const wp = camera.screenToWorld(input.mouseX, input.mouseY);
           angle = Math.atan2(wp.y - this.cy, wp.x - this.cx);
           this.facing = Math.cos(angle) >= 0 ? 1 : -1;
+        } else if (aimStick) {
+          angle = Math.atan2(aimStick.y, aimStick.x);
+          this.facing = Math.cos(angle) >= 0 ? 1 : -1;
         } else if (holdingDown && !this.onGround) {
           angle = Math.PI * 0.5;
-        } else if (input.anyDown(["KeyW", "ArrowUp"])) {
+        } else if (holdingUp) {
           angle = this.facing === 1 ? -Math.PI * 0.28 : -Math.PI * 0.72;
         }
         this.swingAngle = angle;
@@ -252,11 +268,12 @@ export class Player {
         callbacks.onSwing?.(this);
       }
 
-      // Toss Flare (Q, F, or Right Click)
+      // Toss Flare (Q, F, Right Click, or LB/LT)
       if (
         input.justPressed("KeyQ") ||
         input.justPressed("KeyF") ||
-        input.mouseJustPressed(2)
+        input.mouseJustPressed(2) ||
+        Boolean(input.gpJustPressed?.("flare"))
       ) {
         const dir = this._getAimDirection(input, camera, input.mouseJustPressed(2), {
           x: this.facing * 0.84,
@@ -266,11 +283,12 @@ export class Player {
         callbacks.onTossFlare?.(this, dir);
       }
 
-      // Grapple Hook (G, L, or Middle Click)
+      // Grapple Hook (G, L, Middle Click, or RT)
       if (
         input.justPressed("KeyG") ||
         input.justPressed("KeyL") ||
-        input.mouseJustPressed(1)
+        input.mouseJustPressed(1) ||
+        Boolean(input.gpJustPressed?.("grapple"))
       ) {
         const dir = this._getAimDirection(input, camera, input.mouseJustPressed(1), {
           x: this.facing * 0.72,
@@ -336,6 +354,10 @@ export class Player {
   }
 
   _getAimDirection(input, camera, forceMouse, fallback) {
+    const aimStick = input.getAimStick?.();
+    if (!forceMouse && aimStick) {
+      return { x: aimStick.x, y: aimStick.y };
+    }
     if ((forceMouse || input.pointerMoved) && camera) {
       const wp = camera.screenToWorld(input.mouseX, input.mouseY);
       const dx = wp.x - this.cx;

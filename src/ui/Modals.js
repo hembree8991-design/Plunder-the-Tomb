@@ -19,12 +19,115 @@ export class Modals {
     this._marketTab = "sell";
     this._scrubRaf = null;
     this._lastScrubTs = 0;
+    this._gamepadFocusActive = false;
+    this._focusIndex = 0;
+    this._lastFocusedModalType = null;
 
     this.modalLayer.addEventListener("click", (e) => {
       if (e.target === this.modalLayer && !this.locked) {
         this.close();
       }
     });
+    this.modalLayer.addEventListener("mousemove", () => {
+      if (this._gamepadFocusActive) {
+        this._gamepadFocusActive = false;
+        this._applyFocusClass();
+      }
+    });
+  }
+
+  _getFocusableButtons() {
+    return Array.from(this.modalLayer.querySelectorAll("button:not(:disabled)")).filter(
+      (el) => el.offsetParent !== null,
+    );
+  }
+
+  _applyFocusClass() {
+    this.modalLayer.querySelectorAll(".gp-focus").forEach((el) => {
+      el.classList.remove("gp-focus");
+    });
+    if (!this._gamepadFocusActive) return;
+    const btns = this._getFocusableButtons();
+    if (btns.length === 0) return;
+    if (this._focusIndex < 0) this._focusIndex = 0;
+    if (this._focusIndex >= btns.length) this._focusIndex = btns.length - 1;
+    const target = btns[this._focusIndex];
+    target.classList.add("gp-focus");
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  setGamepadFocus(enabled) {
+    this._gamepadFocusActive = Boolean(enabled);
+    if (this._gamepadFocusActive && this.isOpen() && this._lastFocusedModalType !== this.activeType) {
+      this._lastFocusedModalType = this.activeType;
+      this._selectDefaultFocus();
+    }
+    this._applyFocusClass();
+  }
+
+  _selectDefaultFocus() {
+    const btns = this._getFocusableButtons();
+    if (btns.length === 0) {
+      this._focusIndex = 0;
+      return;
+    }
+    const preferredIds = [
+      "scrub-btn",
+      "flip-next-card",
+      "summary-ok-btn",
+      "lost-ok-btn",
+      "bring-to-identifier",
+      "jump-identifier",
+    ];
+    for (const id of preferredIds) {
+      const idx = btns.findIndex((b) => b.id === id);
+      if (idx !== -1) {
+        this._focusIndex = idx;
+        return;
+      }
+    }
+    const goldIdx = btns.findIndex((b) => b.classList.contains("btn-gold"));
+    this._focusIndex = goldIdx !== -1 ? goldIdx : 0;
+  }
+
+  navigate(dir) {
+    this._gamepadFocusActive = true;
+    const btns = this._getFocusableButtons();
+    if (btns.length === 0) return;
+    const delta = dir === "left" || dir === "up" ? -1 : 1;
+    this._focusIndex = (this._focusIndex + delta + btns.length) % btns.length;
+    this._applyFocusClass();
+  }
+
+  activateFocused() {
+    const btns = this._getFocusableButtons();
+    if (btns.length === 0) return;
+    if (this._focusIndex < 0) this._focusIndex = 0;
+    if (this._focusIndex >= btns.length) this._focusIndex = btns.length - 1;
+    btns[this._focusIndex].click();
+  }
+
+  isScrubButtonFocused() {
+    if (this.activeType !== "cleaning") return false;
+    if (!this._gamepadFocusActive) {
+      return Boolean(this.modalLayer.querySelector("#scrub-btn"));
+    }
+    const btns = this._getFocusableButtons();
+    return btns[this._focusIndex]?.id === "scrub-btn";
+  }
+
+  clickBySelector(selector) {
+    const el = this.modalLayer.querySelector(selector);
+    if (el && !el.disabled) {
+      el.click();
+    }
+  }
+
+  setMarketTab(tab) {
+    if (this.activeType !== "market" || this._marketTab === tab) return;
+    this._marketTab = tab;
+    this._focusIndex = 0;
+    this._renderMarket();
   }
 
   isOpen() {
@@ -43,6 +146,8 @@ export class Modals {
     this._packSessionCards = [];
     this.modalLayer.classList.remove("open");
     this.modalLayer.innerHTML = "";
+    this._focusIndex = 0;
+    this._lastFocusedModalType = null;
     this.onStateChange?.();
   }
 
@@ -168,7 +273,7 @@ export class Modals {
                 <span class="progress-text" id="scrub-pct">${pct}%</span>
               </div>
               <button class="btn btn-gold btn-large" id="scrub-btn" type="button">
-                HOLD OR CLICK TO SCRUB (or hold Space)
+                HOLD OR CLICK TO SCRUB (or hold Space / A)
               </button>
             </div>
           </div>
@@ -717,17 +822,32 @@ export class Modals {
     const body = `
       <div class="help-grid">
         <div>
-          <h4>Controls</h4>
+          <h4>Keyboard &amp; Mouse</h4>
           <ul class="help-list">
             <li><b>A / D</b> or <b>← / →</b> — Run</li>
             <li><b>W / ↑ / Space</b> — Jump (tap again mid-air with Jump Boots)</li>
             <li><b>S / ↓ + Space</b> — Drop through scaffold platforms</li>
             <li><b>Shift</b> or <b>K</b> — Dodge-roll (i-frames)</li>
-            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages & knocks back Scarabs)</li>
-            <li><b>Q / F</b> or <b>Right Click</b> — Toss Flare (stuns Scarabs & Curse Stalkers)</li>
+            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages &amp; knocks back Scarabs)</li>
+            <li><b>Q / F</b> or <b>Right Click</b> — Toss Flare (stuns Scarabs &amp; Curse Stalkers)</li>
             <li><b>G / L</b> or <b>Middle Click</b> — Grapple Hook (zip to walls or yank relics)</li>
             <li><b>E</b> — Interact with Stations, Rope, or Puzzle Obelisk</li>
             <li><b>X</b> — Drop last satchel slot (while in Tomb)</li>
+          </ul>
+          <h4 style="margin-top:12px;">Controller (Xbox / PlayStation)</h4>
+          <ul class="help-list">
+            <li><b>Left Stick / D-Pad</b> — Move, peek down, navigate menus</li>
+            <li><b>Right Stick</b> — 360° aim (Pickaxe, Flare, Grapple)</li>
+            <li><b>A / ✕</b> — Jump, boost jump, confirm / hold to scrub</li>
+            <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>
+            <li><b>B / ○</b> or <b>RB / R1</b> — Dodge-roll (B also closes menus)</li>
+            <li><b>X / □</b> — Pickaxe swing (also Reveal All / Sell All Common)</li>
+            <li><b>Y / △</b> — Interact (Tomb, Stations, Rope, Obelisk)</li>
+            <li><b>LB / L1</b> or <b>LT / L2</b> — Toss Flare (prev tab in Market)</li>
+            <li><b>RT / R2</b> — Fire Grapple Hook (next tab in Market)</li>
+            <li><b>View / Share</b> — Drop last satchel slot</li>
+            <li><b>Menu / Options</b> — Field Manual / Resume</li>
+            <li><b>R3</b> — Mute / Unmute sound</li>
           </ul>
         </div>
         <div>
@@ -746,7 +866,7 @@ export class Modals {
       "Antiquarian Field Manual",
       "Plunder the Tomb — MVP Vertical Slice",
       body,
-      `<button class="btn btn-gold" id="modal-close-btn" type="button">Resume [Esc]</button>`,
+      `<button class="btn btn-gold" id="modal-close-btn" type="button">Resume [Esc / B]</button>`,
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
@@ -766,5 +886,10 @@ export class Modals {
       </div>
     `;
     this.modalLayer.classList.add("open");
+    if (this._lastFocusedModalType !== this.activeType) {
+      this._lastFocusedModalType = this.activeType;
+      this._selectDefaultFocus();
+    }
+    this._applyFocusClass();
   }
 }

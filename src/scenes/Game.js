@@ -44,7 +44,21 @@ export class Game {
     this.ctx = canvas.getContext("2d");
     this.fadeLayer = fadeLayer;
 
-    this.input = new Input(canvas);
+    this.input = new Input(canvas, {
+      onGamepadChange: (connected) => {
+        this.hud?.toast(
+          connected
+            ? "Controller connected! Press Menu / Start for controls."
+            : "Controller disconnected — using keyboard & mouse.",
+          "info",
+          3200,
+        );
+        if (this.modals?.isOpen()) {
+          this.modals.setGamepadFocus(connected);
+        }
+        if (this.hud) this._syncHud();
+      },
+    });
     this.economy = new Economy(60);
     this.inventory = new Inventory(relicsData, gearData, strataData);
     this.playerStats = new PlayerStats(gearData);
@@ -97,6 +111,7 @@ export class Game {
     this._lastTs = 0;
     this._transitioning = false;
     this._nearestInteractable = null;
+    this._lastInputMode = "keyboard";
 
     this.resize();
     this.camera.snap(this.player.x, this.player.y - 60, this._getWorldBounds());
@@ -145,6 +160,7 @@ export class Game {
       economy: this.economy,
       inventory: this.inventory,
       muted: this.sound.muted,
+      inputMode: this.input.inputMode,
     });
   }
 
@@ -236,6 +252,7 @@ export class Game {
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
       this.modals.openExtractionSummary(banked, this.divesCompleted);
+      this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
 
@@ -256,6 +273,7 @@ export class Game {
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
       this.modals.openExpeditionLost(lost);
+      this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
 
@@ -269,17 +287,77 @@ export class Game {
   }
 
   _handleModalInput() {
-    if (this.input.justPressed("Escape") && !this.modals.locked) {
-      this.modals.close();
+    const isGamepad = this.input.inputMode === "gamepad";
+    const closePressed =
+      this.input.justPressed("Escape") ||
+      this.input.gpJustPressed("back") ||
+      this.input.gpJustPressed("menu");
+
+    if (closePressed) {
+      if (!this.modals.locked) {
+        this.modals.close();
+        this.input.clearAll();
+        return;
+      }
+      if (this.input.gpJustPressed("menu")) {
+        this.modals.activateFocused();
+        this.input.clearAll();
+        return;
+      }
+    }
+
+    if (this.input.navJustPressed("left")) this.modals.navigate("left");
+    else if (this.input.navJustPressed("right")) this.modals.navigate("right");
+    else if (this.input.navJustPressed("up")) this.modals.navigate("up");
+    else if (this.input.navJustPressed("down")) this.modals.navigate("down");
+
+    if (this.modals.activeType === "cleaning") {
+      const scrubFocused = this.modals.isScrubButtonFocused();
+      const holdingScrub =
+        this.input.isDown("Space") ||
+        this.input.isDown("KeyE") ||
+        (scrubFocused && this.input.gpDown("confirm"));
+      this.modals.setScrubKeyHeld(holdingScrub);
+      if (!scrubFocused && this.input.gpJustPressed("confirm")) {
+        this.modals.activateFocused();
+      }
       return;
     }
-    if (this.modals.activeType === "cleaning") {
-      this.modals.setScrubKeyHeld(
-        this.input.isDown("Space") || this.input.isDown("KeyE"),
-      );
-    } else if (this.modals.activeType === "identifier") {
+
+    if (this.modals.activeType === "identifier") {
       if (this.input.justPressed("Space") || this.input.justPressed("Enter")) {
         this.modals.revealOneInPack();
+        return;
+      }
+      if (this.input.gpJustPressed("attack")) {
+        this.modals.clickBySelector("#reveal-all-btn");
+        return;
+      }
+    }
+
+    if (this.modals.activeType === "market") {
+      if (this.input.gpJustPressed("tabPrev")) {
+        this.modals.setMarketTab("sell");
+        return;
+      }
+      if (this.input.gpJustPressed("tabNext")) {
+        this.modals.setMarketTab("buy");
+        return;
+      }
+      if (this.input.gpJustPressed("attack")) {
+        this.modals.clickBySelector("#sell-all-common");
+        return;
+      }
+    }
+
+    if (
+      this.input.gpJustPressed("confirm") ||
+      (isGamepad && this.input.justPressed("Enter"))
+    ) {
+      const wasOpen = this.modals.isOpen();
+      this.modals.activateFocused();
+      if (wasOpen && !this.modals.isOpen()) {
+        this.input.clearAll();
       }
     }
   }
@@ -290,8 +368,20 @@ export class Game {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.time += dt;
 
+    this.input.poll(dt);
+    if (this.input.inputMode !== this._lastInputMode) {
+      this._lastInputMode = this.input.inputMode;
+      this._syncHud();
+      if (this.modals.isOpen()) {
+        this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
+      }
+    }
+
     if (!this._transitioning) {
-      if (this.input.justPressed("KeyM") && !this.modals.isOpen()) {
+      if (
+        (this.input.justPressed("KeyM") && !this.modals.isOpen()) ||
+        this.input.gpJustPressed("mute")
+      ) {
         this.sound.toggleMute();
         this._syncHud();
       }
@@ -299,9 +389,10 @@ export class Game {
       if (this.modals.isOpen()) {
         this._handleModalInput();
       } else {
-        if (this.input.justPressed("Escape")) {
+        if (this.input.justPressed("Escape") || this.input.gpJustPressed("menu")) {
           this.input.clearAll();
           this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
+          this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
         } else {
           this._updateGameplay(dt);
         }
@@ -382,7 +473,8 @@ export class Game {
 
     this.particles.update(dt);
     const peekDown =
-      this.mode === "TOMB" && this.input.anyDown(["KeyS", "ArrowDown"]);
+      this.mode === "TOMB" &&
+      (this.input.anyDown(["KeyS", "ArrowDown"]) || this.input.gpDown("down"));
     this.camera.update(
       dt,
       this.player.x,
@@ -400,32 +492,46 @@ export class Game {
       this.player.y,
     );
 
-    if (this._nearestInteractable && this.input.justPressed("KeyE")) {
+    if (
+      this._nearestInteractable &&
+      (this.input.justPressed("KeyE") || this.input.gpJustPressed("interact"))
+    ) {
       const id = this._nearestInteractable.id;
+      const gpMode = this.input.inputMode === "gamepad";
       this.input.clearAll();
       if (id === "tomb_entrance") {
         this._enterTomb();
       } else if (id === "cleaning_station") {
         this.modals.openCleaning();
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "unknown_chest") {
         this.modals.openUnknownChest();
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "identifier") {
         this.modals.openIdentifier();
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "pedestal_0") {
         this.modals.openPedestals(0);
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "pedestal_1") {
         this.modals.openPedestals(1);
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_sell") {
         this.modals.openMarket("sell");
+        this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_buy") {
         this.modals.openMarket("buy");
+        this.modals.setGamepadFocus(gpMode);
       }
     }
   }
 
   _updateTomb(dt, stats) {
     // Drop last satchel slot shortcut
-    if (this.input.justPressed("KeyX") && this.inventory.satchel.length > 0) {
+    if (
+      (this.input.justPressed("KeyX") || this.input.gpJustPressed("drop")) &&
+      this.inventory.satchel.length > 0
+    ) {
       this._dropSatchelIndex(this.inventory.satchel.length - 1);
     }
 
@@ -708,6 +814,7 @@ export class Game {
 
     // Nearest tomb interactable: Extraction Rope or Idle Puzzle Obelisk
     this._nearestInteractable = null;
+    this._lastInputMode = "keyboard";
     const rope = this.tomb.extractionRope;
     if (
       Math.abs(this.player.x - rope.x) < 42 &&
@@ -739,7 +846,10 @@ export class Game {
       }
     }
 
-    if (this._nearestInteractable && this.input.justPressed("KeyE")) {
+    if (
+      this._nearestInteractable &&
+      (this.input.justPressed("KeyE") || this.input.gpJustPressed("interact"))
+    ) {
       if (this._nearestInteractable.type === "rope") {
         this._extractFromTomb();
       } else if (this._nearestInteractable.type === "puzzle") {
@@ -836,6 +946,7 @@ export class Game {
         { inventory: this.inventory },
         this._nearestInteractable,
         this.time,
+        this.input.inputMode,
       );
       this.entityRenderer.renderPlayer(
         ctx,
@@ -853,6 +964,7 @@ export class Game {
         this._nearestInteractable,
         this.time,
         dreadIntensity,
+        this.input.inputMode,
       );
 
       // Re-apply world transform after screen-space vignette inside renderTomb
@@ -870,6 +982,7 @@ export class Game {
             this.inventory.getSatchelUsedSlots() / this.inventory.maxSatchelSlots,
           cursedLoot: this.inventory.hasCursedInSatchel(),
           dreadIntensity,
+          aimStick: this.input.getAimStick(),
         },
         this.time,
       );

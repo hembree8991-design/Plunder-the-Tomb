@@ -257,7 +257,12 @@ export class EntityRenderer {
     }
   }
 
-  renderPlayer(ctx, player, { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0 }, time) {
+  renderPlayer(
+    ctx,
+    player,
+    { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0, aimStick = null },
+    time,
+  ) {
     // Blink during post-hit i-frames
     if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
       ctx.globalAlpha = 0.45;
@@ -307,6 +312,10 @@ export class EntityRenderer {
         ctx.restore();
       }
 
+      if (aimStick) {
+        this._drawAimReticle(ctx, player.cx, player.cy, aimStick);
+      }
+
       ctx.globalAlpha = 1;
       return;
     }
@@ -325,6 +334,10 @@ export class EntityRenderer {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      if (aimStick) {
+        this._drawAimReticle(ctx, player.cx, player.cy, aimStick);
+      }
+
       ctx.globalAlpha = 1;
       return;
     }
@@ -451,7 +464,33 @@ export class EntityRenderer {
       ctx.restore();
     }
 
+    if (aimStick) {
+      this._drawAimReticle(ctx, player.cx, player.cy, aimStick);
+    }
+
     ctx.globalAlpha = 1;
+  }
+
+  _drawAimReticle(ctx, cx, cy, aimStick) {
+    const angle = Math.atan2(aimStick.y, aimStick.x);
+    const dist = 38;
+    const rx = cx + Math.cos(angle) * dist;
+    const ry = cy + Math.sin(angle) * dist;
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(angle);
+    ctx.fillStyle = "rgba(243, 193, 105, 0.85)";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(-4, -4.5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   renderParticles(ctx, particles) {

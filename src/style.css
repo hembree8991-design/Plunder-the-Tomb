@@ -916,3 +916,13 @@ body,
   opacity: 1;
   pointer-events: auto;
 }
+
+/* Gamepad focus highlight */
+.btn.gp-focus,
+.tab-btn.gp-focus,
+.queue-chip.gp-focus,
+.pack-card-sealed.gp-focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(242, 201, 76, 0.28);
+}

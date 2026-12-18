@@ -12,7 +12,7 @@ export class WorldRenderer {
     this.atlas = atlas;
   }
 
-  renderSurface(ctx, surface, camera, state, nearestInteractable, time) {
+  renderSurface(ctx, surface, camera, state, nearestInteractable, time, inputMode = "keyboard") {
     const viewW = camera.viewWidth;
     const viewH = camera.viewHeight;
 
@@ -125,13 +125,13 @@ export class WorldRenderer {
     ctx.fillRect(surface.width - 48, gY - 220, 48, 220);
     ctx.strokeRect(surface.width - 48, gY - 220, 48, 220);
 
-    // Floating [E] prompt on nearest interactable
+    // Floating [E] / [Y] prompt on nearest interactable
     if (nearestInteractable) {
       this._drawPrompt(
         ctx,
         nearestInteractable.x,
         nearestInteractable.y - 26,
-        `[E] ${nearestInteractable.label}`,
+        `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
         time,
       );
     }
@@ -421,7 +421,7 @@ export class WorldRenderer {
     ctx.fillText(`${leftText}  |  ${rightText}`, x, gY - 49);
   }
 
-  renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity) {
+  renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity, inputMode = "keyboard") {
     // Fully lit, high-readability slate/ochre backdrop (NO darkness mask!)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
     ctx.fillStyle = PALETTE.tombBg;
@@ -580,7 +580,7 @@ export class WorldRenderer {
         ctx,
         nearestInteractable.x,
         nearestInteractable.y - 44,
-        `[E] ${nearestInteractable.label}`,
+        `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
         time,
       );
     }

@@ -10,6 +10,7 @@
 - **Plain-English Explanations:** The user is new to vibe coding — keep technical explanations clear, friendly, and jargon-light.
 - **Keep Raw Folders Local & Ignored:** `input/`, `sliced vireo output/` (439 master files, ~259 MB), and `remove_green.py` are **local-only** and intentionally ignored in `.gitignore` and Vite's file watcher. Never copy raw `1280×720` PNGs or raw `.jpeg`s directly into `public/assets/`.
 - **Smooth Animations Matter:** Preserve consecutive frames inside each animation clip when packing/updating sprite sheets so animations stay fluid.
+- **Always Update Handoff & Push to Main:** After finishing any requested change, always update `HANDOFF.md` with the latest state and commit + push to `origin/main` so the live GitHub Pages site stays current.
 
 ## 3. Commands & Scripts
 - `npm run dev` — Start Vite local dev server (`http://localhost:5173/`)
@@ -19,8 +20,8 @@
 
 ## 4. Architecture Map
 - `src/data/` — Structured JSON tables: `relics.json`, `gear.json`, `strata.json`
-- `src/world/` — `Constants.js` (tiles, room types, Section 2 palette), `TileMap.js` (cracked tile HP + raycast), `SurfaceWorld.js` (3600px hub layout), `TombGenerator.js` (7-tier downward procedural generator + decorative tomb props)
-- `src/systems/` — Decoupled `Input.js`, `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
+- `src/world/` — `Constants.js` (tiles, room types, Section 2 palette), `TileMap.js` (tile grid, solidity + raycast), `SurfaceWorld.js` (3600px hub layout), `TombGenerator.js` (7-tier downward procedural generator + decorative tomb props)
+- `src/systems/` — Decoupled `Input.js` (keyboard/mouse + standard Gamepad API support), `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
 - `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`
 - `src/render/` — `Camera.js`, `SpriteAtlas.js`, `RelicIcons.js`, `WorldRenderer.js`, `EntityRenderer.js`
 - `src/ui/` — `HUD.js` (vitals, Gold, tools, 6-slot satchel, Surface compass, toasts), `Modals.js` (Cleaning bar, Unknown Chest, 3D-flip Identifier Booster Pack, Display Pedestals, Town Market, Extraction Summary, Expedition Lost, Field Manual)
@@ -34,11 +35,12 @@
 - **Surface Hub (Daytime, Continuous 2D Side-Scroll):**
   - **Center (`x = 1800`):** Tomb Entrance (`[E]` to dive into Stratum 1).
   - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (hold/click/Space percentage bar), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **2 Display Pedestals** for Gilded passive buffs.
-  - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Excavation Pickaxe**).
+  - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Combat Pickaxe** for `+25%` knockback against Scarabs).
 - **Tomb Extraction (Stratum 1: Outer Sand):**
   - **Fully lit, high-readability** visuals (no darkness masks; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).
   - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room**, and the **Extraction Rope** at the bottom.
-  - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (breaks cracked limestone + knocks Scarabs for fall damage), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
+  - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (damages & knocks Scarabs for fall damage; breakable cracked walls were removed to keep runs fast-paced), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
+  - **Full Controller Support (W3C Gamepad API):** Standard Xbox / PlayStation / Switch Pro / 8BitDo support across gameplay and all menus (`Left Stick` / `D-Pad` move & menu nav, `Right Stick` 360° aim with reticle, `A`/`✕` jump / confirm / hold-to-scrub, `B`/`○` or `RB`/`R1` roll, `X`/`□` pickaxe & quick Reveal All / Sell All Common, `Y`/`△` interact, `LB`/`LT` flare, `RT` grapple, `View`/`Share` drop satchel item, `Menu`/`Options` Field Manual, `R3` mute), with automatic keyboard/controller prompt switching.
   - **6-Slot Satchel:** Dying loses 100% of unbanked dive loot; extracting banks everything to the Cleaning Station.
   - **Hidden Progression-Scaled Timer (`DiveTimer.js`):** Scales down from `135s` toward a `75s` floor based on dives completed, owned gear tiers, and mounted pedestals (never shown numerically on the HUD). Escalates via atmospheric tremors/edge motes before spawning unkillable **Curse Stalkers** (stunned by Flares, slowed/blocked by walls).
   - **Loot Pool:** All 6 Stratum 1 Gilded relics from the GDD (`Bronze Sun-Disc Mirror`, `Brass Plumb Bob`, `Woven Reed Sandals (Intact)`, `Glazed Faience Bowl`, `Copper Fish-Spear Tip`, `Painted Linen Mask Fragment`) + 6 placeholder Common relics (`0%` curse risk in Stratum 1).
@@ -59,6 +61,9 @@
 - **Relative Base Path:** `vite.config.js` uses `base: "./"` and `SpriteAtlas.js` uses `import.meta.env?.BASE_URL || "./"` so assets resolve both locally and under `/Plunder-the-Tomb/` on GitHub Pages.
 - **Local Git Config:** Local `.git/config` already has the repo author configured and tracks `origin/main`.
 - **OneDrive Workspace:** Workspace lives in OneDrive (`C:\Users\hembr\OneDrive\Documents\Plunder the Tomb`). `node_modules/` and `dist/` remain gitignored.
+- **Tomb Ground-Check Fix:** `Player._moveTomb` and `Scarab.update` use `Math.floor(this.y / TILE)` (not `this.y - 0.5`) so `onGround` doesn't flicker false at 60/120/144 FPS and freeze animations or spam `onLand`.
+- **Running Dust Cloud:** Intentionally kept in the `main_character` run sprite frames (user chose to keep it).
+- **MSYS2 Git in Sandbox:** `git` on this machine lives at `c:\devkitPro\msys2\usr\bin\git.exe` and requires bypassing the sandbox (`NtCreateDirectoryObject ... 0xC0000022`).
 
 ## 8. Suggested Next Steps
 1. **Live Playtest & Feel Polish:** Test the deployed game / `localhost:5173` in a real browser and tune sprite scale, foot alignment, prop cutout edges, platforming feel, and Fight/Puzzle room pacing.
