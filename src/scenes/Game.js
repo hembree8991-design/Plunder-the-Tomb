@@ -460,15 +460,10 @@ export class Game {
     }
 
     this.particles.update(dt);
-    const peekDown =
-      this.mode === "TOMB" &&
-      (this.input.anyDown(["KeyS", "ArrowDown"]) || this.input.gpDown("down"));
     this.camera.update(
       dt,
       this.player.x,
       this.player.cy,
-      this.player.facing,
-      peekDown,
       this._getWorldBounds(),
     );
     this._syncHud();
@@ -896,7 +891,6 @@ export class Game {
 
     // Nearest tomb interactable: Extraction Rope or Idle Puzzle Obelisk
     this._nearestInteractable = null;
-    this._lastInputMode = "keyboard";
     const rope = this.tomb.extractionRope;
     if (
       Math.abs(this.player.x - rope.x) < 42 &&
@@ -941,6 +935,7 @@ export class Game {
   }
 
   _startPuzzle(pr) {
+    if (pr.state !== "idle") return;
     pr.state = "showing";
     pr.showStep = 0;
     pr.showTimer = 0.25;
@@ -1001,10 +996,10 @@ export class Game {
             }
           } else {
             this.sound.puzzleFail();
-            pr.state = "idle";
+            pr.state = "failed";
             pr.inputIndex = 0;
-            for (const g of pr.glyphs) g.litTimer = 0.25;
-            this.hud.toast("Wrong glyph sequence! Touch [E] at the Obelisk to replay.", "warn", 2800);
+            for (const g of pr.glyphs) g.litTimer = 0;
+            this.hud.toast("Wrong glyph! The Obelisk seals shut — no second tries.", "danger", 3200);
           }
         } else if (steppedIdx === -1) {
           pr.lastSteppedIndex = -1;

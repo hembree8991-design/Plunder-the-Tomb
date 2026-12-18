@@ -34,13 +34,9 @@ export class Camera {
     this.shakeTimer = Math.max(this.shakeTimer, duration);
   }
 
-  update(dt, targetX, targetY, facing, peekDown, bounds) {
-    const lookX = targetX + facing * 48;
-    const lookY = targetY + (peekDown ? 92 : -18);
-    const smooth = 1 - Math.exp(-8.5 * dt);
-
-    this.x += (lookX - this.x) * smooth;
-    this.y += (lookY - this.y) * smooth;
+  update(dt, targetX, targetY, bounds) {
+    this.x = targetX;
+    this.y = targetY - 18;
     this._clamp(bounds);
 
     if (this.shakeTimer > 0) {

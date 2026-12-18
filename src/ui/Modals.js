@@ -646,7 +646,7 @@ export class Modals {
           </ul>
           <h4 style="margin-top:12px;">Controller (Xbox / PlayStation)</h4>
           <ul class="help-list">
-            <li><b>Left Stick / D-Pad</b> — Move, peek down, navigate menus</li>
+            <li><b>Left Stick / D-Pad</b> — Move, navigate menus</li>
             <li><b>Right Stick</b> — 360° aim (Pickaxe, Flare, Grapple)</li>
             <li><b>A / ✕</b> — Jump, boost jump, confirm / flip card</li>
             <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>

@@ -682,15 +682,21 @@ export class WorldRenderer {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = pr.state === "solved" ? PALETTE.curseEmerald : PALETTE.verdigris;
+    ctx.fillStyle =
+      pr.state === "solved"
+        ? PALETTE.curseEmerald
+        : pr.state === "failed"
+          ? "#5a3236"
+          : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - 34, 5, 0, Math.PI * 2);
     ctx.fill();
 
     // 3 Simon Says floor glyph pads
+    const failed = pr.state === "failed";
     for (const g of pr.glyphs) {
-      const lit = g.litTimer > 0 || pr.state === "solved";
-      ctx.fillStyle = lit ? g.color : "#3b424a";
+      const lit = !failed && (g.litTimer > 0 || pr.state === "solved");
+      ctx.fillStyle = failed ? "#2a2325" : lit ? g.color : "#3b424a";
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.fillRect(g.x - 18, g.y - 8, 36, 8);
@@ -704,7 +710,7 @@ export class WorldRenderer {
       }
 
       // Glyph symbol pillar marker behind pad
-      ctx.fillStyle = lit ? g.color : PALETTE.tombOchre;
+      ctx.fillStyle = failed ? "#5c4a4c" : lit ? g.color : PALETTE.tombOchre;
       ctx.font = "bold 14px Georgia, serif";
       ctx.textAlign = "center";
       const sym = g.index === 0 ? "☥" : g.index === 1 ? "◈" : "✦";

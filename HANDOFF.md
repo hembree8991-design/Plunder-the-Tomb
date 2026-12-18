@@ -38,7 +38,7 @@
   - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Combat Pickaxe** for `+25%` knockback against Scarabs).
 - **Tomb Extraction (Stratum 1: Outer Sand):**
   - **Fully lit, high-readability** visuals (no darkness masks; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).
-  - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room**, and the **Extraction Rope** at the bottom.
+  - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room** (single attempt — locks out permanently on a failed sequence), and the **Extraction Rope** at the bottom.
   - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (damages & knocks Scarabs for fall damage; breakable cracked walls were removed to keep runs fast-paced), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
   - **Full Controller Support (W3C Gamepad API):** Standard Xbox / PlayStation / Switch Pro / 8BitDo support across gameplay and all menus (`Left Stick` / `D-Pad` move & menu nav, `Right Stick` 360° aim with reticle, `A`/`✕` jump / confirm / flip card, `B`/`○` or `RB`/`R1` roll, `X`/`□` pickaxe & quick Reveal All / Sell All Common, `Y`/`△` interact, `LB`/`LT` flare, `RT` grapple, `View`/`Share` drop satchel item, `Menu`/`Options` Field Manual, `R3` mute), with automatic keyboard/controller prompt switching.
   - **6-Slot Satchel:** Dying loses 100% of unbanked dive loot; extracting banks everything to the Cleaning Station.
@@ -64,6 +64,7 @@
 - **Tomb Ground-Check Fix:** `Player._moveTomb` and `Scarab.update` use `Math.floor(this.y / TILE)` (not `this.y - 0.5`) so `onGround` doesn't flicker false at 60/120/144 FPS and freeze animations or spam `onLand`.
 - **Running Dust Cloud:** Intentionally kept in the `main_character` run sprite frames (user chose to keep it).
 - **MSYS2 Git in Sandbox:** `git` on this machine lives at `c:\devkitPro\msys2\usr\bin\git.exe` and requires bypassing the sandbox (`NtCreateDirectoryObject ... 0xC0000022`).
+- **Fixed Camera:** Camera stays locked on the character (no down-peek pan or horizontal look-ahead shift), clamped to world bounds with screen shake preserved.
 
 ## 8. Suggested Next Steps
 1. **Live Playtest & Feel Polish:** Test the deployed game / `localhost:5173` in a real browser and tune sprite scale, foot alignment, prop cutout edges, platforming feel, and Fight/Puzzle room pacing.
