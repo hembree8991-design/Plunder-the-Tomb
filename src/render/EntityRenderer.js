@@ -29,34 +29,52 @@ export class EntityRenderer {
       ctx.arc(x, y, isMythic ? 22 : isRoyal ? 20 : isGilded ? 19 : 15, 0, Math.PI * 2);
       ctx.fill();
 
-      // Dusty relic bundle
-      ctx.fillStyle = isMythic
-        ? "#48dbfb"
-        : isRoyal
-          ? "#9b59b6"
-          : isGilded
-            ? "#d4a438"
-            : "#9c8260";
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(x - 10, y - 10, 20, 20, 4);
-      ctx.fill();
-      ctx.stroke();
+      // Relic tier pickup sprite (fallback to dusty wrapped bundle if still loading)
+      const iconKey = item.relic.cursed
+        ? "relic_cursed"
+        : isMythic
+          ? "relic_mythic"
+          : isRoyal
+            ? "relic_royal"
+            : isGilded
+              ? "relic_gilded"
+              : "relic_common";
+      const iconImg = this.atlas?.getImage(iconKey);
+      if (iconImg) {
+        const maxSize = isMythic ? 34 : isRoyal ? 32 : isGilded ? 30 : 28;
+        const scale = Math.min(maxSize / iconImg.width, maxSize / iconImg.height);
+        const dw = iconImg.width * scale;
+        const dh = iconImg.height * scale;
+        ctx.drawImage(iconImg, x - dw * 0.5, y - dh * 0.5, dw, dh);
+      } else {
+        ctx.fillStyle = isMythic
+          ? "#48dbfb"
+          : isRoyal
+            ? "#9b59b6"
+            : isGilded
+              ? "#d4a438"
+              : "#9c8260";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x - 10, y - 10, 20, 20, 4);
+        ctx.fill();
+        ctx.stroke();
 
-      // Wrap ribbon
-      ctx.strokeStyle = isMythic
-        ? PALETTE.gold
-        : isRoyal
-          ? "#f8dc81"
-          : isGilded
-            ? PALETTE.crimsonVelvetBright
-            : "#5c4934";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x - 9, y);
-      ctx.lineTo(x + 9, y);
-      ctx.stroke();
+        // Wrap ribbon
+        ctx.strokeStyle = isMythic
+          ? PALETTE.gold
+          : isRoyal
+            ? "#f8dc81"
+            : isGilded
+              ? PALETTE.crimsonVelvetBright
+              : "#5c4934";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 9, y);
+        ctx.lineTo(x + 9, y);
+        ctx.stroke();
+      }
 
       // Sparkle glint
       const glint = Math.sin(time * 6 + item.bobOffset);

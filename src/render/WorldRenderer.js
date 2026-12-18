@@ -84,63 +84,81 @@ export class WorldRenderer {
     const viewW = camera.viewWidth;
     const viewH = camera.viewHeight;
 
-    // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
+    // Full-bleed painted town background parallax (fallback to procedural sky & dunes)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
-    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
-    sky.addColorStop(0, PALETTE.skyTealDeep);
-    sky.addColorStop(0.56, PALETTE.skyTealMid);
-    sky.addColorStop(1, PALETTE.skyWarmHorizon);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, viewW, viewH);
+    const townBg = this.atlas?.getImage("town_bg");
+    if (townBg) {
+      const scale = Math.max((viewW * 1.18) / townBg.width, viewH / townBg.height);
+      const dw = townBg.width * scale;
+      const dh = townBg.height * scale;
+      const halfW = viewW / (2 * camera.zoom);
+      const minCamX = halfW;
+      const maxCamX = Math.max(minCamX + 1, surface.width - halfW);
+      const panFrac = Math.max(0, Math.min(1, (camera.x - minCamX) / (maxCamX - minCamX)));
+      const dx = -(dw - viewW) * panFrac;
+      const groundScreenY = viewH * 0.5 + (surface.groundY - camera.y) * camera.zoom;
+      const dy = Math.max(viewH - dh, Math.min(0, groundScreenY + 12 - dh * 0.84));
+      ctx.drawImage(townBg, dx, dy, dw, dh);
+    } else {
+      // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
+      const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+      sky.addColorStop(0, PALETTE.skyTealDeep);
+      sky.addColorStop(0.56, PALETTE.skyTealMid);
+      sky.addColorStop(1, PALETTE.skyWarmHorizon);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, viewW, viewH);
 
-    // Sun disc in screen space with gentle parallax
-    const sunX = viewW * 0.72 - camera.x * 0.03;
-    const sunY = viewH * 0.22;
-    const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 120);
-    sunGlow.addColorStop(0, "rgba(255, 236, 179, 0.95)");
-    sunGlow.addColorStop(0.35, "rgba(243, 193, 105, 0.45)");
-    sunGlow.addColorStop(1, "rgba(243, 193, 105, 0)");
-    ctx.fillStyle = sunGlow;
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, 120, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Distant Giza pyramids parallax
-    ctx.fillStyle = "rgba(158, 130, 90, 0.36)";
-    const pOff = -camera.x * 0.14;
-    const basePy = viewH * 0.78;
-    const pyramids = [
-      { x: 240, w: 320, h: 170 },
-      { x: 640, w: 420, h: 225 },
-      { x: 1120, w: 260, h: 140 },
-      { x: 1760, w: 360, h: 190 },
-      { x: 2350, w: 290, h: 155 },
-    ];
-    for (const p of pyramids) {
-      const px = p.x + pOff;
+      // Sun disc in screen space with gentle parallax
+      const sunX = viewW * 0.72 - camera.x * 0.03;
+      const sunY = viewH * 0.22;
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 120);
+      sunGlow.addColorStop(0, "rgba(255, 236, 179, 0.95)");
+      sunGlow.addColorStop(0.35, "rgba(243, 193, 105, 0.45)");
+      sunGlow.addColorStop(1, "rgba(243, 193, 105, 0)");
+      ctx.fillStyle = sunGlow;
       ctx.beginPath();
-      ctx.moveTo(px - p.w * 0.5, basePy);
-      ctx.lineTo(px, basePy - p.h);
-      ctx.lineTo(px + p.w * 0.5, basePy);
-      ctx.closePath();
+      ctx.arc(sunX, sunY, 120, 0, Math.PI * 2);
       ctx.fill();
+
+      // Distant Giza pyramids parallax
+      ctx.fillStyle = "rgba(158, 130, 90, 0.36)";
+      const pOff = -camera.x * 0.14;
+      const basePy = viewH * 0.78;
+      const pyramids = [
+        { x: 240, w: 320, h: 170 },
+        { x: 640, w: 420, h: 225 },
+        { x: 1120, w: 260, h: 140 },
+        { x: 1760, w: 360, h: 190 },
+        { x: 2350, w: 290, h: 155 },
+      ];
+      for (const p of pyramids) {
+        const px = p.x + pOff;
+        ctx.beginPath();
+        ctx.moveTo(px - p.w * 0.5, basePy);
+        ctx.lineTo(px, basePy - p.h);
+        ctx.lineTo(px + p.w * 0.5, basePy);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
 
     // Apply world camera transform
     camera.applyTransform(ctx);
     const gY = surface.groundY;
 
-    // Rolling midground sand dunes
-    ctx.fillStyle = "#c9a875";
-    ctx.beginPath();
-    ctx.moveTo(0, gY);
-    for (let x = 0; x <= surface.width; x += 40) {
-      const y = gY - 58 - Math.sin(x * 0.004) * 14 - Math.cos(x * 0.009) * 6;
-      ctx.lineTo(x, y);
+    // Rolling midground sand dunes (when painted town background is not loaded)
+    if (!townBg) {
+      ctx.fillStyle = "#c9a875";
+      ctx.beginPath();
+      ctx.moveTo(0, gY);
+      for (let x = 0; x <= surface.width; x += 40) {
+        const y = gY - 58 - Math.sin(x * 0.004) * 14 - Math.cos(x * 0.009) * 6;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(surface.width, gY);
+      ctx.closePath();
+      ctx.fill();
     }
-    ctx.lineTo(surface.width, gY);
-    ctx.closePath();
-    ctx.fill();
 
     // Surface Hub sand layers: wavy sand.webp on the top walkable strip;
     // dark, high-contrast, dense, non-wavy sand underneath
@@ -221,6 +239,22 @@ export class WorldRenderer {
 
     // Right: Cairo Town Market
     this._drawTownMarket(ctx, gY, time, surface, state);
+
+    // Expedition camp prop dressing on surface sand
+    const campProps = [
+      ["prop_supply_sacks", 1745, 0.40],
+      ["prop_tent", 1830, 0.56],
+      ["prop_surveyor", 1910, 0.40],
+      ["prop_wheelbarrow", 2560, 0.40],
+      ["prop_sifter", 2640, 0.38],
+    ];
+    for (const [key, px, sc] of campProps) {
+      const img = this.atlas?.getImage(key);
+      if (!img) continue;
+      const dw = img.width * sc;
+      const dh = img.height * sc;
+      ctx.drawImage(img, px - dw * 0.5, gY - dh, dw, dh);
+    }
 
     // World boundary walls (left tracks milestone-unlocked Compound start)
     const leftWallX = Math.max(0, (surface.getMinWalkX?.() ?? 48) - 48);
@@ -1276,17 +1310,19 @@ export class WorldRenderer {
       this._drawBrazier(ctx, b.x, b.y, time + b.x * 0.05);
     }
 
-    // Decorative tomb props (sarcophagi, mummy niches, canopic jars, crates, pots)
+    // Decorative tomb props (floor-resting and ceiling-hanging)
     if (tomb.props) {
       for (const p of tomb.props) {
-        if (p.x < rect.left - 120 || p.x > rect.right + 120 || p.bottomY < rect.top - 120 || p.bottomY > rect.bottom + 120) {
+        const py = p.anchor === "top" ? p.topY : p.bottomY;
+        if (p.x < rect.left - 120 || p.x > rect.right + 120 || py < rect.top - 120 || py > rect.bottom + 120) {
           continue;
         }
         const img = this.atlas?.getImage(p.key);
         if (!img) continue;
         const dw = img.width * (p.scale || 0.6);
         const dh = img.height * (p.scale || 0.6);
-        ctx.drawImage(img, p.x - dw * 0.5, p.bottomY - dh, dw, dh);
+        const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh;
+        ctx.drawImage(img, p.x - dw * 0.5, drawY, dw, dh);
       }
     }
 
@@ -1360,14 +1396,21 @@ export class WorldRenderer {
           ctx.fillRect(wx + 14, wy + 11, 2, 3);
           ctx.fillRect(wx + 25, wy + 11, 2, 3);
         } else if (t === TILES.DOOR_LOCKED) {
-          ctx.fillStyle = "#3c434d";
-          ctx.fillRect(wx, wy, TILE, TILE);
-          ctx.fillStyle = PALETTE.crimsonVelvet;
-          ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
-          ctx.strokeStyle = PALETTE.ink;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-          ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
+          const portImg = this.atlas?.getImage("prop_portcullis");
+          if (portImg) {
+            ctx.fillStyle = "rgba(20, 22, 28, 0.55)";
+            ctx.fillRect(wx, wy, TILE, TILE);
+            ctx.drawImage(portImg, wx, wy, TILE, TILE);
+          } else {
+            ctx.fillStyle = "#3c434d";
+            ctx.fillRect(wx, wy, TILE, TILE);
+            ctx.fillStyle = PALETTE.crimsonVelvet;
+            ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
+            ctx.strokeStyle = PALETTE.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+            ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
+          }
         }
       }
     }
@@ -1628,18 +1671,25 @@ export class WorldRenderer {
     // Obelisk
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    ctx.fillStyle = PALETTE.tombSandstone;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ox - 12, oy);
-    ctx.lineTo(ox - 9, oy - 48);
-    ctx.lineTo(ox, oy - 60);
-    ctx.lineTo(ox + 9, oy - 48);
-    ctx.lineTo(ox + 12, oy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    const obeliskImg = this.atlas?.getImage("prop_obelisk");
+    if (obeliskImg) {
+      const dh = 74;
+      const dw = (obeliskImg.width / obeliskImg.height) * dh;
+      ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
+    } else {
+      ctx.fillStyle = PALETTE.tombSandstone;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox - 12, oy);
+      ctx.lineTo(ox - 9, oy - 48);
+      ctx.lineTo(ox, oy - 60);
+      ctx.lineTo(ox + 9, oy - 48);
+      ctx.lineTo(ox + 12, oy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.fillStyle =
       pr.state === "solved"
@@ -1648,7 +1698,7 @@ export class WorldRenderer {
           ? "#5a3236"
           : PALETTE.verdigris;
     ctx.beginPath();
-    ctx.arc(ox, oy - 34, 5, 0, Math.PI * 2);
+    ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
 
     // 3 Simon Says floor glyph pads
@@ -1743,102 +1793,116 @@ export class WorldRenderer {
   _drawLockedTomb(ctx, lt, time) {
     const sx = lt.sarcophagus.x;
     const sy = lt.sarcophagus.y;
-    const w = 78;
-    const h = 44;
 
-    // Sarcophagus stone base
-    ctx.fillStyle = "#373f47";
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.2;
-    ctx.fillRect(sx - w * 0.5, sy - 14, w, 14);
-    ctx.strokeRect(sx - w * 0.5, sy - 14, w, 14);
-
-    // Interior cavity glow when opened
-    if (lt.state === "opened") {
-      ctx.fillStyle = "#1c1714";
-      ctx.fillRect(sx - w * 0.44, sy - h + 8, w * 0.88, h - 22);
-      const glow = ctx.createRadialGradient(sx, sy - 24, 4, sx, sy - 24, 34);
-      glow.addColorStop(0, "rgba(242, 201, 76, 0.55)");
-      glow.addColorStop(1, "rgba(242, 201, 76, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(sx, sy - 24, 34, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Sarcophagus body
-    ctx.fillStyle = lt.state === "failed" ? "#2e2830" : "#6c5238";
-    ctx.fillRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
-    ctx.strokeRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
-
-    // Sliding stone lid
-    const lidX = sx - w * 0.5 + lt.lidOffset * 52;
-    const lidY = sy - h;
-    ctx.fillStyle =
-      lt.state === "failed"
-        ? "#453a47"
-        : lt.state === "opened"
-          ? PALETTE.tombSandstone
-          : "#8c6d4a";
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.roundRect(lidX, lidY, w, 14, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Gold trim along lid
-    ctx.fillStyle = lt.state === "failed" ? "#6d5b6f" : PALETTE.gold;
-    ctx.fillRect(lidX + 6, lidY + 4, w - 12, 3);
-
-    // Curse seal bands across sealed/active sarcophagus
-    if (lt.state === "sealed" || lt.state === "active") {
-      const pulse = 0.65 + 0.35 * Math.sin(time * 5);
-      ctx.save();
-      ctx.globalAlpha = pulse;
-      ctx.strokeStyle = lt.state === "active" ? "#d2a8ff" : "#a569bd";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(sx - 24, sy - h - 2);
-      ctx.lineTo(sx - 12, sy - 8);
-      ctx.moveTo(sx + 24, sy - h - 2);
-      ctx.lineTo(sx + 12, sy - 8);
-      ctx.stroke();
-      ctx.restore();
-    } else if (lt.state === "failed") {
-      ctx.strokeStyle = "#8c1d2c";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(sx - 14, lidY + 2);
-      ctx.lineTo(sx + 2, lidY + 12);
-      ctx.lineTo(sx + 16, lidY + 3);
-      ctx.stroke();
-    }
-
-    // Progress diamonds above sarcophagus during quick-reaction trial
-    if (lt.state === "active") {
-      const count = lt.sequence.length;
-      const gap = 14;
-      const startX = sx - ((count - 1) * gap) * 0.5;
-      const dy = sy - h - 18;
-      for (let i = 0; i < count; i++) {
-        const px = startX + i * gap;
-        ctx.fillStyle =
-          i < lt.stepIndex
-            ? PALETTE.gold
-            : i === lt.stepIndex
-              ? "#d2a8ff"
-              : "#2b3138";
-        ctx.strokeStyle = PALETTE.ink;
-        ctx.lineWidth = 1.6;
+    if (this.atlas?.isSheetReady("elite_coffin")) {
+      if (lt.state === "sealed" || lt.state === "active") {
+        const pulse = 0.35 + 0.2 * Math.sin(time * 5);
+        const aura = ctx.createRadialGradient(sx, sy - 28, 6, sx, sy - 28, 52);
+        aura.addColorStop(
+          0,
+          lt.state === "active"
+            ? `rgba(210, 168, 255, ${pulse + 0.15})`
+            : `rgba(165, 105, 189, ${pulse})`,
+        );
+        aura.addColorStop(1, "rgba(165, 105, 189, 0)");
+        ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.moveTo(px, dy - 5);
-        ctx.lineTo(px + 5, dy);
-        ctx.lineTo(px, dy + 5);
-        ctx.lineTo(px - 5, dy);
-        ctx.closePath();
+        ctx.arc(sx, sy - 28, 52, 0, Math.PI * 2);
         ctx.fill();
+      } else if (lt.state === "opened") {
+        const glow = ctx.createRadialGradient(sx, sy - 28, 6, sx, sy - 28, 48);
+        glow.addColorStop(0, "rgba(242, 201, 76, 0.5)");
+        glow.addColorStop(1, "rgba(242, 201, 76, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 28, 48, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const isOpeningOrOpen = lt.state === "opened" || lt.state === "failed";
+      const animTime = isOpeningOrOpen ? lt.openAnimTime || 0 : 0;
+      const clip = isOpeningOrOpen ? (animTime < 0.65 ? "opening" : "open") : "closed";
+      this.atlas.drawAnim(ctx, "elite_coffin", clip, animTime, sx, sy, 62, false);
+
+      if (lt.state === "active") {
+        this._drawLockedTombProgress(ctx, lt, sx, sy - 74);
+      }
+    } else {
+      const w = 78;
+      const h = 44;
+
+      // Sarcophagus stone base
+      ctx.fillStyle = "#373f47";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(sx - w * 0.5, sy - 14, w, 14);
+      ctx.strokeRect(sx - w * 0.5, sy - 14, w, 14);
+
+      // Interior cavity glow when opened
+      if (lt.state === "opened") {
+        ctx.fillStyle = "#1c1714";
+        ctx.fillRect(sx - w * 0.44, sy - h + 8, w * 0.88, h - 22);
+        const glow = ctx.createRadialGradient(sx, sy - 24, 4, sx, sy - 24, 34);
+        glow.addColorStop(0, "rgba(242, 201, 76, 0.55)");
+        glow.addColorStop(1, "rgba(242, 201, 76, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 24, 34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Sarcophagus body
+      ctx.fillStyle = lt.state === "failed" ? "#2e2830" : "#6c5238";
+      ctx.fillRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
+      ctx.strokeRect(sx - w * 0.46, sy - h + 8, w * 0.92, h - 22);
+
+      // Sliding stone lid
+      const lidX = sx - w * 0.5 + lt.lidOffset * 52;
+      const lidY = sy - h;
+      ctx.fillStyle =
+        lt.state === "failed"
+          ? "#453a47"
+          : lt.state === "opened"
+            ? PALETTE.tombSandstone
+            : "#8c6d4a";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(lidX, lidY, w, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold trim along lid
+      ctx.fillStyle = lt.state === "failed" ? "#6d5b6f" : PALETTE.gold;
+      ctx.fillRect(lidX + 6, lidY + 4, w - 12, 3);
+
+      // Curse seal bands across sealed/active sarcophagus
+      if (lt.state === "sealed" || lt.state === "active") {
+        const pulse = 0.65 + 0.35 * Math.sin(time * 5);
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = lt.state === "active" ? "#d2a8ff" : "#a569bd";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(sx - 24, sy - h - 2);
+        ctx.lineTo(sx - 12, sy - 8);
+        ctx.moveTo(sx + 24, sy - h - 2);
+        ctx.lineTo(sx + 12, sy - 8);
         ctx.stroke();
+        ctx.restore();
+      } else if (lt.state === "failed") {
+        ctx.strokeStyle = "#8c1d2c";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sx - 14, lidY + 2);
+        ctx.lineTo(sx + 2, lidY + 12);
+        ctx.lineTo(sx + 16, lidY + 3);
+        ctx.stroke();
+      }
+
+      // Progress diamonds above sarcophagus during quick-reaction trial
+      if (lt.state === "active") {
+        this._drawLockedTombProgress(ctx, lt, sx, sy - h - 18);
       }
     }
 
@@ -1888,6 +1952,31 @@ export class WorldRenderer {
     }
   }
 
+  _drawLockedTombProgress(ctx, lt, sx, dy) {
+    const count = lt.sequence.length;
+    const gap = 14;
+    const startX = sx - ((count - 1) * gap) * 0.5;
+    for (let i = 0; i < count; i++) {
+      const px = startX + i * gap;
+      ctx.fillStyle =
+        i < lt.stepIndex
+          ? PALETTE.gold
+          : i === lt.stepIndex
+            ? "#d2a8ff"
+            : "#2b3138";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(px, dy - 5);
+      ctx.lineTo(px + 5, dy);
+      ctx.lineTo(px, dy + 5);
+      ctx.lineTo(px - 5, dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   _drawExtractionRope(ctx, rope, time) {
     // Warm sunlit dust column
     const grad = ctx.createLinearGradient(rope.x, rope.topY, rope.x, rope.bottomY);
@@ -1933,15 +2022,25 @@ export class WorldRenderer {
 
   _drawBrazier(ctx, x, y, time) {
     const flicker = Math.sin(time * 11) * 1.8;
-    const torchImg = this.atlas?.getImage("tomb_torch");
+    const variant = Math.abs(Math.floor(x / 32)) % 3;
+    const lanternImg = variant === 0 ? this.atlas?.getImage("prop_wall_lantern") : null;
+    const sconceImg = variant === 1 ? this.atlas?.getImage("prop_wall_sconce") : null;
+    const torchImg = lanternImg || sconceImg || this.atlas?.getImage("tomb_torch");
     if (torchImg) {
       ctx.fillStyle = "rgba(229, 162, 60, 0.24)";
       ctx.beginPath();
       ctx.arc(x, y - 14, 24 + flicker, 0, Math.PI * 2);
       ctx.fill();
-      const tw = 26;
+      const tw = lanternImg ? 24 : sconceImg ? 22 : 26;
       const th = (torchImg.height / torchImg.width) * tw;
       ctx.drawImage(torchImg, x - tw * 0.5, y - th * 0.6, tw, th);
+      if (sconceImg) {
+        ctx.fillStyle = PALETTE.tombAmberBright;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y - th * 0.52);
+        ctx.quadraticCurveTo(x, y - th * 0.52 - 10 - flicker * 0.7, x + 4, y - th * 0.52);
+        ctx.fill();
+      }
       return;
     }
 

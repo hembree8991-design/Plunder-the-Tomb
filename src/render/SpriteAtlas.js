@@ -15,6 +15,47 @@ const PROP_FILES = {
   compound: "assets/sprites/compound.webp",
   pyramid: "assets/sprites/pyramid.webp",
   market: "assets/sprites/market.webp",
+  relic_common: "assets/sprites/relic_common.webp",
+  relic_gilded: "assets/sprites/relic_gilded.webp",
+  relic_royal: "assets/sprites/relic_royal.webp",
+  relic_mythic: "assets/sprites/relic_mythic.webp",
+  relic_cursed: "assets/sprites/relic_cursed.webp",
+  prop_anubis_statue: "assets/sprites/props/prop_anubis_statue.webp",
+  prop_horus_statue: "assets/sprites/props/prop_horus_statue.webp",
+  prop_mummy_statue: "assets/sprites/props/prop_mummy_statue.webp",
+  prop_rope_ladder: "assets/sprites/props/prop_rope_ladder.webp",
+  prop_coiled_rope: "assets/sprites/props/prop_coiled_rope.webp",
+  prop_hoist_bucket: "assets/sprites/props/prop_hoist_bucket.webp",
+  prop_wall_lantern: "assets/sprites/props/prop_wall_lantern.webp",
+  prop_wall_sconce: "assets/sprites/props/prop_wall_sconce.webp",
+  prop_wood_ladder: "assets/sprites/props/prop_wood_ladder.webp",
+  prop_chest_large: "assets/sprites/props/prop_chest_large.webp",
+  prop_chest_small: "assets/sprites/props/prop_chest_small.webp",
+  prop_sifter: "assets/sprites/props/prop_sifter.webp",
+  prop_work_table: "assets/sprites/props/prop_work_table.webp",
+  prop_pots_cluster: "assets/sprites/props/prop_pots_cluster.webp",
+  prop_broken_pot: "assets/sprites/props/prop_broken_pot.webp",
+  prop_tool_basket: "assets/sprites/props/prop_tool_basket.webp",
+  prop_broken_pillar: "assets/sprites/props/prop_broken_pillar.webp",
+  prop_rubble_blocks: "assets/sprites/props/prop_rubble_blocks.webp",
+  prop_sphinx: "assets/sprites/props/prop_sphinx.webp",
+  prop_anubis_sarcophagus: "assets/sprites/props/prop_anubis_sarcophagus.webp",
+  prop_stone_table: "assets/sprites/props/prop_stone_table.webp",
+  prop_obelisk: "assets/sprites/props/prop_obelisk.webp",
+  prop_banner: "assets/sprites/props/prop_banner.webp",
+  prop_chains: "assets/sprites/props/prop_chains.webp",
+  prop_cobweb_beam: "assets/sprites/props/prop_cobweb_beam.webp",
+  prop_chair: "assets/sprites/props/prop_chair.webp",
+  prop_cot: "assets/sprites/props/prop_cot.webp",
+  prop_wheelbarrow: "assets/sprites/props/prop_wheelbarrow.webp",
+  prop_supply_sacks: "assets/sprites/props/prop_supply_sacks.webp",
+  prop_canopic_chest: "assets/sprites/props/prop_canopic_chest.webp",
+  prop_gold_pile: "assets/sprites/props/prop_gold_pile.webp",
+  prop_canteens: "assets/sprites/props/prop_canteens.webp",
+  prop_surveyor: "assets/sprites/props/prop_surveyor.webp",
+  prop_portcullis: "assets/sprites/props/prop_portcullis.webp",
+  prop_skeleton: "assets/sprites/props/prop_skeleton.webp",
+  prop_tent: "assets/sprites/props/prop_tent.webp",
 };
 
 export class SpriteAtlas {
@@ -46,8 +87,10 @@ export class SpriteAtlas {
     this._loadSheet("npc_outfitter", "assets/sprites/townsfolk/outfitter");
     this._loadSheet("npc_site_guide", "assets/sprites/townsfolk/site_guide");
     this._loadSheet("npc_watchguard", "assets/sprites/townsfolk/watchguard");
+    this._loadSheet("elite_coffin", "assets/sprites/elite_coffin");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
+    this._loadImage("town_bg", "assets/textures/town_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
       this._loadImage(key, rel);

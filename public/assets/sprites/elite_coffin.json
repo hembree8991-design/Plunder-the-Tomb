@@ -1,0 +1,33 @@
+{
+  "name": "elite_coffin",
+  "cellW": 256,
+  "cellH": 144,
+  "cols": 3,
+  "rows": 2,
+  "frameCount": 6,
+  "sheetW": 768,
+  "sheetH": 288,
+  "anchorX": 128,
+  "anchorY": 140,
+  "bodyHeight": 102.13,
+  "clips": {
+    "closed": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    },
+    "opening": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    },
+    "open": {
+      "start": 5,
+      "count": 1,
+      "fps": 1,
+      "loop": "once"
+    }
+  }
+}

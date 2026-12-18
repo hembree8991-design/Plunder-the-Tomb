@@ -2485,6 +2485,7 @@ export class Game {
     lt.state = "failed";
     lt.activeTileIndex = -1;
     lt.lastSteppedIndex = -1;
+    lt.openAnimTime = 0;
 
     if (lt.doorTiles && lt.doorTiles.length > 0) {
       const doorTx = lt.doorTiles[0].tx;
@@ -2552,20 +2553,24 @@ export class Game {
 
       if (lt.state === "opened") {
         lt.lidOffset = Math.min(1, lt.lidOffset + dt * 2.5);
+        lt.openAnimTime = (lt.openAnimTime || 0) + dt;
         continue;
       }
-      if (lt.state === "failed" && lt.locked) {
-        const guardianAlive = Boolean(
-          lt.guardian && this.scarabs.some((s) => s === lt.guardian && s.alive),
-        );
-        if (!guardianAlive) {
-          lt.locked = false;
-          lt.guardian = null;
-          for (const dtTile of lt.doorTiles || []) {
-            this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
+      if (lt.state === "failed") {
+        lt.openAnimTime = (lt.openAnimTime || 0) + dt;
+        if (lt.locked) {
+          const guardianAlive = Boolean(
+            lt.guardian && this.scarabs.some((s) => s === lt.guardian && s.alive),
+          );
+          if (!guardianAlive) {
+            lt.locked = false;
+            lt.guardian = null;
+            for (const dtTile of lt.doorTiles || []) {
+              this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
+            }
+            this.sound.doorOpen();
+            this.hud.toast("Elite Guardian defeated! The tomb gate unseals.", "good", 2800);
           }
-          this.sound.doorOpen();
-          this.hud.toast("Elite Guardian defeated! The tomb gate unseals.", "good", 2800);
         }
         continue;
       }

@@ -347,6 +347,32 @@ export class TombGenerator {
       { key: "tomb_crates", scale: 0.56 },
       { key: "tomb_sarcophagus", scale: 0.62 },
       { key: "tomb_mummy_niche", scale: 0.6 },
+      { key: "prop_anubis_statue", scale: 0.44 },
+      { key: "prop_horus_statue", scale: 0.44 },
+      { key: "prop_mummy_statue", scale: 0.44 },
+      { key: "prop_anubis_sarcophagus", scale: 0.44 },
+      { key: "prop_sphinx", scale: 0.42 },
+      { key: "prop_obelisk", scale: 0.44 },
+      { key: "prop_broken_pillar", scale: 0.42 },
+      { key: "prop_hoist_bucket", scale: 0.42 },
+      { key: "prop_pots_cluster", scale: 0.42 },
+      { key: "prop_broken_pot", scale: 0.40 },
+      { key: "prop_rubble_blocks", scale: 0.40 },
+      { key: "prop_chest_large", scale: 0.42 },
+      { key: "prop_chest_small", scale: 0.40 },
+      { key: "prop_canopic_chest", scale: 0.40 },
+      { key: "prop_stone_table", scale: 0.40 },
+      { key: "prop_work_table", scale: 0.40 },
+      { key: "prop_gold_pile", scale: 0.38 },
+      { key: "prop_tool_basket", scale: 0.40 },
+      { key: "prop_supply_sacks", scale: 0.40 },
+      { key: "prop_wheelbarrow", scale: 0.40 },
+      { key: "prop_sifter", scale: 0.40 },
+      { key: "prop_chair", scale: 0.38 },
+      { key: "prop_cot", scale: 0.40 },
+      { key: "prop_skeleton", scale: 0.38 },
+      { key: "prop_wood_ladder", scale: 0.44 },
+      { key: "prop_rope_ladder", scale: 0.44 },
     ];
 
     // Stamp blueprints and carve corridors, puzzle rooms, locked tombs + connecting shafts
@@ -682,7 +708,67 @@ export class TombGenerator {
         stepTimer: 0,
         stepDuration: 0,
         lidOffset: 0,
+        openAnimTime: 0,
       });
+
+      // Flank the Locked Tomb sarcophagus with Anubis statue (far wall) & gold pile
+      const farWallTx = r.side === "right" ? r.x + r.w - 2 : r.x + 2;
+      props.push({
+        key: "prop_anubis_statue",
+        x: farWallTx * TILE,
+        bottomY: floorY * TILE,
+        scale: 0.46,
+      });
+      props.push({
+        key: "prop_gold_pile",
+        x: centerX + (r.side === "right" ? 56 : -56),
+        bottomY: floorY * TILE,
+        scale: 0.38,
+      });
+    }
+
+    // Ceiling & wall-hanging props in corridors, fight arenas & locked tombs
+    const ceilingChoices = [
+      { key: "prop_banner", scale: 0.42 },
+      { key: "prop_chains", scale: 0.40 },
+      { key: "prop_cobweb_beam", scale: 0.44 },
+      { key: "prop_coiled_rope", scale: 0.38 },
+      { key: "prop_canteens", scale: 0.38 },
+    ];
+    for (const r of rooms) {
+      if (
+        r.type !== ROOM_TYPES.CORRIDOR &&
+        r.type !== ROOM_TYPES.FIGHT &&
+        r.type !== ROOM_TYPES.LOCKED_TOMB
+      ) {
+        continue;
+      }
+      const skipEntry = r.entryShaftX ?? -999;
+      const candidateTxs = [];
+      for (let tx = r.x + 2; tx <= r.x + r.w - 3; tx += 4) {
+        if (tx >= skipEntry - 1 && tx <= skipEntry + 4) continue;
+        if (
+          tileMap.get(tx, r.y - 1) === TILES.SOLID &&
+          tileMap.get(tx, r.y) === TILES.EMPTY &&
+          tileMap.get(tx, r.y + 1) === TILES.EMPTY
+        ) {
+          candidateTxs.push(tx);
+        }
+      }
+      if (candidateTxs.length === 0) continue;
+      const count = Math.min(2, candidateTxs.length);
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(((i + 0.5) * candidateTxs.length) / count);
+        const tx = candidateTxs[idx];
+        const chosen = pickOne(ceilingChoices, rng);
+        props.push({
+          key: chosen.key,
+          x: (tx + 0.5) * TILE,
+          topY: r.y * TILE,
+          anchor: "top",
+          scale: chosen.scale,
+        });
+      }
     }
 
     // Populate red-telegraphed Arrow Traps in Chambers & Corridors
