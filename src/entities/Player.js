@@ -36,6 +36,7 @@ export class Player {
     this.reloadTimer = 0;
     this.reloadDuration = 0.85;
     this.aimAngle = 0;
+    this.aimTarget = null;
 
     this.grappleZip = null; // { anchorX, anchorY, timer }
 
@@ -94,6 +95,7 @@ export class Player {
     this.shootCooldownTimer = 0;
     this.reloadTimer = 0;
     this.aimAngle = this.facing === 1 ? 0 : Math.PI;
+    this.aimTarget = null;
     this.grappleZip = null;
     this.animTime = 0;
     this.animState = "idle";
@@ -278,15 +280,21 @@ export class Player {
 
     // Combat & tools in TOMB mode
     if (mode === "TOMB") {
+      const enemies = callbacks.enemies || [];
+      this.aimTarget = this._findAutoAimTarget(enemies, world, {
+        maxRange: 420,
+        maxAngle: 0.78,
+      });
+      const baseAimAngle = this.facing === 1 ? 0 : Math.PI;
+      const targetAimAngle = this.aimTarget
+        ? Math.atan2(this.aimTarget.cy - (this.y - 26), this.aimTarget.cx - this.cx)
+        : baseAimAngle;
+
       if (this.shootTimer <= 0.14) {
-        const aimDir = this._getAimDirection(input, camera, false, {
-          x: this.facing,
-          y: 0,
-        });
-        this.aimAngle = Math.atan2(aimDir.y, aimDir.x);
+        this.aimAngle = targetAimAngle;
       }
 
-      // Fire Shotgun (Right Click, F, C, or RB)
+      // Fire Shotgun (Right Click, F, C, or RB) — facing direction + nearest enemy auto-aim
       if (
         (input.mouseJustPressed(2) ||
           input.justPressed("KeyF") ||
@@ -296,15 +304,8 @@ export class Player {
         this.reloadTimer <= 0 &&
         this.shells > 0
       ) {
-        const dir = this._getAimDirection(
-          input,
-          camera,
-          input.mouseJustPressed(2),
-          { x: this.facing, y: 0 },
-        );
-        const angle = Math.atan2(dir.y, dir.x);
+        const angle = targetAimAngle;
         this.aimAngle = angle;
-        this.facing = Math.cos(angle) >= 0 ? 1 : -1;
         this.shells -= 1;
         this.shootTimer = 0.22;
         this.shootCooldownTimer = 0.24;
@@ -328,7 +329,7 @@ export class Player {
         this.reloadTimer = this.reloadDuration;
       }
 
-      // Pickaxe swing (Left Click, J, or X/Square)
+      // Pickaxe swing (Left Click, J, or X/Square) — facing direction + close auto-aim
       if (
         (input.mouseJustPressed(0) ||
           input.justPressed("KeyJ") ||
@@ -336,15 +337,13 @@ export class Player {
         this.swingTimer <= 0 &&
         this.swingCooldownTimer <= 0
       ) {
-        let angle = this.facing === 1 ? 0 : Math.PI;
-        const aimStick = input.getAimStick?.();
-        if (input.mouseJustPressed(0) && camera) {
-          const wp = camera.screenToWorld(input.mouseX, input.mouseY);
-          angle = Math.atan2(wp.y - this.cy, wp.x - this.cx);
-          this.facing = Math.cos(angle) >= 0 ? 1 : -1;
-        } else if (aimStick) {
-          angle = Math.atan2(aimStick.y, aimStick.x);
-          this.facing = Math.cos(angle) >= 0 ? 1 : -1;
+        const meleeTarget = this._findAutoAimTarget(enemies, world, {
+          maxRange: 140,
+          maxAngle: 0.85,
+        });
+        let angle = baseAimAngle;
+        if (meleeTarget) {
+          angle = Math.atan2(meleeTarget.cy - this.cy, meleeTarget.cx - this.cx);
         } else if (holdingDown && !this.onGround) {
           angle = Math.PI * 0.5;
         } else if (holdingUp) {
@@ -362,10 +361,24 @@ export class Player {
         input.justPressed("KeyQ") ||
         Boolean(input.gpJustPressed?.("flare"))
       ) {
-        const dir = this._getAimDirection(input, camera, false, {
-          x: this.facing * 0.84,
-          y: -0.54,
-        });
+        const aimStick = input.getAimStick?.();
+        let dir;
+        if (aimStick) {
+          dir = { x: aimStick.x, y: aimStick.y };
+        } else if (this.aimTarget) {
+          const dx = this.aimTarget.cx - this.cx;
+          const dy = this.aimTarget.cy - (this.y - 26);
+          const len = Math.hypot(dx, dy) || 1;
+          const lx = dx / len;
+          const ly = dy / len - 0.18;
+          const norm = Math.hypot(lx, ly) || 1;
+          dir = { x: lx / norm, y: ly / norm };
+        } else {
+          const fx = this.facing * 0.84;
+          const fy = -0.54;
+          const norm = Math.hypot(fx, fy) || 1;
+          dir = { x: fx / norm, y: fy / norm };
+        }
         this.throwTimer = 0.24;
         callbacks.onTossFlare?.(this, dir);
       }
@@ -377,13 +390,21 @@ export class Player {
         input.mouseJustPressed(1) ||
         Boolean(input.gpJustPressed?.("grapple"))
       ) {
-        const dir = this._getAimDirection(input, camera, input.mouseJustPressed(1), {
-          x: this.facing * 0.72,
-          y: -0.69,
-        });
+        const aimStick = input.getAimStick?.();
+        let dir;
+        if (aimStick) {
+          dir = { x: aimStick.x, y: aimStick.y };
+        } else {
+          const fx = this.facing * 0.72;
+          const fy = -0.69;
+          const norm = Math.hypot(fx, fy) || 1;
+          dir = { x: fx / norm, y: fy / norm };
+        }
         this.throwTimer = 0.24;
         callbacks.onFireGrapple?.(this, dir);
       }
+    } else {
+      this.aimTarget = null;
     }
 
     if (this.swingTimer > 0) {
@@ -440,6 +461,33 @@ export class Player {
     }
   }
 
+  _findAutoAimTarget(enemies, world, { maxRange = 420, maxAngle = 0.78 } = {}) {
+    if (!enemies || enemies.length === 0) return null;
+    const ox = this.cx;
+    const oy = this.y - 26;
+    let best = null;
+    let bestDist = Infinity;
+
+    for (const e of enemies) {
+      if (!e || !e.alive) continue;
+      const dx = e.cx - ox;
+      const dy = e.cy - oy;
+      if (dx * this.facing < -16) continue;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxRange) continue;
+      const elev = Math.abs(Math.atan2(dy, Math.max(1, Math.abs(dx))));
+      if (elev > maxAngle) continue;
+      if (world?.raycastSolid && world.raycastSolid(ox, oy, e.cx, e.cy, 8)) {
+        continue;
+      }
+      if (dist < bestDist) {
+        best = e;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
   _getAimDirection(input, camera, forceMouse, fallback) {
     const aimStick = input.getAimStick?.();
     if (!forceMouse && aimStick) {
@@ -460,7 +508,7 @@ export class Player {
 
   _moveSurface(dt, surfaceWorld) {
     this.x += this.vx * dt;
-    const minX = 48 + this.w * 0.5;
+    const minX = (surfaceWorld.getMinWalkX?.() ?? 48) + this.w * 0.5;
     const maxX = surfaceWorld.width - 48 - this.w * 0.5;
     if (this.x < minX) {
       this.x = minX;

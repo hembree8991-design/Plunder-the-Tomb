@@ -206,26 +206,27 @@ export class WorldRenderer {
     ctx.lineTo(surface.width, deepY);
     ctx.stroke();
 
-    // Compound Background Facade (Left: Tea House, Staff Quarters, Expedition Hall)
-    this._drawCompoundArchitecture(ctx, gY, time, state);
+    // Compound Background Facade & 8 Wings
+    this._drawCompoundArchitecture(ctx, gY, time, state, surface);
 
-    // Center: Tomb Entrance Monumental Archway
-    this._drawTombEntrance(ctx, 1800, gY, time);
+    // Center: Pyramid Tomb Entrance
+    this._drawTombEntrance(ctx, surface.pyramid?.centerX ?? 2250, gY, time, surface);
 
-    // Right: Cairo Town Market Bazaars
-    this._drawTownMarket(ctx, gY, time);
+    // Right: Cairo Town Market
+    this._drawTownMarket(ctx, gY, time, surface);
 
     // Signposts
     for (const sign of surface.signposts) {
       this._drawSignpost(ctx, sign.x, gY, sign.textLeft, sign.textRight);
     }
 
-    // World boundary walls
+    // World boundary walls (left tracks milestone-unlocked Compound start)
+    const leftWallX = Math.max(0, (surface.getMinWalkX?.() ?? 48) - 48);
     ctx.fillStyle = PALETTE.surfaceSandDark;
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2.5;
-    ctx.fillRect(0, gY - 220, 48, 220);
-    ctx.strokeRect(0, gY - 220, 48, 220);
+    ctx.fillRect(leftWallX, gY - 220, 48, 220);
+    ctx.strokeRect(leftWallX, gY - 220, 48, 220);
     ctx.fillRect(surface.width - 48, gY - 220, 48, 220);
     ctx.strokeRect(surface.width - 48, gY - 220, 48, 220);
 
@@ -251,164 +252,85 @@ export class WorldRenderer {
     }
   }
 
-  _drawCompoundArchitecture(ctx, gY, time, state) {
-    // Background compound building (Tea House / Compound Hall)
-    ctx.fillStyle = PALETTE.surfaceSandMid;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2.5;
-    ctx.fillRect(150, gY - 210, 700, 210);
-    ctx.strokeRect(150, gY - 210, 700, 210);
+  _drawCompoundArchitecture(ctx, gY, time, state, surface) {
+    const c = surface?.compound || {
+      left: 80,
+      width: 1440,
+      height: 269,
+      bayCount: 8,
+      unlockedBays: 8,
+    };
+    const minWalkX = surface?.getMinWalkX?.() ?? 48;
+    const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 1411;
+    const pedX = surface?.getInteractableById?.("pedestal_0")?.x ?? 1236;
+    const idX = surface?.getInteractableById?.("identifier")?.x ?? 1105;
+    const chestX = surface?.getInteractableById?.("unknown_chest")?.x ?? 1015;
 
-    // Mahogany roof beam & striped expedition awning
-    ctx.fillStyle = PALETTE.mahogany;
-    ctx.fillRect(136, gY - 228, 728, 24);
-    ctx.strokeRect(136, gY - 228, 728, 24);
-
-    // Banner
-    ctx.fillStyle = PALETTE.crimsonVelvet;
-    ctx.fillRect(360, gY - 200, 280, 34);
-    ctx.strokeRect(360, gY - 200, 280, 34);
-    ctx.fillStyle = PALETTE.gold;
-    ctx.font = "bold 14px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.fillText("EXPEDITION COMPOUND", 500, gY - 178);
-
-    // Decorative Tea House & Staff Quarters windows
-    for (const wx of [220, 340, 640, 760]) {
-      ctx.fillStyle = "#332219";
-      ctx.fillRect(wx - 22, gY - 148, 44, 52);
-      ctx.strokeRect(wx - 22, gY - 148, 44, 52);
-      ctx.fillStyle = "rgba(243, 193, 105, 0.25)";
-      ctx.fillRect(wx - 17, gY - 143, 34, 42);
+    const compoundImg = this.atlas?.getImage("compound");
+    if (compoundImg) {
+      ctx.drawImage(compoundImg, c.left, gY - c.height, c.width, c.height);
+    } else {
+      ctx.fillStyle = PALETTE.surfaceSandMid;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(c.left, gY - 210, c.width, 210);
+      ctx.strokeRect(c.left, gY - 210, c.width, 210);
     }
 
-    // Tea House facade prop on right side of compound (decorative flavor)
-    const teaImg = this.atlas?.getImage("tea_house");
-    if (teaImg) {
-      const tw = 112;
-      const th = (teaImg.height / teaImg.width) * tw;
-      ctx.drawImage(teaImg, 874 - tw * 0.5, gY - th, tw, th);
+    // Small stall header plates along the Compound beam
+    for (const bay of surface?.compoundBays || []) {
+      if (bay.x < minWalkX) continue;
+      this._drawStationBadge(ctx, bay.x, gY - 166, bay.title, "#d4b483");
     }
 
-    // Relic Display Pedestals (2 physical plinths at x = 240, x = 345 + overflow badge)
+    // Live mounted relics floating in the Display Museum bay
     const pedestals = state.inventory.pedestals.filter(Boolean);
-    [240, 345].forEach((px, idx) => {
-      ctx.fillStyle = PALETTE.surfaceSandDark;
-      ctx.fillRect(px - 22, gY - 40, 44, 40);
-      ctx.strokeRect(px - 22, gY - 40, 44, 40);
-      // Crimson velvet plinth top
-      ctx.fillStyle = PALETTE.crimsonVelvet;
-      ctx.fillRect(px - 26, gY - 50, 52, 12);
-      ctx.strokeRect(px - 26, gY - 50, 52, 12);
-
+    [pedX - 30, pedX + 30].forEach((px, idx) => {
       const mounted = pedestals[idx];
-      if (mounted) {
-        const bob = Math.sin(time * 2.5 + idx) * 2.5;
-        ctx.fillStyle = "rgba(242, 201, 76, 0.22)";
-        ctx.beginPath();
-        ctx.arc(px, gY - 68 + bob, 20, 0, Math.PI * 2);
-        ctx.fill();
-        drawRelicMiniOnCanvas(ctx, mounted.defId, px, gY - 68 + bob, 1.15);
-      } else {
-        ctx.fillStyle = "rgba(230, 207, 168, 0.45)";
-        ctx.font = "bold 11px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`PLINTH ${idx + 1}`, px, gY - 58);
-      }
+      if (!mounted) return;
+      const bob = Math.sin(time * 2.5 + idx) * 2.5;
+      ctx.fillStyle = "rgba(242, 201, 76, 0.24)";
+      ctx.beginPath();
+      ctx.arc(px, gY - 76 + bob, 18, 0, Math.PI * 2);
+      ctx.fill();
+      drawRelicMiniOnCanvas(ctx, mounted.defId, px, gY - 76 + bob, 1.08);
     });
     if (pedestals.length > 2) {
       this._drawStationBadge(
         ctx,
-        292,
-        gY - 96,
+        pedX,
+        gY - 108,
         `+${pedestals.length - 2} MORE`,
         PALETTE.gold,
       );
     }
 
-    // Identifier Desk (x = 490)
-    const idImg = this.atlas?.getImage("identifier_desk");
-    if (idImg) {
-      const dw = 104;
-      const dh = (idImg.height / idImg.width) * dw;
-      ctx.drawImage(idImg, 490 - dw * 0.5, gY - dh, dw, dh);
-    } else {
-      ctx.fillStyle = PALETTE.mahoganyLight;
-      ctx.fillRect(444, gY - 56, 92, 56);
-      ctx.strokeRect(444, gY - 56, 92, 56);
-      ctx.fillStyle = PALETTE.crimsonVelvet;
-      ctx.fillRect(450, gY - 62, 80, 10);
-      ctx.strokeRect(450, gY - 62, 80, 10);
-      ctx.fillStyle = PALETTE.surfaceSand;
-      ctx.fillRect(462, gY - 70, 20, 8);
-      ctx.strokeRect(462, gY - 70, 20, 8);
-      ctx.strokeStyle = PALETTE.gold;
-      ctx.beginPath();
-      ctx.arc(510, gY - 72, 8, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = PALETTE.ink;
-    }
-
+    // Identifier & Unknown Chest pack badges
     if (state.inventory.unknownChest.length > 0) {
       this._drawStationBadge(
         ctx,
-        490,
-        gY - 102,
+        idX,
+        gY - 118,
         `${state.inventory.unknownChest.length} PACK!`,
         PALETTE.gold,
       );
-    }
-
-    // Unknown Chest (x = 625)
-    const chestImg = this.atlas?.getImage("unknown_chest");
-    if (chestImg) {
-      const cw = 96;
-      const ch = (chestImg.height / chestImg.width) * cw;
-      ctx.drawImage(chestImg, 625 - cw * 0.5, gY - ch, cw, ch);
-    } else {
-      ctx.fillStyle = PALETTE.mahogany;
-      ctx.fillRect(591, gY - 46, 68, 46);
-      ctx.strokeRect(591, gY - 46, 68, 46);
-      ctx.fillStyle = PALETTE.tombAmber;
-      ctx.fillRect(591, gY - 36, 68, 6);
-      ctx.fillRect(620, gY - 38, 10, 14);
-      ctx.strokeRect(620, gY - 38, 10, 14);
-    }
-    if (state.inventory.unknownChest.length > 0) {
       this._drawStationBadge(
         ctx,
-        625,
-        gY - 90,
+        chestX,
+        gY - 104,
         `${state.inventory.unknownChest.length}`,
         PALETTE.verdigris,
       );
     }
 
-    // Cleaning Station (x = 760)
-    const cleanImg = this.atlas?.getImage("cleaning_station");
-    if (cleanImg) {
-      const clw = 108;
-      const clh = (cleanImg.height / cleanImg.width) * clw;
-      ctx.drawImage(cleanImg, 760 - clw * 0.5, gY - clh, clw, clh);
-    } else {
-      ctx.fillStyle = PALETTE.mahoganyLight;
-      ctx.fillRect(710, gY - 52, 100, 12);
-      ctx.strokeRect(710, gY - 52, 100, 12);
-      ctx.fillRect(720, gY - 40, 12, 40);
-      ctx.strokeRect(720, gY - 40, 12, 40);
-      ctx.fillRect(788, gY - 40, 12, 40);
-      ctx.strokeRect(788, gY - 40, 12, 40);
-      ctx.fillStyle = PALETTE.verdigris;
-      ctx.fillRect(738, gY - 62, 34, 10);
-      ctx.strokeRect(738, gY - 62, 34, 10);
-    }
+    // Cleaning Station live batch wash progress bar
     const job = state.inventory.cleaningJob;
     if (job) {
       const pct = Math.min(1, job.elapsedSeconds / Math.max(0.1, job.totalSeconds));
       const pctText = Math.round(pct * 100);
       const w = 114;
       const h = 18;
-      const barX = 760 - w * 0.5;
+      const barX = cleanX - w * 0.5;
       const barY = gY - 118;
 
       ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
@@ -432,14 +354,14 @@ export class WorldRenderer {
       const label = `CLEANING ${job.items.length} • ${pctText}%`;
       ctx.strokeStyle = "#1e1610";
       ctx.lineWidth = 3;
-      ctx.strokeText(label, 760, barY + 12.5);
+      ctx.strokeText(label, cleanX, barY + 12.5);
       ctx.fillStyle = "#fff7e6";
-      ctx.fillText(label, 760, barY + 12.5);
+      ctx.fillText(label, cleanX, barY + 12.5);
 
       if (state.inventory.dirtyVault.length > 0) {
         this._drawStationBadge(
           ctx,
-          760,
+          cleanX,
           gY - 140,
           `+${state.inventory.dirtyVault.length} DIRTY`,
           PALETTE.tombAmberBright,
@@ -448,15 +370,40 @@ export class WorldRenderer {
     } else if (state.inventory.dirtyVault.length > 0) {
       this._drawStationBadge(
         ctx,
-        760,
+        cleanX,
         gY - 108,
         `${state.inventory.dirtyVault.length} DIRTY`,
         PALETTE.tombAmberBright,
       );
     }
+
+    // Milestone-locked left wing shutter (active when unlockedBays < bayCount)
+    if (c.unlockedBays < c.bayCount && minWalkX > c.left) {
+      const lockW = minWalkX - c.left;
+      ctx.fillStyle = "rgba(30, 22, 16, 0.78)";
+      ctx.fillRect(c.left, gY - c.height, lockW, c.height);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c.left, gY - c.height, lockW, c.height);
+      this._drawStationBadge(
+        ctx,
+        c.left + lockW * 0.5,
+        gY - 96,
+        "MILESTONE LOCKED",
+        PALETTE.surfaceSandDark,
+      );
+    }
   }
 
-  _drawTombEntrance(ctx, x, gY, time) {
+  _drawTombEntrance(ctx, x, gY, time, surface) {
+    const p = surface?.pyramid || { centerX: x, width: 720, height: 411 };
+    const pyrImg = this.atlas?.getImage("pyramid");
+    if (pyrImg) {
+      ctx.drawImage(pyrImg, x - p.width * 0.5, gY - p.height, p.width, p.height);
+      this._drawStationBadge(ctx, x, gY - 164, "STRATUM 1: OUTER SAND", PALETTE.gold);
+      return;
+    }
+
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2.5;
 
@@ -495,7 +442,24 @@ export class WorldRenderer {
     ctx.fillText("STRATUM 1: OUTER SAND", x, gY - 180);
   }
 
-  _drawTownMarket(ctx, gY, time) {
+  _drawTownMarket(ctx, gY, time, surface) {
+    const m = surface?.market || { centerX: 3260, width: 640, height: 226 };
+    const sellX = surface?.getInteractableById?.("market_sell")?.x ?? 3058;
+    const buyX = surface?.getInteractableById?.("market_buy")?.x ?? 3462;
+    const marketImg = this.atlas?.getImage("market");
+    if (marketImg) {
+      ctx.drawImage(
+        marketImg,
+        m.centerX - m.width * 0.5,
+        gY - m.height,
+        m.width,
+        m.height,
+      );
+      this._drawStationBadge(ctx, sellX, gY - 134, "ANTIQUITIES BUYER", PALETTE.gold);
+      this._drawStationBadge(ctx, buyX, gY - 134, "OUTFITTER", PALETTE.gold);
+      return;
+    }
+
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2.5;
 

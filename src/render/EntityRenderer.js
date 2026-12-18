@@ -352,6 +352,10 @@ export class EntityRenderer {
         this._drawShotgun(ctx, player, time);
       }
 
+      if (inTomb && player.aimTarget && player.aimTarget.alive) {
+        this._drawAutoAimLock(ctx, player.aimTarget, time);
+      }
+
       // Diegetic injury indicator when HP <= 2
       if (player.hp <= 2) {
         ctx.fillStyle = PALETTE.crimsonVelvetBright;
@@ -664,6 +668,37 @@ export class EntityRenderer {
       ctx.fillStyle = "#f2c94c";
       ctx.fillRect(bx + 1, by + 1, (bw - 2) * ratio, 2);
     }
+  }
+
+  _drawAutoAimLock(ctx, enemy, time) {
+    const pulse = 1 + Math.sin(time * 10) * 1.5;
+    const hw = Math.max(12, enemy.w * 0.55) + pulse;
+    const hh = Math.max(12, enemy.h * 0.55) + pulse;
+    const cx = enemy.cx;
+    const cy = enemy.cy;
+    const len = 6;
+    ctx.save();
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(cx - hw, cy - hh + len);
+    ctx.lineTo(cx - hw, cy - hh);
+    ctx.lineTo(cx - hw + len, cy - hh);
+    // Top-right
+    ctx.moveTo(cx + hw - len, cy - hh);
+    ctx.lineTo(cx + hw, cy - hh);
+    ctx.lineTo(cx + hw, cy - hh + len);
+    // Bottom-left
+    ctx.moveTo(cx - hw, cy + hh - len);
+    ctx.lineTo(cx - hw, cy + hh);
+    ctx.lineTo(cx - hw + len, cy + hh);
+    // Bottom-right
+    ctx.moveTo(cx + hw - len, cy + hh);
+    ctx.lineTo(cx + hw, cy + hh);
+    ctx.lineTo(cx + hw, cy + hh - len);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawAimReticle(ctx, cx, cy, aimStick) {

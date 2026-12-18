@@ -57,10 +57,12 @@ export class Camera {
     const halfW = this.viewWidth / (2 * this.zoom);
     const halfH = this.viewHeight / (2 * this.zoom);
 
-    if (bounds.width <= halfW * 2) {
-      this.x = bounds.width * 0.5;
+    const minX = bounds.minX || 0;
+    const spanW = bounds.width - minX;
+    if (spanW <= halfW * 2) {
+      this.x = minX + spanW * 0.5;
     } else {
-      this.x = Math.max(halfW, Math.min(bounds.width - halfW, this.x));
+      this.x = Math.max(minX + halfW, Math.min(bounds.width - halfW, this.x));
     }
 
     if (bounds.height <= halfH * 2) {

@@ -12,6 +12,9 @@ const PROP_FILES = {
   tomb_torch: "assets/sprites/tomb_torch.webp",
   tomb_crates: "assets/sprites/tomb_crates.webp",
   tomb_pots: "assets/sprites/tomb_pots.webp",
+  compound: "assets/sprites/compound.webp",
+  pyramid: "assets/sprites/pyramid.webp",
+  market: "assets/sprites/market.webp",
 };
 
 export class SpriteAtlas {

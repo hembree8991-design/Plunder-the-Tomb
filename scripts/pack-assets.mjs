@@ -570,6 +570,73 @@ async function extractProp(srcRelPath, rect, outName, maxDim) {
   };
 }
 
+async function extractGreenScreenProp(srcRelPath, outName, maxW, maxH) {
+  const srcPath = path.join(ROOT, srcRelPath);
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const w = info.width;
+  const h = info.height;
+  const total = w * h;
+  const cleared = new Uint8Array(total);
+
+  // Pass 1: remove global pure neon green-screen pixels (outer, scaffolding & window)
+  for (let idx = 0; idx < total; idx++) {
+    const o = idx * 4;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    if (g > 140 && g - Math.max(r, b) > 70) {
+      data[o + 3] = 0;
+      cleared[idx] = 1;
+    }
+  }
+
+  // Pass 2: 1px edge despill & anti-alias feather on pixels bordering cleared green
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (cleared[idx]) continue;
+      if (
+        cleared[idx - 1] ||
+        cleared[idx + 1] ||
+        cleared[idx - w] ||
+        cleared[idx + w]
+      ) {
+        const o = idx * 4;
+        const r = data[o];
+        const g = data[o + 1];
+        const b = data[o + 2];
+        const maxRB = Math.max(r, b);
+        const excess = g - maxRB;
+        if (excess > 18) {
+          data[o + 1] = Math.min(g, maxRB + 8);
+          if (excess > 35 && g > 110) {
+            const factor = Math.max(0.2, 1 - (excess - 35) / 55);
+            data[o + 3] = Math.round(data[o + 3] * factor);
+          }
+        }
+      }
+    }
+  }
+
+  const outPath = path.join(OUT_SPRITES, outName);
+  const trimmed = await sharp(data, { raw: { width: w, height: h, channels: 4 } })
+    .trim({ threshold: 12 })
+    .resize(maxW, maxH, { fit: "inside" })
+    .webp({ quality: 86, alphaQuality: 95, effort: 5 })
+    .toFile(outPath);
+
+  return {
+    outPath,
+    width: trimmed.width,
+    height: trimmed.height,
+    bytes: fs.statSync(outPath).size,
+  };
+}
+
 async function main() {
   const outputs = [];
 
@@ -726,24 +793,26 @@ async function main() {
     });
   }
 
-  console.log("Extracting compound & town props...");
   const townSrc = "sliced vireo output/Sprites/props/town/Gemini_Generated_Image_c24ca08e02493a4f.jpeg";
-  const townProps = [
-    ["cleaning_station.webp", { left: 0, top: 0, width: 512, height: 590 }, 220],
-    ["identifier_desk.webp", { left: 512, top: 0, width: 512, height: 590 }, 220],
-    ["unknown_chest.webp", { left: 1024, top: 0, width: 512, height: 590 }, 200],
-    ["buyer_desk.webp", { left: 0, top: 590, width: 512, height: 590 }, 220],
-    ["pedestal_set.webp", { left: 512, top: 590, width: 512, height: 590 }, 200],
-    ["tea_house.webp", { left: 1536, top: 590, width: 512, height: 590 }, 240],
-    ["outfitter_table.webp", { left: 1536, top: 1180, width: 512, height: 590 }, 230],
-  ];
-  for (const [outName, rect, maxDim] of townProps) {
-    const res = await extractProp(townSrc, rect, outName, maxDim);
-    outputs.push({
-      rel: `public/assets/sprites/${outName}`,
-      info: `${res.width}x${res.height}`,
-      bytes: res.bytes,
-    });
+  if (fs.existsSync(path.join(ROOT, townSrc))) {
+    console.log("Extracting compound & town props...");
+    const townProps = [
+      ["cleaning_station.webp", { left: 0, top: 0, width: 512, height: 590 }, 220],
+      ["identifier_desk.webp", { left: 512, top: 0, width: 512, height: 590 }, 220],
+      ["unknown_chest.webp", { left: 1024, top: 0, width: 512, height: 590 }, 200],
+      ["buyer_desk.webp", { left: 0, top: 590, width: 512, height: 590 }, 220],
+      ["pedestal_set.webp", { left: 512, top: 590, width: 512, height: 590 }, 200],
+      ["tea_house.webp", { left: 1536, top: 590, width: 512, height: 590 }, 240],
+      ["outfitter_table.webp", { left: 1536, top: 1180, width: 512, height: 590 }, 230],
+    ];
+    for (const [outName, rect, maxDim] of townProps) {
+      const res = await extractProp(townSrc, rect, outName, maxDim);
+      outputs.push({
+        rel: `public/assets/sprites/${outName}`,
+        info: `${res.width}x${res.height}`,
+        bytes: res.bytes,
+      });
+    }
   }
 
   console.log("Extracting tomb props...");
@@ -759,7 +828,24 @@ async function main() {
     [tombSrc2, "tomb_pots.webp", { left: 1228, top: 818, width: 409, height: 409 }, 96],
   ];
   for (const [src, outName, rect, maxDim] of tombProps) {
+    if (!fs.existsSync(path.join(ROOT, src))) continue;
     const res = await extractProp(src, rect, outName, maxDim);
+    outputs.push({
+      rel: `public/assets/sprites/${outName}`,
+      info: `${res.width}x${res.height}`,
+      bytes: res.bytes,
+    });
+  }
+
+  console.log("Packing Surface Hub building sprites...");
+  const buildingProps = [
+    ["sliced vireo output/Sprites/props/town/compound.jpeg", "compound.webp", 1600, 420],
+    ["sliced vireo output/Sprites/props/town/pyramid.jpeg", "pyramid.webp", 1100, 720],
+    ["sliced vireo output/Sprites/props/town/market.jpeg", "market.webp", 1100, 480],
+  ];
+  for (const [src, outName, maxW, maxH] of buildingProps) {
+    if (!fs.existsSync(path.join(ROOT, src))) continue;
+    const res = await extractGreenScreenProp(src, outName, maxW, maxH);
     outputs.push({
       rel: `public/assets/sprites/${outName}`,
       info: `${res.width}x${res.height}`,

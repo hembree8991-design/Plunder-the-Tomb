@@ -73,9 +73,9 @@ export class HUD {
     const zone =
       mode === "TOMB"
         ? "TOMB"
-        : player.x < 1100
+        : player.x < 1705
           ? "COMPOUND"
-          : player.x > 2450
+          : player.x > 2775
             ? "MARKET"
             : "ENTRANCE";
 

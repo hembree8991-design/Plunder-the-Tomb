@@ -143,7 +143,11 @@ export class Game {
 
   _getWorldBounds() {
     if (this.mode === "SURFACE") {
-      return { width: this.surface.width, height: this.surface.height };
+      return {
+        minX: Math.max(0, this.surface.getMinWalkX() - 48),
+        width: this.surface.width,
+        height: this.surface.height,
+      };
     }
     return { width: this.tomb.pixelWidth, height: this.tomb.pixelHeight };
   }
@@ -407,6 +411,7 @@ export class Game {
     const world = this.mode === "SURFACE" ? this.surface : this.tomb.tileMap;
 
     const callbacks = {
+      enemies: this.mode === "TOMB" ? this.scarabs : [],
       onJump: (p, isBoost) => {
         if (isBoost) {
           this.sound.boostJump();
@@ -539,8 +544,10 @@ export class Game {
     if (res.completed) {
       this.sound.cleanDone();
       if (this.mode === "SURFACE") {
+        const cleanX =
+          this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
         this.particles.burst(
-          760,
+          cleanX,
           this.surface.groundY - 76,
           PALETTE.gold,
           16,
@@ -600,8 +607,10 @@ export class Game {
         if (this.inventory.dirtyVault.length > 0) {
           const res = this.inventory.startCleaningBatch();
           this.sound.scrub();
+          const cleanX =
+            this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
           this.particles.burst(
-            760,
+            cleanX,
             this.surface.groundY - 72,
             PALETTE.tombAmberBright,
             10,
@@ -659,6 +668,13 @@ export class Game {
       } else if (id === "market_buy") {
         this.modals.openMarket("buy");
         this.modals.setGamepadFocus(gpMode);
+      } else if (this._nearestInteractable.comingSoon) {
+        this.sound.pickup();
+        this.hud.toast(
+          `${this._nearestInteractable.label} — an NPC specialist will staff this wing once unlocked!`,
+          "info",
+          2800,
+        );
       }
     }
   }
