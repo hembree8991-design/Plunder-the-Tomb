@@ -36,8 +36,8 @@ export class TombGenerator {
     const rng = createRng(seed);
     const maxArrowTraps = tileConfig?.maxArrowTraps ?? 7;
     const puzzleLength = tileConfig?.puzzleLength ?? 4;
-    const tombSteps = tileConfig?.tombSteps ?? 5;
-    const tombWindow = tileConfig?.tombWindow ?? 2.1;
+    const tombSteps = tileConfig?.tombSteps ?? 6;
+    const tombWindow = tileConfig?.tombWindow ?? 1.65;
 
     const stratumPool = getLinesForStratum(1);
     const usedIds = new Set();
@@ -634,7 +634,7 @@ export class TombGenerator {
       const floorY = r.y + r.h;
       const centerTx = r.x + r.w * 0.5;
       const centerX = centerTx * TILE;
-      const offsets = [-6.5, -3.2, 3.2, 6.5];
+      const offsets = [-4.6, -2.5, 2.5, 4.6];
       const glyphs = offsets.map((off, index) => ({
         index,
         color: "#c39bd3",

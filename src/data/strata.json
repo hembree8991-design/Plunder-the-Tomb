@@ -14,9 +14,9 @@
       "tileConfig": {
         "maxArrowTraps": 7,
         "puzzleLength": 4,
-        "tombSteps": 5,
-        "tombWindow": 2.1,
-        "summary": "4-glyph Simon Says, red arrow trap tiles, 5-step cursed crypts"
+        "tombSteps": 6,
+        "tombWindow": 1.65,
+        "summary": "4-glyph Simon Says, red arrow trap tiles, 6-step cursed crypts"
       },
       "hiddenTimer": {
         "baseSeconds": 135,
@@ -43,8 +43,8 @@
       "tileConfig": {
         "maxArrowTraps": 10,
         "puzzleLength": 5,
-        "tombSteps": 6,
-        "tombWindow": 1.85,
+        "tombSteps": 7,
+        "tombWindow": 1.5,
         "summary": "5-glyph sequences, faster crypt trials, crossfire arrow tiles"
       }
     },
@@ -62,8 +62,8 @@
       "tileConfig": {
         "maxArrowTraps": 12,
         "puzzleLength": 5,
-        "tombSteps": 7,
-        "tombWindow": 1.7,
+        "tombSteps": 8,
+        "tombWindow": 1.38,
         "summary": "Decoy-glyph puzzles, dual trap plates, longer curse trials"
       }
     },
@@ -81,8 +81,8 @@
       "tileConfig": {
         "maxArrowTraps": 14,
         "puzzleLength": 6,
-        "tombSteps": 8,
-        "tombWindow": 1.55,
+        "tombSteps": 9,
+        "tombWindow": 1.28,
         "summary": "6-glyph sequences, chained trap corridors, rapid-seal crypts"
       }
     },
@@ -100,8 +100,8 @@
       "tileConfig": {
         "maxArrowTraps": 16,
         "puzzleLength": 7,
-        "tombSteps": 9,
-        "tombWindow": 1.4,
+        "tombSteps": 10,
+        "tombWindow": 1.18,
         "summary": "Master-tier universal tile gauntlets, mirrored curses & deadly traps"
       }
     }
