@@ -290,35 +290,53 @@ export class Modals {
   }
 
   _renderPedestals() {
-    const mounted = this.inventory.pedestals.filter(Boolean);
-    const plinthCards =
-      mounted.length === 0
-        ? `
-          <div class="plinth-card">
-            <div class="plinth-header">Relic Display Mounts</div>
-            <div class="plinth-empty">No relics mounted yet</div>
-            <div class="muted">Mount any revealed Gilded relic below — unlimited slots!</div>
+    const max = this.inventory.maxPedestals;
+    const mountedCount = this.inventory.getMountedPedestalCount();
+    const hasOpenSlot = mountedCount < max;
+    const nextCost = this.inventory.getNextPedestalCost();
+    const canAffordNext = this.economy.canAfford(nextCost);
+
+    const slotCards = [];
+    for (let idx = 0; idx < max; idx++) {
+      const relic = this.inventory.pedestals[idx];
+      if (relic) {
+        slotCards.push(`
+          <div class="plinth-card occupied">
+            <div class="plinth-header">Pedestal #${idx + 1}</div>
+            <div class="plinth-body">
+              ${getRelicIconSvg(relic.defId, { state: "revealed", size: 54 })}
+              <div>
+                <div class="reveal-name">${relic.name}</div>
+                <div class="reveal-boost">${relic.boostLabel}</div>
+                <div class="muted">${relic.conditionLabel} • Worth ${relic.value}g</div>
+              </div>
+            </div>
+            <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
           </div>
-        `
-        : this.inventory.pedestals
-            .map((relic, idx) => {
-              if (!relic) return "";
-              return `
-                <div class="plinth-card occupied">
-                  <div class="plinth-header">Mount #${idx + 1}</div>
-                  <div class="plinth-body">
-                    ${getRelicIconSvg(relic.defId, { state: "revealed", size: 54 })}
-                    <div>
-                      <div class="reveal-name">${relic.name}</div>
-                      <div class="reveal-boost">${relic.boostLabel}</div>
-                      <div class="muted">${relic.conditionLabel} • Worth ${relic.value}g</div>
-                    </div>
-                  </div>
-                  <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
-                </div>
-              `;
-            })
-            .join("");
+        `);
+      } else {
+        slotCards.push(`
+          <div class="plinth-card">
+            <div class="plinth-header">Pedestal #${idx + 1}</div>
+            <div class="plinth-empty">Empty Slot</div>
+            <div class="muted">Select a Gilded relic below to mount it here.</div>
+          </div>
+        `);
+      }
+    }
+
+    slotCards.push(`
+      <div class="plinth-card plinth-buy">
+        <div class="plinth-header">Pedestal #${max + 1}</div>
+        <div class="plinth-empty">Locked Slot</div>
+        <div class="muted">Expand your display to stack another passive buff.</div>
+        <button class="btn btn-gold btn-sm" id="buy-pedestal-btn" ${canAffordNext ? "" : "disabled"} type="button">
+          Buy Pedestal (${nextCost}g)
+        </button>
+      </div>
+    `);
+
+    const plinthCards = slotCards.join("");
 
     const gildedVault = this.inventory.revealedVault.filter((r) => r.rarity === "gilded");
     const listHtml =
@@ -334,7 +352,9 @@ export class Modals {
                   <div class="reveal-boost">${r.boostLabel}</div>
                 </div>
                 <div class="vault-actions">
-                  <button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" type="button">Mount</button>
+                  <button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" ${hasOpenSlot ? "" : "disabled"} type="button">
+                    ${hasOpenSlot ? "Mount" : "Pedestals Full"}
+                  </button>
                 </div>
               </div>
             `,
@@ -342,13 +362,24 @@ export class Modals {
             .join("");
 
     this._showFrame(
-      `Relic Display Mounts (${mounted.length} Active — Unlimited)`,
-      "Mount as many Gilded relics as you like for permanent stacked passive buffs.",
+      `Relic Display Pedestals (${mountedCount}/${max} Active)`,
+      "Mount Gilded relics for permanent stacked passive buffs. Buy extra pedestals with Gold.",
       `<div class="plinth-grid">${plinthCards}</div><h4 class="section-sub">Revealed Gilded Relics</h4><div class="vault-list">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelector("#buy-pedestal-btn")?.addEventListener("click", () => {
+      const res = this.inventory.buyPedestalSlot(this.economy);
+      if (res.ok) {
+        this.sound.coin();
+        this.hud.toast(`Purchased Pedestal #${res.maxPedestals} for ${res.cost}g!`, "good");
+        this._renderPedestals();
+        this.onStateChange?.();
+      } else {
+        this.sound.error();
+      }
+    });
     this.modalLayer.querySelectorAll("[data-unmount]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.getAttribute("data-unmount"));

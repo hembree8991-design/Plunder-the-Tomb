@@ -704,6 +704,15 @@ body,
   border-color: var(--gold);
 }
 
+.plinth-card.plinth-buy {
+  border-style: dashed;
+  border-color: rgba(242, 201, 76, 0.55);
+  background: rgba(30, 22, 16, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .plinth-header {
   font-family: Georgia, serif;
   font-weight: 700;

@@ -24,7 +24,7 @@
 - `src/systems/` — Decoupled `Input.js` (keyboard/mouse + standard Gamepad API support), `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
 - `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`
 - `src/render/` — `Camera.js`, `SpriteAtlas.js`, `RelicIcons.js`, `WorldRenderer.js`, `EntityRenderer.js`
-- `src/ui/` — `HUD.js` (vitals, Gold, tools, unlimited satchel bar, Surface compass, toasts), `Modals.js` (Unknown Chest, 3D-flip Identifier Booster Pack, Unlimited Relic Display Mounts, Town Market, Extraction Summary, Expedition Lost, Field Manual)
+- `src/ui/` — `HUD.js` (vitals, Gold, tools, unlimited satchel bar, Surface compass, toasts), `Modals.js` (Unknown Chest, 3D-flip Identifier Booster Pack, Purchasable Relic Display Pedestals, Town Market, Extraction Summary, Expedition Lost, Field Manual)
 - `src/scenes/Game.js` — Main loop, state transitions, Fight/Puzzle/Timer orchestration
 - `src/audio/SoundFX.js` — Procedural Web Audio SFX synthesizer
 - `scripts/pack-assets.mjs` — `sharp`-based sprite sheet & prop cutter
@@ -34,7 +34,7 @@
 - **Single Currency:** Gold only (starts at `60g`).
 - **Surface Hub (Daytime, Continuous 2D Side-Scroll):**
   - **Center (`x = 1800`):** Tomb Entrance (`[E]` to dive into Stratum 1).
-  - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (1-press batch drop-off with an in-world progress bar for the entire bag — keeps running in the background with no modal or button-holding), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **Unlimited Relic Display Mounts** for stacking Gilded passive buffs (currently starts with a temporary **Zephyr Anklet (Test)** relic mounted for `+20%` jump height, double jump, and double roll — unmountable anytime, can be removed after testing).
+  - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (1-press batch drop-off with an in-world progress bar for the entire bag — keeps running in the background with no modal or button-holding), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **Relic Display Pedestals** for stacking Gilded passive buffs (starts with 2 slots; extra pedestals can be purchased with Gold starting at `100g` + `75g` per additional slot, no upper cap; currently starts with a temporary **Zephyr Anklet (Test)** relic mounted for `+20%` jump height, double jump, and double roll — unmountable anytime, can be removed after testing).
   - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Combat Pickaxe** for `+25%` knockback against Scarabs).
 - **Tomb Extraction (Stratum 1: Outer Sand):**
   - **Fully lit, high-readability** visuals (no darkness masks; tomb interiors render the tiled hieroglyphic `pyramid_background.webp` with subtle `0.42×` parallax & slate readability veil; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).

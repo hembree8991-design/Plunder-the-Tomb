@@ -12,6 +12,7 @@ export class Inventory {
     this.cleaningJob = null;
     this.unknownChest = [];
     this.revealedVault = [];
+    this.maxPedestals = 2;
     this.pedestals = [
       {
         uid: "rel_test_mobility",
@@ -245,7 +246,23 @@ export class Inventory {
     return this.revealUnknown(this.unknownChest[0].uid);
   }
 
+  getNextPedestalCost() {
+    return 100 + Math.max(0, this.maxPedestals - 2) * 75;
+  }
+
+  canMountPedestal() {
+    return this.getMountedPedestalCount() < this.maxPedestals;
+  }
+
+  buyPedestalSlot(economy) {
+    const cost = this.getNextPedestalCost();
+    if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
+    this.maxPedestals += 1;
+    return { ok: true, maxPedestals: this.maxPedestals, cost };
+  }
+
   mountPedestal(uid) {
+    if (!this.canMountPedestal()) return false;
     const idx = this.revealedVault.findIndex((r) => r.uid === uid);
     if (idx === -1) return false;
     const relic = this.revealedVault[idx];

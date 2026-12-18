@@ -186,7 +186,7 @@ export class WorldRenderer {
       ctx.drawImage(teaImg, 874 - tw * 0.5, gY - th, tw, th);
     }
 
-    // Unlimited Relic Display Mounts (2 physical plinths at x = 240, x = 345 + overflow badge)
+    // Relic Display Pedestals (2 physical plinths at x = 240, x = 345 + overflow badge)
     const pedestals = state.inventory.pedestals.filter(Boolean);
     [240, 345].forEach((px, idx) => {
       ctx.fillStyle = PALETTE.surfaceSandDark;
