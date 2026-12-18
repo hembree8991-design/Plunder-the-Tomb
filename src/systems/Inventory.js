@@ -12,7 +12,30 @@ export class Inventory {
     this.cleaningJob = null;
     this.unknownChest = [];
     this.revealedVault = [];
-    this.pedestals = [null, null];
+    this.pedestals = [
+      {
+        uid: "rel_test_mobility",
+        defId: "woven_reed_sandals",
+        name: "Zephyr Anklet (Test)",
+        rarity: "gilded",
+        stratum: 1,
+        slots: 1,
+        cleanTime: "medium",
+        cleanSeconds: 2.6,
+        cleanProgress: 1,
+        state: "revealed",
+        conditionId: "masterwork",
+        conditionLabel: "Masterwork",
+        value: 0,
+        category: "Wind",
+        boostLabel: "+20% jump, double jump & double roll (Test)",
+        effect: { jumpVelocityPct: 0.2, extraJumps: 1, extraRolls: 1 },
+        setTag: "Test Relic",
+        curseEligible: false,
+        cursed: false,
+      },
+      null,
+    ];
 
     this.consumables = {
       flare: gearData.consumables.flare.start,

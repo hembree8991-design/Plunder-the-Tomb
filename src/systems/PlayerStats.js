@@ -8,6 +8,7 @@ export class PlayerStats {
     let tombMoveSpeedPct = 0;
     let jumpVelocityPct = 0;
     let extraJumps = 0;
+    let extraRolls = 0;
     let pickaxeKnockbackPct = 0;
     let flareStunRadiusPct = 0;
     let cleanSpeedPct = 0;
@@ -24,12 +25,16 @@ export class PlayerStats {
       if (fx.moveSpeedPct) moveSpeedPct += fx.moveSpeedPct;
       if (fx.jumpVelocityPct) jumpVelocityPct += fx.jumpVelocityPct;
       if (fx.extraJumps) extraJumps += fx.extraJumps;
+      if (fx.extraRolls) extraRolls += fx.extraRolls;
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
     }
 
     for (const relic of pedestals) {
       if (!relic || !relic.effect) continue;
       const fx = relic.effect;
+      if (fx.jumpVelocityPct) jumpVelocityPct += fx.jumpVelocityPct;
+      if (fx.extraJumps) extraJumps += fx.extraJumps;
+      if (fx.extraRolls) extraRolls += fx.extraRolls;
       if (fx.flareStunRadiusPct) flareStunRadiusPct += fx.flareStunRadiusPct;
       if (fx.cleanSpeedPct) cleanSpeedPct += fx.cleanSpeedPct;
       if (fx.tombMoveSpeedPct) tombMoveSpeedPct += fx.tombMoveSpeedPct;
@@ -47,6 +52,7 @@ export class PlayerStats {
       jumpVelocity: Math.round(-520 * (1 + jumpVelocityPct)),
       jumpVelocityPct,
       extraJumps,
+      extraRolls,
       gravity: 1350,
       maxFallSpeed: 780,
       maxHp: 5,

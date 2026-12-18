@@ -22,6 +22,7 @@ export class Player {
 
     this.rollTimer = 0;
     this.rollCooldownTimer = 0;
+    this.rollsLeft = 1;
 
     this.swingTimer = 0;
     this.swingCooldownTimer = 0;
@@ -77,6 +78,7 @@ export class Player {
     this.dropThroughTimer = 0;
     this.rollTimer = 0;
     this.rollCooldownTimer = 0;
+    this.rollsLeft = 1;
     this.swingTimer = 0;
     this.swingCooldownTimer = 0;
     this.grappleZip = null;
@@ -108,8 +110,14 @@ export class Player {
     this.maxHp = stats.maxHp;
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    const maxRolls = 1 + (stats.extraRolls || 0);
     if (this.rollCooldownTimer > 0)
       this.rollCooldownTimer = Math.max(0, this.rollCooldownTimer - dt);
+    if (this.rollCooldownTimer <= 0 && this.rollTimer <= 0) {
+      this.rollsLeft = maxRolls;
+    } else if (this.rollsLeft > maxRolls) {
+      this.rollsLeft = maxRolls;
+    }
     if (this.swingCooldownTimer > 0)
       this.swingCooldownTimer = Math.max(0, this.swingCooldownTimer - dt);
     if (this.throwTimer > 0)
@@ -145,11 +153,12 @@ export class Player {
       (input.anyJustPressed(["ShiftLeft", "ShiftRight", "KeyK"]) ||
         Boolean(input.gpJustPressed?.("roll"))) &&
       this.rollTimer <= 0 &&
-      this.rollCooldownTimer <= 0
+      this.rollsLeft > 0
     ) {
       this.grappleZip = null;
       this.rollTimer = stats.rollDuration;
       this.rollCooldownTimer = stats.rollCooldown;
+      this.rollsLeft -= 1;
       const rollDir = moveDir !== 0 ? moveDir : this.facing;
       this.facing = rollDir;
       this.vx = rollDir * stats.rollSpeed;
