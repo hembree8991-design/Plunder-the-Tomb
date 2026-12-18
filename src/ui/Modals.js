@@ -1,5 +1,5 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
-import { isPassiveRarity } from "../systems/Inventory.js";
+import { STAFF_DEFS, isPassiveRarity } from "../systems/Inventory.js";
 
 function rarityLabel(rarity) {
   if (rarity === "mythic") return "✦ MYTHIC";
@@ -27,8 +27,9 @@ export class Modals {
 
     this.activeType = null;
     this.locked = false; // summary/death modals require explicit button click
-    this._packSessionCards = []; // cards revealed in current Identifier session
     this._marketTab = "sell";
+    this._invTab = "items";
+    this._invMode = "SURFACE";
     this._gamepadFocusActive = false;
     this._focusIndex = 0;
     this._lastFocusedModalType = null;
@@ -83,11 +84,8 @@ export class Modals {
     }
     const preferredIds = [
       "guide-unlock-btn",
-      "flip-next-card",
       "summary-ok-btn",
       "lost-ok-btn",
-      "bring-to-identifier",
-      "jump-identifier",
     ];
     for (const id of preferredIds) {
       const idx = btns.findIndex((b) => b.id === id);
@@ -131,6 +129,13 @@ export class Modals {
     this._renderMarket();
   }
 
+  setInventoryTab(tab) {
+    if (this.activeType !== "inventory" || this._invTab === tab) return;
+    this._invTab = tab;
+    this._focusIndex = 0;
+    this._renderInventory();
+  }
+
   isOpen() {
     return this.activeType !== null;
   }
@@ -138,7 +143,6 @@ export class Modals {
   close() {
     this.activeType = null;
     this.locked = false;
-    this._packSessionCards = [];
     this.modalLayer.classList.remove("open");
     this.modalLayer.innerHTML = "";
     this._focusIndex = 0;
@@ -146,158 +150,267 @@ export class Modals {
     this.onStateChange?.();
   }
 
-  openUnknownChest() {
-    this.activeType = "unknown_chest";
+  openInventory({ mode = "SURFACE" } = {}) {
+    this.activeType = "inventory";
     this.locked = false;
-    const count = this.inventory.unknownChest.length;
-    const icons = this.inventory.unknownChest
-      .map(
-        (r) => `<div class="chest-item">${getRelicIconSvg(r.defId, { state: "unknown", size: 54 })}<span>Sealed Parcel</span></div>`,
-      )
-      .join("");
+    this._invMode = mode;
+    this._renderInventory();
+  }
 
-    const body =
-      count === 0
-        ? `<div class="empty-state"><p>The Unknown Chest is empty.</p><p class="muted">Drop dirty relics at the Cleaning Station first.</p></div>`
-        : `<div class="chest-grid">${icons}</div>
-           <div class="chest-actions">
-             <button class="btn btn-gold btn-large" id="bring-to-identifier" type="button">
-               Bring ${count} Parcel${count > 1 ? "s" : ""} to Identifier Desk (Booster Pack Reveal)
-             </button>
-           </div>`;
-
-    this._showFrame(
-      "Backroom Unknown Chest",
-      "Cleaned relics awaiting appraisal by the Identifier.",
-      body,
-      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
-    );
-
-    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
-    this.modalLayer.querySelector("#bring-to-identifier")?.addEventListener("click", () => {
-      this.openIdentifier();
+  _renderInventory() {
+    const inv = this.inventory;
+    const stats = this.playerStats.compute({
+      ownedUpgrades: inv.ownedUpgrades,
+      pedestals: inv.pedestals,
+      equippedGear: inv.equippedGear,
+      inTomb: this._invMode === "TOMB",
+      satchelSlotsUsed: inv.getSatchelUsedSlots(),
     });
-  }
 
-  openIdentifier() {
-    this.activeType = "identifier";
-    this.locked = false;
-    this._packSessionCards = [];
-    this._renderIdentifier();
-  }
+    const tabsHtml = `
+      <div class="market-tabs">
+        <button class="tab-btn ${this._invTab === "items" ? "active" : ""}" data-inv-tab="items" type="button">
+          Items &amp; Relics (${inv.revealedVault.length + inv.cabinet.length + inv.satchel.length})
+        </button>
+        <button class="tab-btn ${this._invTab === "gear" ? "active" : ""}" data-inv-tab="gear" type="button">
+          Equipped Gear
+        </button>
+        <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
+      </div>
+    `;
 
-  revealOneInPack() {
-    if (this.activeType !== "identifier") return;
-    if (this.inventory.unknownChest.length === 0) return;
-    const relic = this.inventory.revealNextUnknown();
-    if (!relic) return;
-
-    this._packSessionCards.push({ relic, justFlipped: true });
-    if (isPassiveRarity(relic.rarity)) {
-      this.sound.revealGilded();
-    } else {
-      this.sound.revealCommon();
-    }
-    this._renderIdentifier();
-    this.onStateChange?.();
-  }
-
-  _revealAllInPack() {
-    if (this.inventory.unknownChest.length === 0) return;
-    this.sound.packOpen();
-    let anyPassive = false;
-    while (this.inventory.unknownChest.length > 0) {
-      const r = this.inventory.revealNextUnknown();
-      if (r) {
-        if (isPassiveRarity(r.rarity)) anyPassive = true;
-        this._packSessionCards.push({ relic: r, justFlipped: true });
-      }
-    }
-    if (anyPassive) this.sound.revealGilded();
-    else this.sound.revealCommon();
-    this._renderIdentifier();
-    this.onStateChange?.();
-  }
-
-  _renderIdentifier() {
-    const sealedCount = this.inventory.unknownChest.length;
-    const flipped = this._packSessionCards;
-
-    let packHtml = "";
-    if (sealedCount === 0 && flipped.length === 0) {
-      packHtml = `<div class="empty-state"><p>No cleaned parcels in the Unknown Chest.</p><p class="muted">Clean your dirty relics on the right workbench first.</p></div>`;
-    } else {
-      const sealedStack =
-        sealedCount > 0
-          ? `<button class="pack-card-sealed" id="flip-next-card" type="button">
-               <div class="pack-seal-count">${sealedCount} LEFT</div>
-               ${getRelicIconSvg("unknown", { state: "unknown", size: 78 })}
-               <div class="pack-seal-label">CLICK TO RIP & REVEAL</div>
-               <div class="muted">(or press Space)</div>
-             </button>`
+    let tabBody = "";
+    if (this._invTab === "items") {
+      const satchelHtml =
+        this._invMode === "TOMB" || inv.satchel.length > 0
+          ? `<h4 class="section-sub">Satchel — Unbanked Dive Loot (${inv.satchel.length})</h4>` +
+            (inv.satchel.length === 0
+              ? `<p class="muted" style="margin-bottom:10px;">Your satchel is empty.</p>`
+              : `<div class="summary-grid" style="margin-bottom:12px;">${inv.satchel
+                  .map((r) => {
+                    const chipCls =
+                      r.rarity === "mythic"
+                        ? "chip-mythic"
+                        : r.rarity === "royal"
+                          ? "chip-royal"
+                          : r.rarity === "gilded"
+                            ? "chip-gilded"
+                            : "";
+                    return `
+                      <div class="summary-chip ${chipCls}">
+                        ${getRelicIconSvg(r.defId, { state: "dirty", size: 34 })}
+                        <span>${rarityLabel(r.rarity)}${r.cursed ? " • ☠" : ""}</span>
+                      </div>
+                    `;
+                  })
+                  .join("")}</div>`)
           : "";
 
-      const revealedCards = flipped
-        .map(({ relic, justFlipped }) => {
-          const curseLine = relic.cursed
-            ? `<div class="badge-curse">☠ ${relic.curseName}: ${relic.curseDescription}</div>`
-            : `<div class="reveal-tags">${relic.setTag} • Curse: Safe</div>`;
+      const vaultRows =
+        inv.revealedVault.length === 0
+          ? `<p class="muted" style="margin-bottom:10px;">No identified relics in your vault.</p>`
+          : `<div class="vault-list" style="margin-bottom:12px;">${inv.revealedVault
+              .map((r) => {
+                const rowCls =
+                  r.rarity === "mythic"
+                    ? "mythic-row"
+                    : r.rarity === "royal"
+                      ? "royal-row"
+                      : r.rarity === "gilded"
+                        ? "gilded-row"
+                        : "";
+                const curseTag = r.cursed
+                  ? `<div class="badge-curse">☠ ${r.curseName}: ${r.curseDescription}</div>`
+                  : "";
+                return `
+                  <div class="vault-row ${rowCls}">
+                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 38 })}
+                    <div class="vault-info">
+                      <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                      <div class="${r.boostLabel ? "reveal-boost" : "muted"}">
+                        ${r.boostLabel ? r.boostLabel : r.setTag} • ${r.value}g
+                      </div>
+                      ${curseTag}
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}</div>`;
+
+      const cabCap = inv.getCabinetCapacity();
+      const cabinetRows =
+        inv.cabinet.length === 0
+          ? `<p class="muted" style="margin-bottom:10px;">Under-case cabinets are empty (${inv.cabinet.length}/${cabCap}).</p>`
+          : `<div class="vault-list" style="margin-bottom:12px;">${inv.cabinet
+              .map((r) => {
+                const rowCls =
+                  r.rarity === "mythic"
+                    ? "mythic-row"
+                    : r.rarity === "royal"
+                      ? "royal-row"
+                      : r.rarity === "gilded"
+                        ? "gilded-row"
+                        : "";
+                return `
+                  <div class="vault-row ${rowCls}">
+                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 38 })}
+                    <div class="vault-info">
+                      <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                      <div class="${r.boostLabel ? "reveal-boost" : "muted"}">
+                        ${r.boostLabel ? r.boostLabel : r.setTag} • ${r.value}g
+                      </div>
+                    </div>
+                    <span class="badge-gold">Protected</span>
+                  </div>
+                `;
+              })
+              .join("")}</div>`;
+
+      const cleaningCount = inv.dirtyVault.length + (inv.cleaningJob ? inv.cleaningJob.items.length : 0);
+      const idCount = inv.unknownChest.length + (inv.identifyJob ? 1 : 0);
+      const curseCount = inv.curseQueue.length + (inv.exorciseJob ? 1 : 0);
+      const staffChips = STAFF_DEFS.map((s) => {
+        const hired = inv.hasStaff(s.id);
+        return `<span class="inv-pipe-pill ${hired ? "hired" : ""}">${s.label}: ${hired ? "✓ Hired" : "Manual"}</span>`;
+      }).join("");
+
+      tabBody = `
+        ${satchelHtml}
+        <h4 class="section-sub">Identified Relics (${inv.revealedVault.length})</h4>
+        ${vaultRows}
+        <h4 class="section-sub">Under-Case Cabinets (${inv.cabinet.length}/${cabCap})</h4>
+        ${cabinetRows}
+        <h4 class="section-sub">Compound Processing Line</h4>
+        <div class="inv-pipeline-strip">
+          <span class="inv-pipe-pill">Dirty / Washing: <b>${cleaningCount}</b></span>
+          <span class="inv-pipe-pill">Sealed / Identifying: <b>${idCount}</b></span>
+          <span class="inv-pipe-pill">Cursed / Exorcising: <b>${curseCount}</b></span>
+          ${staffChips}
+        </div>
+      `;
+    } else {
+      const kineticSlots = [
+        { key: "boots", label: "Boots" },
+        { key: "grapple", label: "Grapple" },
+        { key: "pickaxe", label: "Pickaxe" },
+        { key: "flares", label: "Flares" },
+        { key: "satchel", label: "Satchel" },
+      ];
+      const canSwap = this._invMode === "SURFACE";
+
+      const slotCards = kineticSlots
+        .map((slot) => {
+          const equippedId = inv.equippedGear[slot.key];
+          const equippedDef = equippedId ? inv.getKineticGearDef(equippedId) : null;
+          const ownedInSlot = inv
+            .getKineticGearList()
+            .filter((g) => g.slot === slot.key && inv.ownedGear.has(g.id));
+
+          let swapHtml = "";
+          if (ownedInSlot.length > 0 && canSwap) {
+            swapHtml = `<div class="inv-owned-list">${ownedInSlot
+              .map((g) => {
+                const isEq = g.id === equippedId;
+                return isEq
+                  ? `<button class="btn btn-sm" data-inv-equip-kgear="${slot.key}:" type="button">Unequip ${g.name}</button>`
+                  : `<button class="btn btn-gold btn-sm" data-inv-equip-kgear="${slot.key}:${g.id}" type="button">Equip ${g.name}</button>`;
+              })
+              .join("")}</div>`;
+          } else if (ownedInSlot.length > 0 && !canSwap) {
+            swapHtml = `<div class="muted" style="font-size:11px;">Swap gear on Surface</div>`;
+          }
+
           return `
-            <div class="reveal-card ${rarityClass(relic.rarity, "rarity")} ${justFlipped ? "card-flip-in" : ""}">
-              <div class="reveal-rarity">${rarityLabel(relic.rarity)} • ${relic.conditionLabel}</div>
-              <div class="reveal-icon">${getRelicIconSvg(relic.defId, { state: "revealed", size: 64 })}</div>
-              <div class="reveal-name">${relic.name}</div>
-              <div class="reveal-value">${relic.value}g</div>
-              ${curseLine}
-              ${
-                relic.boostLabel
-                  ? `<div class="reveal-boost">Plinth Buff: ${relic.boostLabel}</div>`
-                  : `<div class="reveal-boost muted">Sell in Town Market</div>`
-              }
+            <div class="inv-slot-card ${equippedDef ? "gilded-row" : ""}">
+              <div class="shop-title">
+                <span>${slot.label}</span>
+                ${equippedDef ? `<span class="badge badge-tier-${equippedDef.tier.toLowerCase()}">${equippedDef.tier}</span>` : `<span class="badge">Empty</span>`}
+              </div>
+              <div class="muted">
+                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : "Empty — buy at Town Market"}
+              </div>
+              ${swapHtml}
             </div>
           `;
         })
         .join("");
 
-      packHtml = `
-        <div class="booster-stage">
-          ${sealedStack}
-          <div class="revealed-tray">${revealedCards}</div>
+      const upgCards = inv.gearData.upgrades
+        .map((u) => {
+          const curTierNum = inv.ownedUpgrades[u.id] || 0;
+          const curTier = u.tiers.find((t) => t.tier === curTierNum);
+          return `
+            <div class="shop-card ${curTierNum >= u.tiers.length ? "shop-maxed" : ""}">
+              <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
+              <div class="muted">${curTier ? `${curTier.name} — ${curTier.description}` : "Not yet purchased"}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const mountedRelics = inv.pedestals.filter(Boolean);
+      const mountedHtml =
+        mountedRelics.length === 0
+          ? `<p class="muted">No passive relics mounted on Display Cases.</p>`
+          : `<div class="vault-list">${mountedRelics
+              .map(
+                (r) => `
+                <div class="vault-row gilded-row">
+                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 36 })}
+                  <div class="vault-info">
+                    <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)}</span></div>
+                    <div class="reveal-boost">${r.boostLabel}</div>
+                  </div>
+                </div>
+              `,
+              )
+              .join("")}</div>`;
+
+      tabBody = `
+        <h4 class="section-sub">Kinetic Expedition Gear (5 Slots)</h4>
+        <div class="inv-gear-grid">${slotCards}</div>
+        <h4 class="section-sub">Mobility &amp; Tool Upgrades</h4>
+        <div class="shop-grid">${upgCards}</div>
+        <h4 class="section-sub">Supplies &amp; Active Stats</h4>
+        <div class="inv-stat-bar">
+          <span class="inv-pipe-pill">🔥 Flares: <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
+          <span class="inv-pipe-pill">⚓ Grapple: <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
+          <span class="inv-pipe-pill">Move: <b>+${Math.round((stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100)}%</b></span>
+          <span class="inv-pipe-pill">Jump: <b>+${Math.round(stats.jumpVelocityPct * 100)}%</b></span>
+          <span class="inv-pipe-pill">Air Jumps: <b>${stats.extraJumps}</b></span>
+          <span class="inv-pipe-pill">Extra Rolls: <b>${stats.extraRolls}</b></span>
+          <span class="inv-pipe-pill">Clean Speed: <b>${Math.round(stats.cleanSpeedMult * 100)}%</b></span>
         </div>
+        <h4 class="section-sub">Mounted Display Relics (${mountedRelics.length}/${inv.maxPedestals})</h4>
+        ${mountedHtml}
       `;
     }
 
-    const footer = `
-      <div class="modal-footer-row">
-        ${
-          sealedCount > 1
-            ? `<button class="btn btn-gold" id="reveal-all-btn" type="button">Reveal All (${sealedCount})</button>`
-            : ""
-        }
-        <button class="btn" id="modal-close-btn" type="button">Done [Esc]</button>
-      </div>
-    `;
-
+    const locLabel = this._invMode === "TOMB" ? "Stratum 1: Outer Sand" : "Cairo Surface Hub";
     this._showFrame(
-      "Identifier Appraisal — Booster Pack",
-      "Flip open sealed parcels to appraise Gold value, condition, and Gilded plinth buffs.",
-      packHtml,
-      footer,
+      "Expedition Inventory",
+      `${locLabel} &bull; Gold: ${this.economy.gold}g`,
+      `${tabsHtml}${tabBody}`,
+      `<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / I]</button>`,
     );
 
-    // Clear justFlipped flag so next card doesn't re-animate old cards
-    for (const item of this._packSessionCards) {
-      item.justFlipped = false;
-    }
-
-    this.modalLayer.querySelector("#flip-next-card")?.addEventListener("click", () => {
-      this.revealOneInPack();
+    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelectorAll("[data-inv-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._invTab = btn.getAttribute("data-inv-tab");
+        this._renderInventory();
+      });
     });
-    this.modalLayer.querySelector("#reveal-all-btn")?.addEventListener("click", () => {
-      this._revealAllInPack();
-    });
-    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => {
-      this.close();
+    this.modalLayer.querySelectorAll("[data-inv-equip-kgear]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const raw = btn.getAttribute("data-inv-equip-kgear") || "";
+        const [slot, id] = raw.split(":");
+        if (this.inventory.equipKineticGear(slot, id || null)) {
+          this.sound.pickup();
+          this._renderInventory();
+          this.onStateChange?.();
+        }
+      });
     });
   }
 
@@ -313,6 +426,8 @@ export class Modals {
     const hasOpenSlot = mountedCount < max;
     const nextCost = this.inventory.getNextPedestalCost();
     const canAffordNext = this.economy.canAfford(nextCost);
+    const cabCap = this.inventory.getCabinetCapacity();
+    const cabinetFull = this.inventory.cabinet.length >= cabCap;
 
     const slotCards = [];
     for (let idx = 0; idx < max; idx++) {
@@ -329,7 +444,10 @@ export class Modals {
                 <div class="muted">${relic.conditionLabel} • Worth ${relic.value}g</div>
               </div>
             </div>
-            <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
+            <div class="vault-actions">
+              <button class="btn btn-sm" data-unmount="${idx}" type="button">Return to Vault</button>
+              <button class="btn btn-sm" data-unmount-cabinet="${idx}" ${cabinetFull ? "disabled" : ""} type="button">Store in Cabinet</button>
+            </div>
           </div>
         `);
       } else {
@@ -337,7 +455,7 @@ export class Modals {
           <div class="plinth-card">
             <div class="plinth-header">Pedestal #${idx + 1}</div>
             <div class="plinth-empty">Empty Slot</div>
-            <div class="muted">Select a Gilded relic below to mount it here.</div>
+            <div class="muted">Select a passive relic below to mount it here.</div>
           </div>
         `);
       }
@@ -347,7 +465,7 @@ export class Modals {
       <div class="plinth-card plinth-buy">
         <div class="plinth-header">Pedestal #${max + 1}</div>
         <div class="plinth-empty">Locked Slot</div>
-        <div class="muted">Expand your display to stack another passive buff.</div>
+        <div class="muted">Expand your display for +1 pedestal &amp; +2 cabinet slots.</div>
         <button class="btn btn-gold btn-sm" id="buy-pedestal-btn" ${canAffordNext ? "" : "disabled"} type="button">
           Buy Pedestal (${nextCost}g)
         </button>
@@ -356,18 +474,61 @@ export class Modals {
 
     const plinthCards = slotCards.join("");
 
-    const passiveVault = this.inventory.revealedVault.filter((r) => isPassiveRarity(r.rarity));
-    const listHtml =
-      passiveVault.length === 0
-        ? `<div class="empty-state"><p>No unmounted Gilded, Royal, or Mythic relics in your vault.</p><p class="muted">Reveal passive relics at the Identifier Desk to mount them here.</p></div>`
-        : passiveVault
+    const cabinetHtml =
+      this.inventory.cabinet.length === 0
+        ? `<div class="empty-state"><p>No relics stored in the under-case cabinets.</p><p class="muted">Store favorite relics underneath your cases so you don’t sell them by mistake.</p></div>`
+        : this.inventory.cabinet
             .map((r) => {
               const rowCls =
                 r.rarity === "mythic"
                   ? "mythic-row"
                   : r.rarity === "royal"
                     ? "royal-row"
-                    : "gilded-row";
+                    : r.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+              const passive = isPassiveRarity(r.rarity);
+              return `
+                <div class="vault-row ${rowCls}">
+                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 42 })}
+                  <div class="vault-info">
+                    <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                    <div class="${r.boostLabel ? "reveal-boost" : "muted"}">
+                      ${r.boostLabel ? r.boostLabel : r.setTag} • ${r.value}g
+                    </div>
+                  </div>
+                  <div class="vault-actions">
+                    ${
+                      passive
+                        ? `<button class="btn btn-gold btn-sm" data-cabinet-mount="${r.uid}" ${hasOpenSlot ? "" : "disabled"} type="button">
+                             ${hasOpenSlot ? "Mount" : "Full"}
+                           </button>`
+                        : ""
+                    }
+                    <button class="btn btn-sm" data-cabinet-take="${r.uid}" type="button">Take Out</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join("");
+
+    const sortedVault = [...this.inventory.revealedVault].sort(
+      (a, b) => (isPassiveRarity(b.rarity) ? 1 : 0) - (isPassiveRarity(a.rarity) ? 1 : 0),
+    );
+    const listHtml =
+      sortedVault.length === 0
+        ? `<div class="empty-state"><p>No unmounted identified relics in your vault.</p><p class="muted">Clean and identify relics at the Compound first.</p></div>`
+        : sortedVault
+            .map((r) => {
+              const rowCls =
+                r.rarity === "mythic"
+                  ? "mythic-row"
+                  : r.rarity === "royal"
+                    ? "royal-row"
+                    : r.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+              const passive = isPassiveRarity(r.rarity);
               const curseTag = r.cursed
                 ? `<div class="badge-curse">☠ ${r.curseName}: ${r.curseDescription}</div>`
                 : "";
@@ -375,13 +536,22 @@ export class Modals {
               <div class="vault-row ${rowCls}">
                 ${getRelicIconSvg(r.defId, { state: "revealed", size: 42 })}
                 <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                  <div class="reveal-boost">${r.boostLabel}</div>
+                  <div><b>${r.name}</b> <span class="${passive ? "badge-gold" : "badge"}">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                  <div class="${r.boostLabel ? "reveal-boost" : "muted"}">
+                    ${r.boostLabel ? r.boostLabel : `${r.setTag} • ${r.value}g`}
+                  </div>
                   ${curseTag}
                 </div>
                 <div class="vault-actions">
-                  <button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" ${hasOpenSlot ? "" : "disabled"} type="button">
-                    ${hasOpenSlot ? "Mount" : "Pedestals Full"}
+                  ${
+                    passive
+                      ? `<button class="btn btn-gold btn-sm" data-mount-uid="${r.uid}" ${hasOpenSlot ? "" : "disabled"} type="button">
+                           ${hasOpenSlot ? "Mount" : "Pedestals Full"}
+                         </button>`
+                      : ""
+                  }
+                  <button class="btn btn-sm" data-cabinet-store="${r.uid}" ${cabinetFull ? "disabled" : ""} type="button">
+                    ${cabinetFull ? "Cabinet Full" : "Store in Cabinet"}
                   </button>
                 </div>
               </div>
@@ -390,9 +560,14 @@ export class Modals {
             .join("");
 
     this._showFrame(
-      `Relic Display Pedestals (${mountedCount}/${max} Active)`,
-      "Mount Gilded, Royal, or Mythic relics for permanent stacked passive buffs. Buy extra pedestals with Gold.",
-      `<div class="plinth-grid">${plinthCards}</div><h4 class="section-sub">Revealed Passive Relics</h4><div class="vault-list">${listHtml}</div>`,
+      `Relic Display Cases & Cabinets (${mountedCount}/${max} Active)`,
+      "Mount passive relics on pedestals, or tuck any relic safely into the cabinets underneath.",
+      `<div class="plinth-grid">${plinthCards}</div>
+       <h4 class="section-sub">Under-Case Cabinets (${this.inventory.cabinet.length}/${cabCap})</h4>
+       <p class="muted" style="margin-bottom:8px;">Safely tucked beneath your display cases — protected from selling at the Market.</p>
+       <div class="vault-list">${cabinetHtml}</div>
+       <h4 class="section-sub">Identified Relics (${sortedVault.length})</h4>
+       <div class="vault-list">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
@@ -417,10 +592,50 @@ export class Modals {
         this.onStateChange?.();
       });
     });
+    this.modalLayer.querySelectorAll("[data-unmount-cabinet]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.getAttribute("data-unmount-cabinet"));
+        if (this.inventory.unmountToCabinet(idx)) {
+          this.sound.pickup();
+          this._renderPedestals();
+          this.onStateChange?.();
+        }
+      });
+    });
     this.modalLayer.querySelectorAll("[data-mount-uid]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const uid = btn.getAttribute("data-mount-uid");
         if (this.inventory.mountPedestal(uid)) {
+          this.sound.revealGilded();
+          this._renderPedestals();
+          this.onStateChange?.();
+        }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-cabinet-store]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.getAttribute("data-cabinet-store");
+        if (this.inventory.storeInCabinet(uid)) {
+          this.sound.pickup();
+          this._renderPedestals();
+          this.onStateChange?.();
+        }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-cabinet-take]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.getAttribute("data-cabinet-take");
+        if (this.inventory.retrieveFromCabinet(uid)) {
+          this.sound.pickup();
+          this._renderPedestals();
+          this.onStateChange?.();
+        }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-cabinet-mount]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.getAttribute("data-cabinet-mount");
+        if (this.inventory.mountFromCabinet(uid)) {
           this.sound.revealGilded();
           this._renderPedestals();
           this.onStateChange?.();
@@ -460,7 +675,7 @@ export class Modals {
       const items = this.inventory.revealedVault;
       const commonCount = items.filter((r) => r.rarity === "common").length;
       if (items.length === 0) {
-        tabBody = `<div class="empty-state"><p>No identified relics ready to sell.</p><p class="muted">Clean and reveal your plunder at the Compound first.</p></div>`;
+        tabBody = `<div class="empty-state"><p>No identified relics ready to sell.</p><p class="muted">Clean and identify your plunder at the Compound first.</p></div>`;
       } else {
         const rows = items
           .map((r) => {
@@ -904,21 +1119,24 @@ export class Modals {
             <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (faces &amp; auto-aims nearest enemy)</li>
             <li><b>Q</b> — Toss Flare (stuns enemies &amp; Curse Stalkers)</li>
             <li><b>G / L</b> or <b>Middle Click</b> — Grapple Hook (zip to walls or yank relics)</li>
-            <li><b>E</b> — Interact with Stations or Extraction Rope</li>
+            <li><b>E</b> — Interact with Stations or Extraction Rope (Hold E at Identifier / Exorcist)</li>
+            <li><b>H</b> — Hire station employee (Cleaner, Identifier, Exorcist at Compound)</li>
+            <li><b>I / Tab</b> — Open Inventory &amp; Equipped Gear</li>
           </ul>
           <h4 style="margin-top:12px;">Controller (Xbox / PlayStation)</h4>
           <ul class="help-list">
             <li><b>Left Stick / D-Pad</b> — Move, navigate menus</li>
             <li><b>Right Stick</b> — Aim Flare / Grapple (Shotgun &amp; Pickaxe auto-aim nearest enemy in front)</li>
-            <li><b>A / ✕</b> — Jump, boost jump, confirm / flip card</li>
+            <li><b>A / ✕</b> — Jump, boost jump, confirm</li>
             <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>
             <li><b>B / ○</b> — Dodge-roll (also closes menus)</li>
-            <li><b>RB / R1</b> — Fire Shotgun (also next tab in Market)</li>
+            <li><b>RB / R1</b> — Fire Shotgun (also next tab in Market/Inventory)</li>
             <li><b>L3</b> — Reload Shotgun</li>
-            <li><b>X / □</b> — Pickaxe swing (also Reveal All / Sell All Common)</li>
-            <li><b>Y / △</b> — Interact (Tomb, Stations, Rope)</li>
-            <li><b>LB / L1</b> or <b>LT / L2</b> — Toss Flare (prev tab in Market)</li>
-            <li><b>RT / R2</b> — Fire Grapple Hook (next tab in Market)</li>
+            <li><b>X / □</b> — Pickaxe swing (also Hire employee at Compound / Sell All Common)</li>
+            <li><b>Y / △</b> — Interact (Hold at Identifier / Exorcist to process)</li>
+            <li><b>LB / L1</b> or <b>LT / L2</b> — Toss Flare (prev tab in Market/Inventory)</li>
+            <li><b>RT / R2</b> — Fire Grapple Hook (next tab in Market/Inventory)</li>
+            <li><b>View / Select</b> — Open Inventory &amp; Equipped Gear</li>
             <li><b>Menu / Options</b> — Field Manual / Resume</li>
             <li><b>R3</b> — Mute / Unmute sound</li>
           </ul>
@@ -930,7 +1148,7 @@ export class Modals {
           <p>Gold: <b>${this.economy.gold}g</b></p>
           <p>Total Earned: <b>${this.economy.totalGoldEarned}g</b></p>
           <h4 style="margin-top:12px;">Core Loop</h4>
-          <p class="muted">1. Descend the Tomb in the center and reach the Extraction Rope at the bottom before the tomb's guardians awaken.<br/>2. Walk Left to your Compound: Press Interact at the Cleaning Station to wash your bag → Unknown Chest → Identifier Booster Pack → Mount Gilded buffs.<br/>3. Walk Right to Town Market: Sell relics & buy Speed Shoes / Jump Boots.</p>
+          <p class="muted">1. Descend the Tomb in the center and reach the Extraction Rope at the bottom before the tomb's guardians awaken.<br/>2. Walk Left to your Compound: Clean dirty relics, hold Interact at the Identifier Desk (and Exorcist Shrine for cursed finds), or hire employees with [H] / [X] to automate the entire line! Store favorite finds in the Display Cases &amp; Cabinets.<br/>3. Walk Right to Town Market: Sell relics &amp; buy Kinetic Gear / upgrades.</p>
         </div>
       </div>
     `;

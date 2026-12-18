@@ -232,25 +232,58 @@ export class WorldRenderer {
     ctx.fillRect(surface.width - 48, gY - 220, 48, 220);
     ctx.strokeRect(surface.width - 48, gY - 220, 48, 220);
 
-    // Floating [E] / [Y] prompt on nearest interactable
+    // Floating [E] / [Y] prompt & optional [H] / [X] hire sub-prompt on nearest interactable
     if (nearestInteractable && !nearestInteractable.hidePrompt) {
       let promptY = nearestInteractable.y - 26;
+      const inv = state.inventory;
       if (nearestInteractable.id === "cleaning_station") {
-        const hasJob = Boolean(state.inventory.cleaningJob);
-        const hasDirty = state.inventory.dirtyVault.length > 0;
+        const hasJob = Boolean(inv.cleaningJob);
+        const hasDirty = inv.dirtyVault.length > 0;
         if (hasJob && hasDirty) {
           promptY = nearestInteractable.y - 84;
         } else if (hasJob || hasDirty) {
           promptY = nearestInteractable.y - 68;
         }
+      } else if (nearestInteractable.id === "identifier") {
+        if (inv.identifyJob || inv.unknownChest.length > 0) {
+          promptY = nearestInteractable.y - 68;
+        }
+      } else if (nearestInteractable.id === "wing_exorcist") {
+        if (inv.exorciseJob || inv.curseQueue.length > 0) {
+          promptY = nearestInteractable.y - 68;
+        }
       }
-      this._drawPrompt(
-        ctx,
-        nearestInteractable.x,
-        promptY,
-        `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
-        time,
-      );
+
+      const keyLabel = inputMode === "gamepad" ? "[Y]" : "[E]";
+      const prefix = nearestInteractable.holdPrompt ? `Hold ${keyLabel}` : keyLabel;
+      const showPrimary = !nearestInteractable.hidePrimary;
+      const hasSub = Boolean(nearestInteractable.subPrompt);
+
+      if (showPrimary) {
+        this._drawPrompt(
+          ctx,
+          nearestInteractable.x,
+          promptY,
+          `${prefix} ${nearestInteractable.label}`,
+          time,
+        );
+      }
+      if (hasSub) {
+        const isReject = state.hireRejectStationId === nearestInteractable.id;
+        const shakeX = isReject ? Math.sin(time * 55) * 4 : 0;
+        const subY = showPrimary ? promptY - 30 : promptY;
+        this._drawSubPrompt(
+          ctx,
+          nearestInteractable.x + shakeX,
+          subY,
+          nearestInteractable.subPrompt,
+          {
+            affordable: Boolean(nearestInteractable.subPromptAffordable),
+            rejected: isReject,
+          },
+          time,
+        );
+      }
     }
   }
 
@@ -266,7 +299,9 @@ export class WorldRenderer {
     const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 1411;
     const pedX = surface?.getInteractableById?.("pedestal_0")?.x ?? 1236;
     const idX = surface?.getInteractableById?.("identifier")?.x ?? 1105;
-    const chestX = surface?.getInteractableById?.("unknown_chest")?.x ?? 1015;
+    const chestX = surface?.unknownChestX ?? 1015;
+    const exX = surface?.getInteractableById?.("wing_exorcist")?.x ?? 189;
+    const inv = state.inventory;
 
     const compoundImg = this.atlas?.getImage("compound");
     if (compoundImg) {
@@ -279,8 +314,16 @@ export class WorldRenderer {
       ctx.strokeRect(c.left, gY - 210, c.width, 210);
     }
 
+    // Subtle animated pipeline flow dashes along upper beam when staffed
+    if (inv.hasStaff("cleaner") || inv.hasStaff("identifier")) {
+      this._drawPipelineDashes(ctx, cleanX - 24, idX + 24, gY - 144, time, "rgba(242, 201, 76, 0.52)");
+    }
+    if (inv.hasStaff("identifier") || inv.hasStaff("exorcist")) {
+      this._drawPipelineDashes(ctx, idX - 24, exX + 24, gY - 144, time, "rgba(195, 155, 211, 0.48)");
+    }
+
     // Live mounted relics floating in the Display Museum bay
-    const pedestals = state.inventory.pedestals.filter(Boolean);
+    const pedestals = inv.pedestals.filter(Boolean);
     [pedX - 30, pedX + 30].forEach((px, idx) => {
       const mounted = pedestals[idx];
       if (!mounted) return;
@@ -301,76 +344,205 @@ export class WorldRenderer {
       );
     }
 
-    // Identifier & Unknown Chest pack badges
-    if (state.inventory.unknownChest.length > 0) {
+    // Under-case Cabinet drawer pips beneath the Display Cases
+    const cabCap = inv.getCabinetCapacity();
+    const cabUsed = inv.cabinet.length;
+    const pipCount = Math.min(8, cabCap);
+    const pipGap = 11;
+    const pipStartX = pedX - ((pipCount - 1) * pipGap) * 0.5;
+    for (let i = 0; i < pipCount; i++) {
+      const px = pipStartX + i * pipGap;
+      const filled = i < cabUsed;
+      ctx.fillStyle = filled ? PALETTE.gold : "rgba(42, 24, 14, 0.85)";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(px - 4, gY - 17, 8, 6, 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (cabCap > 8) {
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.fillStyle = PALETTE.gold;
+      ctx.textAlign = "left";
+      ctx.fillText(`+${cabCap - 8}`, pipStartX + pipCount * pipGap - 2, gY - 11.5);
+    }
+    if (cabUsed > 0 && state.player && Math.abs(state.player.x - pedX) <= 78) {
       this._drawStationBadge(
         ctx,
-        idX,
-        gY - 118,
-        `${state.inventory.unknownChest.length} PACK!`,
-        PALETTE.gold,
-      );
-      this._drawStationBadge(
-        ctx,
-        chestX,
-        gY - 104,
-        `${state.inventory.unknownChest.length}`,
-        PALETTE.verdigris,
+        pedX,
+        gY - 32,
+        `${cabUsed}/${cabCap}`,
+        PALETTE.surfaceSand,
       );
     }
 
-    // Cleaning Station live batch wash progress bar
-    const job = state.inventory.cleaningJob;
-    if (job) {
-      const pct = Math.min(1, job.elapsedSeconds / Math.max(0.1, job.totalSeconds));
-      const pctText = Math.round(pct * 100);
-      const w = 114;
-      const h = 18;
-      const barX = cleanX - w * 0.5;
-      const barY = gY - 118;
+    // Hired NPC workers at their stations
+    const nearId = state.player && Math.abs(state.player.x - idX) <= 72;
+    const nearEx = state.player && Math.abs(state.player.x - exX) <= 72;
+    if (inv.hasStaff("cleaner")) {
+      this._drawCompoundWorker(
+        ctx,
+        cleanX + 28,
+        gY,
+        "cleaner",
+        Boolean(inv.cleaningJob),
+        time,
+      );
+    }
+    if (inv.hasStaff("identifier")) {
+      this._drawCompoundWorker(
+        ctx,
+        idX + 26,
+        gY,
+        "identifier",
+        Boolean(inv.identifyJob),
+        time,
+      );
+    }
+    if (inv.hasStaff("exorcist")) {
+      this._drawCompoundWorker(
+        ctx,
+        exX + 28,
+        gY,
+        "exorcist",
+        Boolean(inv.exorciseJob),
+        time,
+      );
+    }
 
-      ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
-      ctx.strokeStyle = PALETTE.gold;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, w, h, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      if (pct > 0) {
-        const fillW = Math.max(4, (w - 4) * pct);
-        ctx.fillStyle = pct >= 0.92 ? PALETTE.gold : PALETTE.verdigris;
+    // Physical queue stacks (dirty bundles, sealed parcels, cursed orbs)
+    if (inv.dirtyVault.length > 0) {
+      const n = Math.min(5, inv.dirtyVault.length);
+      for (let i = 0; i < n; i++) {
+        const bx = cleanX - 34 + (i % 2) * 10;
+        const by = gY - 10 - Math.floor(i / 2) * 8;
+        ctx.fillStyle = "#8d7452";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(barX + 2, barY + 2, fillW, h - 4, 4);
+        ctx.roundRect(bx - 7, by - 5, 14, 10, 3);
         ctx.fill();
+        ctx.stroke();
       }
-
-      ctx.font = "bold 10px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      const label = `CLEANING ${job.items.length} • ${pctText}%`;
-      ctx.strokeStyle = "#1e1610";
-      ctx.lineWidth = 3;
-      ctx.strokeText(label, cleanX, barY + 12.5);
-      ctx.fillStyle = "#fff7e6";
-      ctx.fillText(label, cleanX, barY + 12.5);
-
-      if (state.inventory.dirtyVault.length > 0) {
-        this._drawStationBadge(
-          ctx,
-          cleanX,
-          gY - 140,
-          `+${state.inventory.dirtyVault.length} DIRTY`,
-          PALETTE.tombAmberBright,
-        );
-      }
-    } else if (state.inventory.dirtyVault.length > 0) {
       this._drawStationBadge(
         ctx,
-        cleanX,
-        gY - 108,
-        `${state.inventory.dirtyVault.length} DIRTY`,
+        cleanX - 29,
+        gY - 34 - Math.floor((n - 1) / 2) * 8,
+        `×${inv.dirtyVault.length}`,
         PALETTE.tombAmberBright,
       );
+    }
+
+    if (inv.unknownChest.length > 0) {
+      const n = Math.min(5, inv.unknownChest.length);
+      for (let i = 0; i < n; i++) {
+        const px = chestX + ((i % 2) - 0.5) * 12;
+        const py = gY - 10 - Math.floor(i / 2) * 9;
+        ctx.fillStyle = "#e6cfa8";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(px - 7, py - 5, 14, 10, 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.crimsonVelvet;
+        ctx.fillRect(px - 1.5, py - 4, 3, 8);
+      }
+      this._drawStationBadge(
+        ctx,
+        chestX,
+        gY - 34 - Math.floor((n - 1) / 2) * 9,
+        `×${inv.unknownChest.length}`,
+        PALETTE.gold,
+      );
+    }
+
+    if (inv.curseQueue.length > 0) {
+      const n = Math.min(4, inv.curseQueue.length);
+      for (let i = 0; i < n; i++) {
+        const angle = time * 2.1 + (i * Math.PI * 2) / n;
+        const ox = exX - 26 + Math.cos(angle) * 9;
+        const oy = gY - 48 + Math.sin(angle * 1.4) * 5;
+        ctx.fillStyle = "rgba(142, 68, 173, 0.35)";
+        ctx.beginPath();
+        ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#c39bd3";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      this._drawStationBadge(
+        ctx,
+        exX - 26,
+        gY - 72,
+        `×${inv.curseQueue.length}`,
+        "#c39bd3",
+      );
+    }
+
+    // Station progress bars (Cleaning, Identifier, Exorcist)
+    const job = inv.cleaningJob;
+    if (job) {
+      const pct = Math.min(1, job.elapsedSeconds / Math.max(0.1, job.totalSeconds));
+      this._drawStationProgressBar(ctx, cleanX, gY - 114, pct, {
+        colorStart: PALETTE.verdigris,
+        colorEnd: PALETTE.gold,
+        borderColor: PALETTE.gold,
+        iconType: "droplet",
+        count: job.items.length,
+        paused: false,
+        time,
+      });
+    }
+
+    const idJob = inv.identifyJob;
+    if (idJob) {
+      const pct = Math.min(1, idJob.elapsedSeconds / Math.max(0.1, idJob.totalSeconds));
+      const idActive = inv.hasStaff("identifier") || (nearId && state.holdingInteract && !state.modalsOpen);
+      this._drawStationProgressBar(ctx, idX, gY - 114, pct, {
+        colorStart: PALETTE.tombAmber,
+        colorEnd: PALETTE.gold,
+        borderColor: PALETTE.gold,
+        iconType: "lens",
+        count: inv.unknownChest.length + 1,
+        paused: !idActive,
+        time,
+      });
+      // Tiny sealed parcel resting under the bar while being appraised
+      ctx.fillStyle = "#e6cfa8";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(idX - 7, gY - 66, 14, 10, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.crimsonVelvet;
+      ctx.fillRect(idX - 1.5, gY - 65, 3, 8);
+    }
+
+    const exJob = inv.exorciseJob;
+    if (exJob) {
+      const pct = Math.min(1, exJob.elapsedSeconds / Math.max(0.1, exJob.totalSeconds));
+      const exActive = inv.hasStaff("exorcist") || (nearEx && state.holdingInteract && !state.modalsOpen);
+      this._drawStationProgressBar(ctx, exX, gY - 114, pct, {
+        colorStart: PALETTE.curseViolet,
+        colorEnd: PALETTE.curseEmerald,
+        borderColor: "#c39bd3",
+        iconType: "star",
+        count: inv.curseQueue.length + 1,
+        paused: !exActive,
+        time,
+      });
+    }
+
+    // Diegetic transit orbs & floating relic reveals
+    if (state.compoundFx && state.compoundFx.length > 0) {
+      this._drawCompoundFx(ctx, state.compoundFx, time);
     }
 
     // Milestone-locked left wing shutter (active when unlockedBays < bayCount)
@@ -388,6 +560,274 @@ export class WorldRenderer {
         "MILESTONE LOCKED",
         PALETTE.surfaceSandDark,
       );
+    }
+  }
+
+  _drawPipelineDashes(ctx, x1, x2, y, time, color) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = time * 24;
+    ctx.beginPath();
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawCompoundWorker(ctx, x, gY, role, active, time) {
+    const bob = active ? Math.sin(time * 9) * 2.2 : Math.sin(time * 2.2) * 1.1;
+    ctx.save();
+    ctx.translate(x, gY);
+
+    ctx.fillStyle = "rgba(30, 22, 16, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tunic =
+      role === "cleaner"
+        ? "#4db6ac"
+        : role === "identifier"
+          ? "#8c1d2c"
+          : "#5b2c6f";
+    const hat =
+      role === "cleaner"
+        ? "#e6cfa8"
+        : role === "identifier"
+          ? "#4a2518"
+          : "#c39bd3";
+
+    ctx.fillStyle = tunic;
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(-8, -32 + bob);
+    ctx.lineTo(8, -32 + bob);
+    ctx.lineTo(10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (role === "cleaner") {
+      ctx.fillStyle = "#e6cfa8";
+      ctx.fillRect(-6, -28 + bob, 12, 22);
+    } else if (role === "exorcist") {
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(-7, -32 + bob, 14, 4);
+      // Glowing staff orb
+      ctx.strokeStyle = "#8c5a2b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-13, -46 + bob);
+      ctx.stroke();
+      ctx.fillStyle = active ? PALETTE.curseEmerald : PALETTE.verdigris;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-13, -48 + bob, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Head
+    ctx.fillStyle = "#c98b5b";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -39 + bob, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Headgear / spectacles
+    ctx.fillStyle = hat;
+    if (role === "identifier") {
+      ctx.fillRect(-6, -50 + bob, 12, 7);
+      ctx.strokeRect(-6, -50 + bob, 12, 7);
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(-3, -39 + bob, 2.4, 0, Math.PI * 2);
+      ctx.arc(3, -39 + bob, 2.4, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, -41 + bob, 8, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _drawStationProgressBar(
+    ctx,
+    x,
+    y,
+    pct,
+    { colorStart, colorEnd, borderColor, iconType, count, paused, time },
+  ) {
+    const w = 96;
+    const h = 14;
+    const barX = x - w * 0.5;
+    const barY = y;
+
+    ctx.save();
+    if (paused) {
+      ctx.globalAlpha = 0.65 + Math.sin(time * 4) * 0.15;
+    }
+
+    ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
+    ctx.strokeStyle = paused ? PALETTE.surfaceSandDark : borderColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, w, h, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    if (pct > 0) {
+      const fillW = Math.max(6, (w - 4) * pct);
+      const grad = ctx.createLinearGradient(barX + 2, barY, barX + w - 2, barY);
+      grad.addColorStop(0, colorStart);
+      grad.addColorStop(1, colorEnd);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(barX + 2, barY + 2, fillW, h - 4, 5);
+      ctx.fill();
+    }
+
+    // Left tiny icon pip
+    const ix = barX - 11;
+    const iy = barY + h * 0.5;
+    ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(ix, iy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = colorEnd;
+    if (iconType === "droplet") {
+      ctx.beginPath();
+      ctx.moveTo(ix, iy - 4);
+      ctx.lineTo(ix + 3.2, iy + 1.5);
+      ctx.arc(ix, iy + 1.5, 3.2, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+    } else if (iconType === "lens") {
+      ctx.strokeStyle = colorEnd;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ix - 1, iy - 1, 3, 0, Math.PI * 2);
+      ctx.moveTo(ix + 1.2, iy + 1.2);
+      ctx.lineTo(ix + 3.6, iy + 3.6);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(ix, iy - 4.2);
+      ctx.lineTo(ix + 3.6, iy);
+      ctx.lineTo(ix, iy + 4.2);
+      ctx.lineTo(ix - 3.6, iy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (count > 0) {
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#fff7e6";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 2.5;
+      const badge = `×${count}`;
+      ctx.strokeText(badge, barX + w + 5, barY + 10.5);
+      ctx.fillText(badge, barX + w + 5, barY + 10.5);
+    }
+
+    ctx.restore();
+  }
+
+  _drawCompoundFx(ctx, list, time) {
+    for (const fx of list) {
+      if (fx.kind === "reveal") {
+        const progress = 1 - fx.life / Math.max(0.1, fx.maxLife);
+        const alpha = fx.life < fx.maxLife * 0.3 ? fx.life / (fx.maxLife * 0.3) : 1;
+        const y = fx.y - progress * 38;
+        const haloCol = fx.cursed
+          ? "rgba(142, 68, 173, 0.55)"
+          : fx.purified
+            ? "rgba(46, 204, 113, 0.55)"
+            : fx.rarity === "mythic"
+              ? "rgba(126, 249, 255, 0.55)"
+              : fx.rarity === "royal"
+                ? "rgba(195, 155, 211, 0.55)"
+                : fx.rarity === "gilded"
+                  ? "rgba(242, 201, 76, 0.55)"
+                  : "rgba(230, 207, 168, 0.4)";
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.fillStyle = haloCol;
+        ctx.beginPath();
+        ctx.arc(fx.x, y, 22, 0, Math.PI * 2);
+        ctx.fill();
+        drawRelicMiniOnCanvas(ctx, fx.defId, fx.x, y, 1.05);
+
+        const tag = fx.cursed ? "☠" : fx.purified ? "✦" : `${fx.value}g`;
+        ctx.font = "bold 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3;
+        ctx.strokeText(tag, fx.x, y + 23);
+        ctx.fillStyle = fx.cursed
+          ? "#e8c7ff"
+          : fx.purified
+            ? "#9bf5c8"
+            : fx.rarity === "common"
+              ? "#f9ecd2"
+              : PALETTE.gold;
+        ctx.fillText(tag, fx.x, y + 23);
+        ctx.restore();
+      } else {
+        if (fx.t < 0) continue;
+        const t = Math.min(1, fx.t);
+        const x = fx.fromX + (fx.toX - fx.fromX) * t;
+        const arcH = Math.min(72, Math.abs(fx.toX - fx.fromX) * 0.12 + 26);
+        const y = fx.y - Math.sin(t * Math.PI) * arcH;
+
+        ctx.save();
+        if (fx.kind === "parcel") {
+          ctx.fillStyle = "rgba(242, 201, 76, 0.32)";
+          ctx.beginPath();
+          ctx.arc(x, y, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#e6cfa8";
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(x - 6, y - 5, 12, 10, 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.crimsonVelvet;
+          ctx.fillRect(x - 1.5, y - 4, 3, 8);
+        } else {
+          const col =
+            fx.kind === "cursed"
+              ? "rgba(142, 68, 173, 0.5)"
+              : "rgba(46, 204, 113, 0.5)";
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(x, y, 16 + Math.sin(time * 16) * 2, 0, Math.PI * 2);
+          ctx.fill();
+          if (fx.defId) {
+            drawRelicMiniOnCanvas(ctx, fx.defId, x, y, 0.88);
+          }
+        }
+        ctx.restore();
+      }
     }
   }
 
@@ -1435,5 +1875,31 @@ export class WorldRenderer {
     ctx.fillStyle = "#f9ecd2";
     ctx.textAlign = "center";
     ctx.fillText(text, x, y - 8 + bob);
+  }
+
+  _drawSubPrompt(ctx, x, y, text, { affordable = false, rejected = false }, time) {
+    const bob = Math.sin(time * 5) * 2;
+    ctx.font = "bold 11px system-ui, sans-serif";
+    const w = ctx.measureText(text).width + 16;
+    ctx.fillStyle = rejected
+      ? "rgba(140, 29, 44, 0.95)"
+      : "rgba(30, 22, 16, 0.9)";
+    ctx.strokeStyle = rejected
+      ? "#ff6b6b"
+      : affordable
+        ? PALETTE.gold
+        : PALETTE.surfaceSandDark;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, y - 20 + bob, w, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = rejected
+      ? "#ffd6d6"
+      : affordable
+        ? PALETTE.gold
+        : "#b89f82";
+    ctx.textAlign = "center";
+    ctx.fillText(text, x, y - 6.5 + bob);
   }
 }

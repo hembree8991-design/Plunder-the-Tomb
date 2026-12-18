@@ -8,7 +8,7 @@ import { TombGenerator } from "../world/TombGenerator.js";
 
 import { Input } from "../systems/Input.js";
 import { Economy } from "../systems/Economy.js";
-import { Inventory } from "../systems/Inventory.js";
+import { Inventory, isPassiveRarity } from "../systems/Inventory.js";
 import { PlayerStats } from "../systems/PlayerStats.js";
 import { DiveTimer } from "../systems/DiveTimer.js";
 
@@ -85,9 +85,13 @@ export class Game {
     this.decoys = [];
     this.ghostHands = [];
     this.tetherFx = [];
+    this.compoundFx = [];
     this._visitedRooms = new Set();
     this._whisperTimer = 6;
     this._oilTrailTimer = 0;
+    this._hireRejectTimer = 0;
+    this._hireRejectStationId = null;
+    this._workParticleTimer = 0;
 
     this.camera = new Camera();
     this.atlas = new SpriteAtlas();
@@ -106,6 +110,7 @@ export class Game {
           this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
         }
       },
+      onOpenInventory: () => this._openInventoryModal(),
       onDropSatchel: (idx) => this._dropSatchelIndex(idx),
     });
 
@@ -202,6 +207,14 @@ export class Game {
         this._transitioning = false;
       }, 120);
     }, 240);
+  }
+
+  _openInventoryModal() {
+    if (this.modals.isOpen() || this._transitioning) return;
+    const gpMode = this.input.inputMode === "gamepad";
+    this.input.clearAll();
+    this.modals.openInventory({ mode: this.mode });
+    this.modals.setGamepadFocus(gpMode);
   }
 
   _playTilePulse() {
@@ -639,13 +652,22 @@ export class Game {
     else if (this.input.navJustPressed("up")) this.modals.navigate("up");
     else if (this.input.navJustPressed("down")) this.modals.navigate("down");
 
-    if (this.modals.activeType === "identifier") {
-      if (this.input.justPressed("Space") || this.input.justPressed("Enter")) {
-        this.modals.revealOneInPack();
+    if (this.modals.activeType === "inventory") {
+      if (
+        this.input.justPressed("KeyI") ||
+        this.input.justPressed("Tab") ||
+        this.input.gpJustPressed("inventory")
+      ) {
+        this.modals.close();
+        this.input.clearAll();
         return;
       }
-      if (this.input.gpJustPressed("attack")) {
-        this.modals.clickBySelector("#reveal-all-btn");
+      if (this.input.gpJustPressed("tabPrev")) {
+        this.modals.setInventoryTab("items");
+        return;
+      }
+      if (this.input.gpJustPressed("tabNext")) {
+        this.modals.setInventoryTab("gear");
         return;
       }
     }
@@ -682,7 +704,7 @@ export class Game {
     this._lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.time += dt;
-    this._updateCleaningBatch(dt);
+    this._updateCompoundLine(dt);
 
     this.input.poll(dt);
     if (this.input.inputMode !== this._lastInputMode) {
@@ -709,6 +731,12 @@ export class Game {
           this.input.clearAll();
           this.modals.openHelp({ divesCompleted: this.divesCompleted, mode: this.mode });
           this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
+        } else if (
+          this.input.justPressed("KeyI") ||
+          this.input.justPressed("Tab") ||
+          this.input.gpJustPressed("inventory")
+        ) {
+          this._openInventoryModal();
         } else {
           this._updateGameplay(dt);
         }
@@ -1030,37 +1058,182 @@ export class Game {
     this._syncHud();
   }
 
-  _updateCleaningBatch(dt) {
-    if (!this.inventory.cleaningJob) return;
-    const stats = this._getCurrentStats();
-    const res = this.inventory.advanceCleaningBatch(dt, stats.cleanSpeedMult);
-    if (res.completed) {
-      this.sound.cleanDone();
-      if (this.mode === "SURFACE") {
-        const cleanX =
-          this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
-        this.particles.burst(
-          cleanX,
-          this.surface.groundY - 76,
-          PALETTE.gold,
-          16,
-          150,
-          0.5,
-          3.8,
-        );
-        this.hud.toast(
-          `Cleaned ${res.count} relic${res.count > 1 ? "s" : ""}! Ready in the Unknown Chest.`,
-          "good",
-          3400,
-        );
-      } else {
-        this.hud.toast(
-          `Cleaning Station finished ${res.count} relic${res.count > 1 ? "s" : ""} back at the Compound!`,
-          "good",
-          3600,
-        );
+  _updateCompoundLine(dt) {
+    this._hireRejectTimer = Math.max(0, this._hireRejectTimer - dt);
+    this._workParticleTimer = Math.max(0, this._workParticleTimer - dt);
+
+    const onSurfaceActive =
+      this.mode === "SURFACE" && !this.modals.isOpen() && !this._transitioning;
+    const nearest = onSurfaceActive
+      ? this.surface.getNearestInteractable(this.player.x, this.player.y)
+      : null;
+    const holdingInteract =
+      onSurfaceActive &&
+      (this.input.isDown("KeyE") || this.input.gpDown("interact"));
+    const nearIdentifier = nearest?.id === "identifier";
+    const nearExorcist = nearest?.id === "wing_exorcist";
+
+    const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
+    const chestX = this.surface.unknownChestX ?? 1015;
+    const idX = this.surface.getInteractableById("identifier")?.x ?? 1105;
+    const exX = this.surface.getInteractableById("wing_exorcist")?.x ?? 189;
+    const pedX = this.surface.getInteractableById("pedestal_0")?.x ?? 1236;
+    const gY = this.surface.groundY;
+
+    // 1. Cleaning Station (automated when Cleaner hired)
+    if (this.inventory.hasStaff("cleaner") && this.inventory.dirtyVault.length > 0) {
+      this.inventory.startCleaningBatch();
+    }
+    if (this.inventory.cleaningJob) {
+      const stats = this._getCurrentStats();
+      const res = this.inventory.advanceCleaningBatch(dt, stats.cleanSpeedMult);
+      if (res.completed) {
+        if (this.mode === "SURFACE") {
+          this.sound.cleanDone();
+          this.particles.burst(cleanX, gY - 76, PALETTE.gold, 14, 150, 0.5, 3.6);
+          const orbCount = Math.min(res.count, 4);
+          for (let i = 0; i < orbCount; i++) {
+            this.compoundFx.push({
+              kind: "parcel",
+              fromX: cleanX,
+              toX: chestX,
+              y: gY - 68,
+              t: -i * 0.12,
+              duration: 0.72,
+            });
+          }
+        }
+        this._syncHud();
       }
-      this._syncHud();
+    }
+
+    // 2. Identifier Desk (hold Interact, or automated when Identifier hired)
+    const idStaffed = this.inventory.hasStaff("identifier");
+    const idManual = nearIdentifier && holdingInteract;
+    const idActive = idStaffed || idManual;
+    if (
+      idActive &&
+      !this.inventory.identifyJob &&
+      this.inventory.unknownChest.length > 0
+    ) {
+      this.inventory.startNextIdentify();
+    }
+    if (idActive && this.inventory.identifyJob) {
+      const mult = idStaffed && idManual ? 1.5 : 1.0;
+      if (this.mode === "SURFACE" && idManual && this._workParticleTimer <= 0) {
+        this._workParticleTimer = 0.35;
+        this.particles.burst(idX, gY - 58, PALETTE.tombAmberBright, 3, 55, 0.25, 2.5);
+        this.sound.scrub();
+      }
+      const res = this.inventory.advanceIdentify(dt, mult);
+      if (res.completed && res.relic) {
+        if (this.mode === "SURFACE") {
+          this.compoundFx.push({
+            kind: "reveal",
+            x: idX,
+            y: gY - 92,
+            life: 1.55,
+            maxLife: 1.55,
+            defId: res.relic.defId,
+            rarity: res.relic.rarity,
+            cursed: res.isCursed,
+            purified: false,
+            value: res.relic.value,
+          });
+          const burstCol = res.isCursed
+            ? PALETTE.curseViolet
+            : res.relic.rarity === "mythic"
+              ? "#7ef9ff"
+              : res.relic.rarity === "royal"
+                ? "#e056fd"
+                : res.relic.rarity === "gilded"
+                  ? PALETTE.gold
+                  : PALETTE.verdigris;
+          this.particles.burst(idX, gY - 76, burstCol, 14, 150, 0.48, 3.5);
+          if (res.isCursed) {
+            this.sound.tilePulse();
+            this.compoundFx.push({
+              kind: "cursed",
+              fromX: idX,
+              toX: exX,
+              y: gY - 68,
+              t: 0,
+              duration: 0.95,
+              defId: res.relic.defId,
+              rarity: res.relic.rarity,
+            });
+          } else if (isPassiveRarity(res.relic.rarity)) {
+            this.sound.revealGilded();
+          } else {
+            this.sound.revealCommon();
+          }
+        }
+        this._syncHud();
+      }
+    }
+
+    // 3. Exorcist Shrine / Curse Remover (hold Interact, or automated when Exorcist hired)
+    const exStaffed = this.inventory.hasStaff("exorcist");
+    const exManual = nearExorcist && holdingInteract;
+    const exActive = exStaffed || exManual;
+    if (
+      exActive &&
+      !this.inventory.exorciseJob &&
+      this.inventory.curseQueue.length > 0
+    ) {
+      this.inventory.startNextExorcise();
+    }
+    if (exActive && this.inventory.exorciseJob) {
+      const mult = exStaffed && exManual ? 1.5 : 1.0;
+      if (this.mode === "SURFACE" && exManual && this._workParticleTimer <= 0) {
+        this._workParticleTimer = 0.35;
+        this.particles.burst(exX, gY - 72, PALETTE.curseViolet, 3, 60, 0.28, 2.5);
+      }
+      const res = this.inventory.advanceExorcise(dt, mult);
+      if (res.completed && res.relic) {
+        if (this.mode === "SURFACE") {
+          this.compoundFx.push({
+            kind: "reveal",
+            x: exX,
+            y: gY - 96,
+            life: 1.6,
+            maxLife: 1.6,
+            defId: res.relic.defId,
+            rarity: res.relic.rarity,
+            cursed: false,
+            purified: true,
+            value: res.relic.value,
+          });
+          this.particles.burst(exX, gY - 76, PALETTE.curseEmerald, 12, 150, 0.48, 3.5);
+          this.particles.burst(exX, gY - 76, PALETTE.gold, 8, 120, 0.42, 3);
+          this.sound.puzzleWin();
+          this.compoundFx.push({
+            kind: "purified",
+            fromX: exX,
+            toX: pedX,
+            y: gY - 68,
+            t: 0,
+            duration: 0.95,
+            defId: res.relic.defId,
+            rarity: res.relic.rarity,
+          });
+        }
+        this._syncHud();
+      }
+    }
+
+    // 4. Advance world-space Compound transit orbs & floating reveals
+    if (this.mode === "SURFACE") {
+      for (let i = this.compoundFx.length - 1; i >= 0; i--) {
+        const fx = this.compoundFx[i];
+        if (fx.kind === "reveal") {
+          fx.life -= dt;
+          if (fx.life <= 0) this.compoundFx.splice(i, 1);
+        } else {
+          fx.t += dt / Math.max(0.1, fx.duration);
+          if (fx.t >= 1) this.compoundFx.splice(i, 1);
+        }
+      }
     }
   }
 
@@ -1069,26 +1242,97 @@ export class Game {
       this.player.x,
       this.player.y,
     );
+    const hireKey = this.input.inputMode === "gamepad" ? "[X]" : "[H]";
+    const holding = this.input.isDown("KeyE") || this.input.gpDown("interact");
+
     if (rawNearest?.id === "cleaning_station") {
-      const dirtyCount = this.inventory.dirtyVault.length;
-      const job = this.inventory.cleaningJob;
-      if (dirtyCount > 0 && !job) {
-        this._nearestInteractable = {
-          ...rawNearest,
-          label: `Clean ${dirtyCount} Relic${dirtyCount > 1 ? "s" : ""}`,
-        };
-      } else if (dirtyCount > 0 && job) {
-        this._nearestInteractable = {
-          ...rawNearest,
-          label: `Add ${dirtyCount} Relic${dirtyCount > 1 ? "s" : ""} to Wash`,
-        };
-      } else if (job) {
+      if (this.inventory.hasStaff("cleaner")) {
         this._nearestInteractable = { ...rawNearest, hidePrompt: true };
       } else {
-        this._nearestInteractable = rawNearest;
+        const staffDef = this.inventory.getStaffDef("cleaner");
+        const dirtyCount = this.inventory.dirtyVault.length;
+        const job = this.inventory.cleaningJob;
+        this._nearestInteractable = {
+          ...rawNearest,
+          label:
+            dirtyCount > 0
+              ? job
+                ? `Add ${dirtyCount}`
+                : `Clean ${dirtyCount}`
+              : rawNearest.label,
+          hidePrimary: dirtyCount === 0,
+          subPrompt: `${hireKey} Hire Cleaner • ${staffDef.cost}g`,
+          subPromptAffordable: this.economy.canAfford(staffDef.cost),
+        };
       }
+    } else if (rawNearest?.id === "identifier") {
+      if (this.inventory.hasStaff("identifier")) {
+        this._nearestInteractable = { ...rawNearest, hidePrompt: true };
+      } else {
+        const staffDef = this.inventory.getStaffDef("identifier");
+        const pending =
+          this.inventory.unknownChest.length + (this.inventory.identifyJob ? 1 : 0);
+        this._nearestInteractable = {
+          ...rawNearest,
+          label: `Identify (${pending})`,
+          holdPrompt: true,
+          hidePrimary: pending === 0 || holding,
+          subPrompt: `${hireKey} Hire Identifier • ${staffDef.cost}g`,
+          subPromptAffordable: this.economy.canAfford(staffDef.cost),
+        };
+      }
+    } else if (rawNearest?.id === "wing_exorcist") {
+      if (this.inventory.hasStaff("exorcist")) {
+        this._nearestInteractable = { ...rawNearest, hidePrompt: true };
+      } else {
+        const staffDef = this.inventory.getStaffDef("exorcist");
+        const pending =
+          this.inventory.curseQueue.length + (this.inventory.exorciseJob ? 1 : 0);
+        this._nearestInteractable = {
+          ...rawNearest,
+          label: `Purify (${pending})`,
+          holdPrompt: true,
+          hidePrimary: pending === 0 || holding,
+          subPrompt: `${hireKey} Hire Exorcist • ${staffDef.cost}g`,
+          subPromptAffordable: this.economy.canAfford(staffDef.cost),
+        };
+      }
+    } else if (rawNearest?.id === "pedestal_0") {
+      this._nearestInteractable = {
+        ...rawNearest,
+        label: "Display & Cabinets",
+      };
     } else {
       this._nearestInteractable = rawNearest;
+    }
+
+    if (
+      rawNearest &&
+      (this.input.justPressed("KeyH") || this.input.gpJustPressed("attack"))
+    ) {
+      const staffDef = this.inventory.getStaffForStation(rawNearest.id);
+      if (staffDef && !this.inventory.hasStaff(staffDef.id)) {
+        const res = this.inventory.hireStaff(staffDef.id, this.economy);
+        if (res.ok) {
+          this.sound.coin();
+          this.sound.revealGilded();
+          this.particles.burst(
+            rawNearest.x,
+            this.surface.groundY - 56,
+            PALETTE.gold,
+            14,
+            150,
+            0.5,
+            3.5,
+          );
+          this._syncHud();
+        } else {
+          this.sound.error();
+          this._hireRejectTimer = 0.45;
+          this._hireRejectStationId = rawNearest.id;
+        }
+        return;
+      }
     }
 
     if (
@@ -1098,7 +1342,7 @@ export class Game {
       const id = this._nearestInteractable.id;
       if (id === "cleaning_station") {
         if (this.inventory.dirtyVault.length > 0) {
-          const res = this.inventory.startCleaningBatch();
+          this.inventory.startCleaningBatch();
           this.sound.scrub();
           const cleanX =
             this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
@@ -1111,34 +1355,12 @@ export class Game {
             0.4,
             3,
           );
-          this.hud.toast(
-            res.addedMore
-              ? `Added ${res.addedCount} relic${res.addedCount > 1 ? "s" : ""} to the wash (${res.totalItems} total).`
-              : `Cleaning ${res.addedCount} relic${res.addedCount > 1 ? "s" : ""}... they'll move to the Unknown Chest when done!`,
-            "info",
-            2800,
-          );
           this._syncHud();
-        } else if (this.inventory.cleaningJob) {
-          const job = this.inventory.cleaningJob;
-          const pct = Math.round(
-            (job.elapsedSeconds / Math.max(0.1, job.totalSeconds)) * 100,
-          );
-          this.hud.toast(
-            `Cleaning ${job.items.length} relic${job.items.length > 1 ? "s" : ""}... ${pct}% done.`,
-            "info",
-            2200,
-          );
-        } else if (this.inventory.unknownChest.length > 0) {
-          const n = this.inventory.unknownChest.length;
-          this.hud.toast(
-            `No dirty relics to clean — ${n} parcel${n > 1 ? "s" : ""} ready at the Unknown Chest / Identifier!`,
-            "info",
-            2400,
-          );
-        } else {
-          this.hud.toast("No dirty relics to clean. Plunder the Tomb first!", "info", 2200);
         }
+        return;
+      }
+
+      if (id === "identifier" || id === "wing_exorcist") {
         return;
       }
 
@@ -1148,12 +1370,6 @@ export class Game {
         this._enterTomb();
       } else if (id === "pyramid_guide") {
         this.modals.openPyramidGuide();
-        this.modals.setGamepadFocus(gpMode);
-      } else if (id === "unknown_chest") {
-        this.modals.openUnknownChest();
-        this.modals.setGamepadFocus(gpMode);
-      } else if (id === "identifier") {
-        this.modals.openIdentifier();
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "pedestal_0" || id === "pedestal_1") {
         this.modals.openPedestals();
@@ -1183,7 +1399,7 @@ export class Game {
   _updateTomb(dt, stats) {
     // Drop last satchel slot shortcut
     if (
-      (this.input.justPressed("KeyX") || this.input.gpJustPressed("drop")) &&
+      this.input.justPressed("KeyX") &&
       this.inventory.satchel.length > 0
     ) {
       this._dropSatchelIndex(this.inventory.satchel.length - 1);
@@ -2359,7 +2575,19 @@ export class Game {
         ctx,
         this.surface,
         this.camera,
-        { inventory: this.inventory },
+        {
+          inventory: this.inventory,
+          compoundFx: this.compoundFx,
+          player: this.player,
+          holdingInteract:
+            !this.modals.isOpen() &&
+            !this._transitioning &&
+            (this.input.isDown("KeyE") || this.input.gpDown("interact")),
+          modalsOpen: this.modals.isOpen(),
+          hireRejectStationId:
+            this._hireRejectTimer > 0 ? this._hireRejectStationId : null,
+          hireRejectTimer: this._hireRejectTimer,
+        },
         this._nearestInteractable,
         this.time,
         this.input.inputMode,

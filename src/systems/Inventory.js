@@ -1,6 +1,12 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3 };
 
+export const STAFF_DEFS = [
+  { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 120, speedMult: 1.0 },
+  { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 1.0 },
+  { id: "exorcist", stationId: "wing_exorcist", label: "Exorcist", cost: 220, speedMult: 1.0 },
+];
+
 export function isPassiveRarity(rarity) {
   return rarity === "gilded" || rarity === "royal" || rarity === "mythic";
 }
@@ -16,7 +22,12 @@ export class Inventory {
     this.dirtyVault = [];
     this.cleaningJob = null;
     this.unknownChest = [];
+    this.identifyJob = null;
+    this.curseQueue = [];
+    this.exorciseJob = null;
     this.revealedVault = [];
+    this.cabinet = [];
+    this.staff = { cleaner: false, identifier: false, exorcist: false };
     this.maxPedestals = 2;
     this.pedestals = [
       {
@@ -337,18 +348,165 @@ export class Inventory {
     };
   }
 
-  revealUnknown(uid) {
-    const idx = this.unknownChest.findIndex((r) => r.uid === uid);
+  getIdentifySeconds(relic) {
+    const map = { fast: 1.2, medium: 1.8, slow: 2.4, very_slow: 3.0 };
+    return map[relic?.cleanTime] || 1.8;
+  }
+
+  getExorciseSeconds(relic) {
+    const map = { fast: 2.0, medium: 2.6, slow: 3.2, very_slow: 3.8 };
+    return map[relic?.cleanTime] || 2.6;
+  }
+
+  startNextIdentify() {
+    if (this.identifyJob || this.unknownChest.length === 0) return null;
+    const item = this.unknownChest.shift();
+    this.identifyJob = {
+      item,
+      totalSeconds: this.getIdentifySeconds(item),
+      elapsedSeconds: 0,
+    };
+    return this.identifyJob;
+  }
+
+  advanceIdentify(deltaSec, speedMult = 1) {
+    if (!this.identifyJob) {
+      return {
+        active: false,
+        completed: false,
+        relic: null,
+        isCursed: false,
+        progress: 0,
+      };
+    }
+
+    this.identifyJob.elapsedSeconds += deltaSec * Math.max(0.1, speedMult);
+    const total = Math.max(0.1, this.identifyJob.totalSeconds);
+    const progress = Math.min(1, this.identifyJob.elapsedSeconds / total);
+
+    if (this.identifyJob.elapsedSeconds >= total) {
+      const relic = this.identifyJob.item;
+      relic.state = "revealed";
+      const isCursed = Boolean(relic.cursed);
+      if (isCursed) {
+        this.curseQueue.push(relic);
+      } else {
+        this.revealedVault.push(relic);
+      }
+      this.identifyJob = null;
+      return { active: false, completed: true, relic, isCursed, progress: 1 };
+    }
+
+    return {
+      active: true,
+      completed: false,
+      relic: this.identifyJob.item,
+      isCursed: Boolean(this.identifyJob.item.cursed),
+      progress,
+    };
+  }
+
+  startNextExorcise() {
+    if (this.exorciseJob || this.curseQueue.length === 0) return null;
+    const item = this.curseQueue.shift();
+    this.exorciseJob = {
+      item,
+      totalSeconds: this.getExorciseSeconds(item),
+      elapsedSeconds: 0,
+    };
+    return this.exorciseJob;
+  }
+
+  advanceExorcise(deltaSec, speedMult = 1) {
+    if (!this.exorciseJob) {
+      return { active: false, completed: false, relic: null, progress: 0 };
+    }
+
+    this.exorciseJob.elapsedSeconds += deltaSec * Math.max(0.1, speedMult);
+    const total = Math.max(0.1, this.exorciseJob.totalSeconds);
+    const progress = Math.min(1, this.exorciseJob.elapsedSeconds / total);
+
+    if (this.exorciseJob.elapsedSeconds >= total) {
+      const relic = this.exorciseJob.item;
+      relic.cursed = false;
+      relic.curseId = null;
+      relic.curseName = null;
+      relic.curseSeverity = null;
+      relic.curseDescription = null;
+      relic.purified = true;
+      this.revealedVault.push(relic);
+      this.exorciseJob = null;
+      return { active: false, completed: true, relic, progress: 1 };
+    }
+
+    return {
+      active: true,
+      completed: false,
+      relic: this.exorciseJob.item,
+      progress,
+    };
+  }
+
+  getStaffDef(staffId) {
+    return STAFF_DEFS.find((s) => s.id === staffId) || null;
+  }
+
+  getStaffForStation(stationId) {
+    return STAFF_DEFS.find((s) => s.stationId === stationId) || null;
+  }
+
+  hasStaff(staffId) {
+    return Boolean(this.staff[staffId]);
+  }
+
+  hireStaff(staffId, economy) {
+    const def = this.getStaffDef(staffId);
+    if (!def) return { ok: false, reason: "invalid", def: null };
+    if (this.hasStaff(staffId)) return { ok: false, reason: "owned", def };
+    if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
+    this.staff[staffId] = true;
+    return { ok: true, def };
+  }
+
+  getCabinetCapacity() {
+    return 6 + Math.max(0, this.maxPedestals - 2) * 2;
+  }
+
+  storeInCabinet(uid) {
+    if (this.cabinet.length >= this.getCabinetCapacity()) return false;
+    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
+    if (idx === -1) return false;
+    const [relic] = this.revealedVault.splice(idx, 1);
+    this.cabinet.push(relic);
+    return true;
+  }
+
+  retrieveFromCabinet(uid) {
+    const idx = this.cabinet.findIndex((r) => r.uid === uid);
     if (idx === -1) return null;
-    const [relic] = this.unknownChest.splice(idx, 1);
-    relic.state = "revealed";
+    const [relic] = this.cabinet.splice(idx, 1);
     this.revealedVault.push(relic);
     return relic;
   }
 
-  revealNextUnknown() {
-    if (this.unknownChest.length === 0) return null;
-    return this.revealUnknown(this.unknownChest[0].uid);
+  mountFromCabinet(uid) {
+    if (!this.canMountPedestal()) return false;
+    const idx = this.cabinet.findIndex((r) => r.uid === uid);
+    if (idx === -1) return false;
+    const relic = this.cabinet[idx];
+    if (!isPassiveRarity(relic.rarity)) return false;
+    this.cabinet.splice(idx, 1);
+    this.pedestals.push(relic);
+    return true;
+  }
+
+  unmountToCabinet(slotIndex) {
+    if (this.cabinet.length >= this.getCabinetCapacity()) return null;
+    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return null;
+    const [existing] = this.pedestals.splice(slotIndex, 1);
+    if (!existing) return null;
+    this.cabinet.push(existing);
+    return existing;
   }
 
   getNextPedestalCost() {

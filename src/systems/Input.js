@@ -34,6 +34,7 @@ export class Input {
     this._onKeyDown = (e) => {
       if (
         e.code === "Space" ||
+        e.code === "Tab" ||
         e.code === "ArrowUp" ||
         e.code === "ArrowDown" ||
         e.code === "ArrowLeft" ||
@@ -199,7 +200,7 @@ export class Input {
     }
     if (isBtn(7)) current.add("grapple");
     if (isBtn(5) || isBtn(7)) current.add("tabNext");
-    if (isBtn(8)) current.add("drop");
+    if (isBtn(8)) current.add("inventory");
     if (isBtn(9)) current.add("menu");
     if (isBtn(11)) current.add("mute");
 

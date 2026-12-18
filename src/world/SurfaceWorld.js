@@ -32,6 +32,8 @@ export class SurfaceWorld {
       height: 226,
     };
 
+    this.unknownChestX = 1015;
+
     this.compoundBays = [
       { id: "wing_exorcist", x: 189, title: "EXORCIST" },
       { id: "wing_accountant", x: 364, title: "VAULT" },
@@ -52,7 +54,6 @@ export class SurfaceWorld {
         h: 76,
         label: "Exorcist Shrine",
         zone: "COMPOUND",
-        comingSoon: true,
       },
       {
         id: "wing_accountant",
@@ -93,15 +94,6 @@ export class SurfaceWorld {
         label: "Tea House & Guards",
         zone: "COMPOUND",
         comingSoon: true,
-      },
-      {
-        id: "unknown_chest",
-        x: 1015,
-        y: this.groundY - 62,
-        w: 72,
-        h: 62,
-        label: "Unknown Chest",
-        zone: "COMPOUND",
       },
       {
         id: "identifier",
