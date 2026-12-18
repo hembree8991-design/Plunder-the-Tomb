@@ -475,10 +475,32 @@ export class WorldRenderer {
   }
 
   renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity, inputMode = "keyboard") {
-    // Fully lit, high-readability slate/ochre backdrop (NO darkness mask!)
+    // Fully lit, high-readability backdrop (NO darkness mask!)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
     ctx.fillStyle = PALETTE.tombBg;
     ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+
+    const pyramidPat = this.atlas?.getPyramidBgPattern(ctx);
+    if (pyramidPat) {
+      ctx.save();
+      const pScale = 0.62;
+      const offX = -((camera.x * 0.42) % (1024 * pScale));
+      const offY = -((camera.y * 0.42) % (576 * pScale));
+      ctx.translate(offX, offY);
+      ctx.scale(pScale, pScale);
+      ctx.fillStyle = pyramidPat;
+      ctx.fillRect(
+        -offX / pScale - 1024,
+        -offY / pScale - 576,
+        camera.viewWidth / pScale + 2048,
+        camera.viewHeight / pScale + 1152,
+      );
+      ctx.restore();
+
+      // Subtle dark slate veil so carved hieroglyphs stay rich while player/loot/walls pop cleanly
+      ctx.fillStyle = "rgba(22, 24, 30, 0.56)";
+      ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+    }
 
     camera.applyTransform(ctx);
     const rect = camera.getVisibleWorldRect();
@@ -489,17 +511,19 @@ export class WorldRenderer {
     const startTy = Math.max(0, Math.floor(rect.top / TILE));
     const endTy = Math.min(map.height - 1, Math.ceil(rect.bottom / TILE));
 
-    // Background masonry bricks inside open rooms
-    for (let ty = startTy; ty <= endTy; ty++) {
-      for (let tx = startTx; tx <= endTx; tx++) {
-        if (map.get(tx, ty) === TILES.EMPTY) {
-          const wx = tx * TILE;
-          const wy = ty * TILE;
-          ctx.fillStyle = (tx + ty) % 2 === 0 ? "#30373f" : "#2c333a";
-          ctx.fillRect(wx, wy, TILE, TILE);
-          ctx.strokeStyle = "rgba(255, 232, 185, 0.04)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
+    // Fallback masonry bricks inside open rooms while texture loads
+    if (!pyramidPat) {
+      for (let ty = startTy; ty <= endTy; ty++) {
+        for (let tx = startTx; tx <= endTx; tx++) {
+          if (map.get(tx, ty) === TILES.EMPTY) {
+            const wx = tx * TILE;
+            const wy = ty * TILE;
+            ctx.fillStyle = (tx + ty) % 2 === 0 ? "#30373f" : "#2c333a";
+            ctx.fillRect(wx, wy, TILE, TILE);
+            ctx.strokeStyle = "rgba(255, 232, 185, 0.04)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
+          }
         }
       }
     }

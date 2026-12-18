@@ -745,8 +745,15 @@ export class Game {
     }
 
     // Scarabs & Fight Rooms
+    const fightRoomById = new Map(this.tomb.fightRooms.map((fr) => [fr.id, fr]));
     for (let i = this.scarabs.length - 1; i >= 0; i--) {
       const s = this.scarabs[i];
+      const hostRoom = s.roomId ? fightRoomById.get(s.roomId) : null;
+      if (hostRoom && !hostRoom.locked && !hostRoom.cleared) {
+        s.animTime += dt;
+        s.animTimer += dt;
+        continue;
+      }
       s.update(dt, this.tomb.tileMap, this.player, (scarab, dmg) => {
         this.particles.floatText(scarab.x, scarab.y - 24, `FALL -${dmg}`, "#ff9470");
         if (scarab.dead) {
@@ -822,11 +829,23 @@ export class Game {
     }
 
     // Fight Rooms trigger & unlock
+    const isInsideRoom = (s, fr) =>
+      !s.dead &&
+      s.cx >= fr.x &&
+      s.cx <= fr.x + fr.w &&
+      s.cy >= fr.y &&
+      s.cy <= fr.y + fr.h;
+
     for (const fr of this.tomb.fightRooms) {
       if (fr.cleared) continue;
       if (!fr.locked) {
         const pCenter = { x: this.player.cx, y: this.player.cy, w: 4, h: 4 };
         if (rectsOverlap(pCenter, fr.triggerRect)) {
+          const hasEnemiesInside = this.scarabs.some((s) => isInsideRoom(s, fr));
+          if (!hasEnemiesInside) {
+            fr.cleared = true;
+            continue;
+          }
           fr.locked = true;
           for (const dtTile of fr.doorTiles) {
             this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.DOOR_LOCKED);
@@ -836,20 +855,27 @@ export class Game {
           this.hud.toast("Fight Room locked! Defeat all Scarabs to unseal the gates.", "warn", 3200);
         }
       } else {
-        const alive = this.scarabs.some((s) => s.roomId === fr.id && !s.dead);
-        if (!alive) {
+        const aliveInside = this.scarabs.some((s) => isInsideRoom(s, fr));
+        if (!aliveInside) {
           fr.cleared = true;
           fr.locked = false;
+          for (const s of this.scarabs) {
+            if (s.roomId === fr.id) s.roomId = null;
+          }
           for (const dtTile of fr.doorTiles) {
             this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
           }
           this.sound.doorOpen();
-          const reward = this.inventory.rollRandomLoot("outer_sand", {
-            guaranteedGilded: true,
-          });
+          const reward = this.inventory.rollRandomLoot("outer_sand");
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
-          this.hud.toast("Fight Room cleared! Gates unsealed & Gilded relic dropped!", "good", 3400);
+          this.hud.toast(
+            reward.rarity === "gilded"
+              ? "Fight Room cleared! Gates unsealed & a passive Gilded relic dropped!"
+              : "Fight Room cleared! Gates unsealed & a relic dropped!",
+            "good",
+            3400,
+          );
         }
       }
     }
@@ -987,12 +1013,16 @@ export class Game {
             if (pr.inputIndex >= pr.sequence.length) {
               pr.state = "solved";
               this.sound.puzzleWin();
-              const reward = this.inventory.rollRandomLoot("outer_sand", {
-                guaranteedGilded: true,
-              });
+              const reward = this.inventory.rollRandomLoot("outer_sand");
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
               this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
-              this.hud.toast("Puzzle solved! A Gilded relic materializes!", "good", 3400);
+              this.hud.toast(
+                reward.rarity === "gilded"
+                  ? "Puzzle solved! A passive Gilded relic materializes!"
+                  : "Puzzle solved! A relic materializes!",
+                "good",
+                3400,
+              );
             }
           } else {
             this.sound.puzzleFail();

@@ -1,3 +1,5 @@
+const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
+
 export class Inventory {
   constructor(relicsData, gearData, strataData) {
     this.relicsData = relicsData;
@@ -77,7 +79,11 @@ export class Inventory {
 
   rollRandomLoot(
     stratumId = "outer_sand",
-    { guaranteedGilded = false, gildedChance = 0.42, rng = Math.random } = {},
+    {
+      guaranteedGilded = false,
+      gildedChance = DEFAULT_PASSIVE_RELIC_CHANCE,
+      rng = Math.random,
+    } = {},
   ) {
     const stratumDef = this.getStratumDef(stratumId);
     const pool = this.relicsData.relics.filter(

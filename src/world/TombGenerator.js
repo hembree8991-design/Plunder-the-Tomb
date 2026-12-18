@@ -284,14 +284,14 @@ export class TombGenerator {
                 x: (tx + 0.5) * TILE,
                 y: (ty + 1) * TILE,
                 guaranteedGilded: false,
-                gildedChance: 0.4,
+                gildedChance: 1 / 7,
               });
             } else if (ch === "G") {
               lootSpawns.push({
                 x: (tx + 0.5) * TILE,
                 y: (ty + 1) * TILE,
                 guaranteedGilded: false,
-                gildedChance: 0.72,
+                gildedChance: 1 / 7,
               });
             } else if (ch === "S") {
               localScarabs.push({ x: (tx + 0.5) * TILE, y: (ty + 1) * TILE });

@@ -22,12 +22,15 @@ export class SpriteAtlas {
     this.images = {};
     this._sandPattern = null;
     this._sandPatternCtx = null;
+    this._pyramidBgPattern = null;
+    this._pyramidBgPatternCtx = null;
   }
 
   loadAll() {
     this._loadSheet("main_character", "assets/sprites/main_character");
     this._loadSheet("scarab", "assets/sprites/scarab");
     this._loadImage("sand", "assets/textures/sand.webp");
+    this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
       this._loadImage(key, rel);
@@ -90,6 +93,18 @@ export class SpriteAtlas {
     }
     this._sandPattern = pat;
     this._sandPatternCtx = ctx;
+    return pat;
+  }
+
+  getPyramidBgPattern(ctx) {
+    const img = this.getImage("pyramid_bg");
+    if (!img) return null;
+    if (this._pyramidBgPattern && this._pyramidBgPatternCtx === ctx) {
+      return this._pyramidBgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._pyramidBgPattern = pat;
+    this._pyramidBgPatternCtx = ctx;
     return pat;
   }
 

@@ -385,6 +385,21 @@ async function main() {
     bytes: fs.statSync(sandOut).size,
   });
 
+  const pyramidSrc = path.join(ROOT, "sliced vireo output/Textures/pyrimid_background.jpeg");
+  if (fs.existsSync(pyramidSrc)) {
+    console.log("Compressing pyramid background texture...");
+    const pyramidOut = path.join(OUT_TEXTURES, "pyramid_background.webp");
+    const pyramidInfo = await sharp(pyramidSrc)
+      .resize(1024, 576, { fit: "fill" })
+      .webp({ quality: 78 })
+      .toFile(pyramidOut);
+    outputs.push({
+      rel: "public/assets/textures/pyramid_background.webp",
+      info: `${pyramidInfo.width}x${pyramidInfo.height}`,
+      bytes: fs.statSync(pyramidOut).size,
+    });
+  }
+
   console.log("Extracting compound & town props...");
   const townSrc = "sliced vireo output/Sprites/props/town/Gemini_Generated_Image_c24ca08e02493a4f.jpeg";
   const townProps = [
