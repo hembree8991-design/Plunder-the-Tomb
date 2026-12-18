@@ -67,6 +67,12 @@ export class Player {
     this.dampDuration = 5.5;
     this.dampHitCooldown = 0;
     this.submerged = false;
+
+    this.momentumPct = 0;
+    this.momentumPulseTimer = 0;
+    this.momentumBreakTimer = 0;
+    this.momentumTrail = [];
+    this._momentumTrailTimer = 0;
   }
 
   get cx() {
@@ -143,6 +149,30 @@ export class Player {
     this.dampDuration = 5.5;
     this.dampHitCooldown = 0;
     this.submerged = false;
+
+    this.momentumPct = 0;
+    this.momentumPulseTimer = 0;
+    this.momentumBreakTimer = 0;
+    this.momentumTrail = [];
+    this._momentumTrailTimer = 0;
+  }
+
+  addMomentum(pct, uncapped = false) {
+    const added = Math.max(0, Number(pct) || 0);
+    if (added <= 0) return { added: 0, total: this.momentumPct };
+    const next = this.momentumPct + added;
+    this.momentumPct = uncapped ? next : Math.min(0.85, next);
+    this.momentumPulseTimer = 0.55;
+    return { added, total: this.momentumPct };
+  }
+
+  resetMomentum() {
+    const prev = this.momentumPct || 0;
+    this.momentumPct = 0;
+    this.momentumPulseTimer = 0;
+    this.momentumTrail = [];
+    this.momentumBreakTimer = prev > 0 ? 0.45 : 0;
+    return prev;
   }
 
   applyDamp(stacks = 1, duration = 5.5, maxStacks = 5) {
@@ -230,6 +260,32 @@ export class Player {
       this.plungeHopTimer = Math.max(0, this.plungeHopTimer - dt);
     if (this.sprintBurstTimer > 0)
       this.sprintBurstTimer = Math.max(0, this.sprintBurstTimer - dt);
+    if (this.momentumPulseTimer > 0)
+      this.momentumPulseTimer = Math.max(0, this.momentumPulseTimer - dt);
+    if (this.momentumBreakTimer > 0)
+      this.momentumBreakTimer = Math.max(0, this.momentumBreakTimer - dt);
+    if (this.momentumTrail.length > 0) {
+      for (let i = this.momentumTrail.length - 1; i >= 0; i--) {
+        this.momentumTrail[i].life -= dt;
+        if (this.momentumTrail[i].life <= 0) {
+          this.momentumTrail.splice(i, 1);
+        }
+      }
+    }
+    if (this.momentumPct >= 0.06 && Math.abs(this.vx) > 90) {
+      this._momentumTrailTimer -= dt;
+      if (this._momentumTrailTimer <= 0) {
+        this._momentumTrailTimer = 0.035;
+        this.momentumTrail.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+        if (this.momentumTrail.length > 6) this.momentumTrail.shift();
+      }
+    }
     if (this.sandFormTimer > 0)
       this.sandFormTimer = Math.max(0, this.sandFormTimer - dt);
     if (this.dampHitCooldown > 0)
@@ -248,6 +304,7 @@ export class Player {
 
     const effectiveMoveSpeed =
       stats.moveSpeed *
+      (1 + (this.momentumPct || 0)) *
       (this.sprintBurstTimer > 0 ? 1.4 : 1) *
       (this.onSunTrail ? 1.3 : 1) *
       dampMult *

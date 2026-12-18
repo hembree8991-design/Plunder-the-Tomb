@@ -1312,6 +1312,13 @@ body,
   background: rgba(58, 32, 18, 0.92);
 }
 
+.hud-status-speed {
+  color: #fff6c2;
+  border-color: #f2c94c;
+  background: rgba(88, 56, 12, 0.92);
+  box-shadow: 0 0 10px rgba(242, 201, 76, 0.45);
+}
+
 .summary-kill-bonus {
   display: flex;
   align-items: center;

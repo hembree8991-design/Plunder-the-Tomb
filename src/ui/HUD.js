@@ -71,12 +71,18 @@ export class HUD {
     const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
     const submergedFlag = player.submerged ? 1 : 0;
     const killBonusPct = mode === "TOMB" && diveKills > 0 ? Math.round(killRarityChance * 100) : 0;
-    const sig = `${player.shells}/${player.maxShells}/${reloadingFlag}|${inventory.consumables.grapple}|${pedestalIds}|${showBuffsFlag}|${eqKey}|${upgKey}|${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}`;
+    const momentumPct = mode === "TOMB" ? Math.round((player.momentumPct || 0) * 100) : 0;
+    const sig = `${player.shells}/${player.maxShells}/${reloadingFlag}|${inventory.consumables.grapple}|${pedestalIds}|${showBuffsFlag}|${eqKey}|${upgKey}|${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
 
     const statusPills = [];
+    if (mode === "TOMB" && momentumPct > 0) {
+      statusPills.push(
+        `<div class="hud-status-pill hud-status-speed" title="Built-up Run Speed (resets on damage)">⚡ +${momentumPct}% SPD</div>`,
+      );
+    }
     if (mode === "TOMB" && diveKills > 0) {
       statusPills.push(
         `<div class="hud-status-pill hud-status-kills" title="Extraction Rarity Upgrade Chance">⚔ ${diveKills} (+${killBonusPct}%)</div>`,

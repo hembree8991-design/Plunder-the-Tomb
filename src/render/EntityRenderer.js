@@ -763,6 +763,55 @@ export class EntityRenderer {
         this._drawAutoAimLock(ctx, player.aimTarget, time);
       }
 
+      // Momentum trailing wind streaks when built-up run speed is active
+      if (player.momentumPct > 0 && player.momentumTrail?.length > 0) {
+        ctx.save();
+        const intensity = Math.min(1, player.momentumPct / 0.45);
+        for (const pt of player.momentumTrail) {
+          const a = Math.max(0, pt.life / pt.maxLife) * (0.28 + intensity * 0.34);
+          ctx.strokeStyle = `rgba(248, 220, 129, ${a.toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = "round";
+          const dir = pt.facing || 1;
+          for (const oy of [-38, -24, -10]) {
+            ctx.beginPath();
+            ctx.moveTo(pt.x - dir * 2, pt.y + oy);
+            ctx.lineTo(pt.x - dir * (14 + intensity * 12), pt.y + oy);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Crisp speed-up pulse animation right after gaining momentum
+      if (player.momentumPulseTimer > 0) {
+        const t = 1 - player.momentumPulseTimer / 0.55;
+        const alpha = Math.max(0, 1 - t);
+        const dir = player.facing || 1;
+        ctx.save();
+        ctx.strokeStyle = `rgba(242, 201, 76, ${(alpha * 0.92).toFixed(2)})`;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(player.cx, player.cy, 16 + t * 34, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 3 forward-snapping speed chevrons
+        ctx.strokeStyle = `rgba(255, 248, 214, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (let i = 0; i < 3; i++) {
+          const cx = player.cx + dir * (14 + t * 22 + i * 8);
+          const cy = player.cy;
+          ctx.beginPath();
+          ctx.moveTo(cx - dir * 5, cy - 8);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx - dir * 5, cy + 8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Damp droplet shimmer aura when slowed by water pits or damp enemies
       if (player.dampStacks > 0) {
         ctx.save();

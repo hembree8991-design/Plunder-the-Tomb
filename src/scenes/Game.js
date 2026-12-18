@@ -275,10 +275,66 @@ export class Game {
     return this.inventory.getStratumByIndex(this.tomb?.stratum || 1).id;
   }
 
+  _getEnemyMomentumGain(s) {
+    if (!s) return 0.03;
+    if (s.isElite || s.isEnhanced) return 0.14;
+    if (
+      s.kind === "anubis" ||
+      s.kind === "spearcroc" ||
+      s.kind === "censer_mummy" ||
+      s.kind === "gilded_sphinx"
+    ) {
+      return 0.08;
+    }
+    if (
+      s.kind === "mummy" ||
+      s.kind === "toad" ||
+      s.kind === "damp_mummy" ||
+      s.kind === "painted_ushabti" ||
+      s.kind === "bastet_dancer"
+    ) {
+      return 0.05;
+    }
+    return 0.03;
+  }
+
+  _awardMomentum(pct, sourceLabel = null) {
+    if (this.mode !== "TOMB" || !pct || pct <= 0) return;
+    const stats = this._getCurrentStats();
+    const res = this.player.addMomentum(pct, stats.uncappedMomentum);
+    if (res.added <= 0) return;
+    const pctInt = Math.round(res.added * 100);
+    this.shockwaves.push({
+      x: this.player.cx,
+      y: this.player.cy,
+      maxRadius: 42,
+      color: PALETTE.gold,
+      life: 0.28,
+      maxLife: 0.28,
+    });
+    this.particles.burst(
+      this.player.cx - (this.player.facing || 1) * 10,
+      this.player.cy,
+      "#f8dc81",
+      7,
+      115,
+      0.28,
+      2.6,
+    );
+    this.particles.floatText(
+      this.player.x,
+      this.player.top - 16,
+      sourceLabel ? `⚡ +${pctInt}% ${sourceLabel}` : `⚡ +${pctInt}% SPD`,
+      PALETTE.gold,
+    );
+    this._syncHud();
+  }
+
   _onEnemyKilled(s) {
     this.sound.enemyDie();
     if (this.mode === "TOMB") {
       this.diveKills += 1;
+      this._awardMomentum(this._getEnemyMomentumGain(s));
     }
     const burstColor = s.isElite
       ? PALETTE.gold
@@ -461,6 +517,12 @@ export class Game {
 
     const hit = this.player.takeDamage(amount, knockX, knockY, { ignoreRoll });
     if (!hit) return false;
+
+    const lostMomentum = this.player.resetMomentum?.() || 0;
+    if (lostMomentum > 0) {
+      this.particles.burst(this.player.cx, this.player.cy, "#ff7675", 10, 140, 0.35, 3);
+      this.particles.floatText(this.player.x, this.player.top - 22, "SPEED LOST!", "#ff7675");
+    }
 
     this.sound.hurt();
     this.camera.shake(shakeMag, 0.24);
@@ -2601,6 +2663,7 @@ export class Game {
           const reward = this.inventory.rollRandomLoot(stratumId);
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
+          this._awardMomentum(0.08, "FIGHT");
           this.hud.toast(
             reward.rarity === "gilded"
               ? "Fight Room cleared! Gates unsealed & a passive Gilded relic dropped!"
@@ -2791,6 +2854,7 @@ export class Game {
                     ? "Royal"
                     : "Gilded";
               this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, burstColor, 16, 170, 0.5, 4);
+              this._awardMomentum(0.10, "PUZZLE");
               this.hud.toast(
                 `Puzzle solved! A ${tierWord} relic${reward.cursed ? " (Cursed!)" : ""} materializes!`,
                 "good",
@@ -2980,9 +3044,15 @@ export class Game {
         this.player.cy >= rt.y &&
         this.player.cy <= rt.y + rt.h;
       if (!inRoom) {
+        if (rt.wasInside && !rt.escapedRewarded) {
+          rt.escapedRewarded = true;
+          this._awardMomentum(0.12, "TIDE ESCAPE");
+        }
+        rt.wasInside = false;
         rt.drownTimer = 0;
         continue;
       }
+      rt.wasInside = true;
 
       if (this.player.bottom - 10 > rt.waterY) {
         this.player.submerged = true;
@@ -3091,6 +3161,22 @@ export class Game {
       for (const pl of pg.plinths) {
         if (pl.locked && pl.cageAnim < 1) {
           pl.cageAnim = Math.min(1, pl.cageAnim + dt / 0.18);
+        }
+      }
+      if (pg.triggered && !pg.escapedRewarded) {
+        const droppedOut =
+          this.player.y > pg.y + pg.h + 10 &&
+          this.player.x >= pg.exitShaftX - 24 &&
+          this.player.x <= pg.exitShaftX + pg.exitShaftW + 24;
+        if (droppedOut) {
+          pg.escapedRewarded = true;
+          const bonus =
+            pg.chosenTier === "cursed"
+              ? 0.18
+              : pg.chosenTier === "mythic"
+                ? 0.12
+                : 0.08;
+          this._awardMomentum(bonus, "GAUNTLET");
         }
       }
     }
@@ -3356,6 +3442,7 @@ export class Game {
           lt.lastSteppedIndex = -1;
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
+          this._awardMomentum(0.15, "TOMB");
           const stratumId = this._getCurrentStratumId();
           const r1 = this.inventory.rollRandomLoot(stratumId, {
             minRarity: "royal",
