@@ -1,0 +1,68 @@
+# Plunder the Tomb — Session Handoff
+
+## 1. Current Status & Live Links
+- **GitHub Repository:** `https://github.com/hembree8991-design/Plunder-the-Tomb` (`main` branch, **public**)
+- **Live Public Webpage (GitHub Pages):** `https://hembree8991-design.github.io/Plunder-the-Tomb/` (verified HTTP `200`, auto-deploys on push to `main`)
+- **Local Dev URL:** `http://localhost:5173/` (`npm run dev` via Vite)
+- **Tech Stack:** Pure **HTML5 Canvas 2D + CSS + modular ES JavaScript**, bundled with **Vite `^8.4.4`** and **`sharp`** (`devDependency` for offline sprite/prop packing). *(Note: An initial Phaser 3 / TypeScript starter was replaced by pure Canvas 2D + JS to match the MVP spec.)*
+
+## 2. User Preferences & Rules to Respect
+- **Plain-English Explanations:** The user is new to vibe coding — keep technical explanations clear, friendly, and jargon-light.
+- **Keep Raw Folders Local & Ignored:** `input/`, `sliced vireo output/` (439 master files, ~259 MB), and `remove_green.py` are **local-only** and intentionally ignored in `.gitignore` and Vite's file watcher. Never copy raw `1280×720` PNGs or raw `.jpeg`s directly into `public/assets/`.
+- **Smooth Animations Matter:** Preserve consecutive frames inside each animation clip when packing/updating sprite sheets so animations stay fluid.
+
+## 3. Commands & Scripts
+- `npm run dev` — Start Vite local dev server (`http://localhost:5173/`)
+- `npm run build` — Build production bundle into `dist/` (~1.31 MB total)
+- `npm run preview` — Preview `dist/` locally
+- `npm run pack-assets` — Run `scripts/pack-assets.mjs` to re-crop, pack, and compress sprites/textures/props from `sliced vireo output/` into `public/assets/`
+
+## 4. Architecture Map
+- `src/data/` — Structured JSON tables: `relics.json`, `gear.json`, `strata.json`
+- `src/world/` — `Constants.js` (tiles, room types, Section 2 palette), `TileMap.js` (cracked tile HP + raycast), `SurfaceWorld.js` (3600px hub layout), `TombGenerator.js` (7-tier downward procedural generator + decorative tomb props)
+- `src/systems/` — Decoupled `Input.js`, `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
+- `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`
+- `src/render/` — `Camera.js`, `SpriteAtlas.js`, `RelicIcons.js`, `WorldRenderer.js`, `EntityRenderer.js`
+- `src/ui/` — `HUD.js` (vitals, Gold, tools, 6-slot satchel, Surface compass, toasts), `Modals.js` (Cleaning bar, Unknown Chest, 3D-flip Identifier Booster Pack, Display Pedestals, Town Market, Extraction Summary, Expedition Lost, Field Manual)
+- `src/scenes/Game.js` — Main loop, state transitions, Fight/Puzzle/Timer orchestration
+- `src/audio/SoundFX.js` — Procedural Web Audio SFX synthesizer
+- `scripts/pack-assets.mjs` — `sharp`-based sprite sheet & prop cutter
+- `.github/workflows/deploy.yml` — GitHub Pages `build` → `deploy` workflow
+
+## 5. Implemented MVP Scope
+- **Single Currency:** Gold only (starts at `60g`).
+- **Surface Hub (Daytime, Continuous 2D Side-Scroll):**
+  - **Center (`x = 1800`):** Tomb Entrance (`[E]` to dive into Stratum 1).
+  - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (hold/click/Space percentage bar), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **2 Display Pedestals** for Gilded passive buffs.
+  - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Excavation Pickaxe**).
+- **Tomb Extraction (Stratum 1: Outer Sand):**
+  - **Fully lit, high-readability** visuals (no darkness masks; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).
+  - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room**, and the **Extraction Rope** at the bottom.
+  - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (breaks cracked limestone + knocks Scarabs for fall damage), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
+  - **6-Slot Satchel:** Dying loses 100% of unbanked dive loot; extracting banks everything to the Cleaning Station.
+  - **Hidden Progression-Scaled Timer (`DiveTimer.js`):** Scales down from `135s` toward a `75s` floor based on dives completed, owned gear tiers, and mounted pedestals (never shown numerically on the HUD). Escalates via atmospheric tremors/edge motes before spawning unkillable **Curse Stalkers** (stunned by Flares, slowed/blocked by walls).
+  - **Loot Pool:** All 6 Stratum 1 Gilded relics from the GDD (`Bronze Sun-Disc Mirror`, `Brass Plumb Bob`, `Woven Reed Sandals (Intact)`, `Glazed Faience Bowl`, `Copper Fish-Spear Tip`, `Painted Linen Mask Fragment`) + 6 placeholder Common relics (`0%` curse risk in Stratum 1).
+
+## 6. Assets (Raw vs. Packed)
+- **Packed Runtime Assets (`public/assets/`, 1.18 MB total across 16 files):**
+  - `sprites/main_character.webp` + `.json` — **89 frames** (`1920×1296`, `478.1 KB`): `idle` (`0000–0006` ping-pong), `run` (`0160–0207` 30 fps loop), `attack` (`0100–0115`), `roll` (`0133–0144`), `throw` (`0127–0132`), plus `jump`/`fall` poses. *(Skipped: broken gap fragments `0007–0073`, duplicate first swing `0074–0099`, front-facing map/cheer frames `0214–0239`.)*
+  - `sprites/scarab.webp` + `.json` — **110 frames** (`1584×1080`, `443.1 KB`): `walk` (`0000–0039`), `chase` (`0060–0091`), `attack` (`0114–0127`), `stun` (`0150–0173`). *(Skipped: 44 identical frozen frames `0196–0239`.)*
+  - `textures/sand.webp` — `1024×576` (`119.2 KB`), tiled on Surface Hub ground.
+  - **13 Transparent Prop Cutouts (`3–23 KB` each):** `cleaning_station`, `identifier_desk`, `unknown_chest`, `tea_house`, `buyer_desk`, `outfitter_table`, `pedestal_set`, `tomb_sarcophagus`, `tomb_mummy_niche`, `tomb_canopic`, `tomb_torch`, `tomb_crates`, `tomb_pots`.
+- **Ignored Local-Only Master Files:**
+  - `input/gemini_generated_video_51d54bc4.mp4`
+  - `sliced vireo output/` (439 files, ~259 MB)
+  - `remove_green.py`
+
+## 7. Known Gotchas & Decisions
+- **GitHub Pages 2-Job Workflow:** `.github/workflows/deploy.yml` must keep `build` and `deploy` (`needs: build`) as **separate jobs**. Putting `upload-pages-artifact` and `deploy-pages` in one job caused artifact metadata timing errors on initial runs and duplicate-artifact failures on reruns.
+- **Relative Base Path:** `vite.config.js` uses `base: "./"` and `SpriteAtlas.js` uses `import.meta.env?.BASE_URL || "./"` so assets resolve both locally and under `/Plunder-the-Tomb/` on GitHub Pages.
+- **Local Git Config:** Local `.git/config` already has the repo author configured and tracks `origin/main`.
+- **OneDrive Workspace:** Workspace lives in OneDrive (`C:\Users\hembr\OneDrive\Documents\Plunder the Tomb`). `node_modules/` and `dist/` remain gitignored.
+
+## 8. Suggested Next Steps
+1. **Live Playtest & Feel Polish:** Test the deployed game / `localhost:5173` in a real browser and tune sprite scale, foot alignment, prop cutout edges, platforming feel, and Fight/Puzzle room pacing.
+2. **Optional Sprite Upgrades:** Wire the skipped explorer map-reading (`0216–0233`) and cheer (`0234–0239`) animations, or bump `cellW`/`cellH` in `scripts/pack-assets.mjs` (e.g., `384×288`) if higher sprite resolution is desired.
+3. **Save Persistence:** Add `localStorage` save/load for Gold, upgrades, vaults, pedestals, and dive count.
+4. **Art Upgrades:** Replace remaining placeholder Canvas shapes (Curse Stalker, tomb tiles/platforms, pedestals, relics) with dedicated art/props.
+5. **Full Game Expansion (Post-MVP):** Strata 2–5, remaining 24 Gilded relics + Common/Royal/Mythic/Cursed tiers, curse/exorcist mechanics, fast-travel brackets, and the 10 staff automation professions.
