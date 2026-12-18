@@ -78,9 +78,16 @@ function tileHash(tx, ty) {
 export class WorldRenderer {
   constructor(atlas = null) {
     this.atlas = atlas;
+    this._npcAnimState = new Map();
+    this._lastSurfaceTime = null;
+    this._surfaceDt = 0;
   }
 
   renderSurface(ctx, surface, camera, state, nearestInteractable, time, inputMode = "keyboard") {
+    this._surfaceDt =
+      this._lastSurfaceTime != null ? Math.min(0.1, Math.max(0, time - this._lastSurfaceTime)) : 0;
+    this._lastSurfaceTime = time;
+
     const viewW = camera.viewWidth;
     const viewH = camera.viewHeight;
 
@@ -88,7 +95,11 @@ export class WorldRenderer {
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
     const townBg = this.atlas?.getImage("town_bg");
     if (townBg) {
-      const scale = Math.max((viewW * 1.18) / townBg.width, viewH / townBg.height);
+      const groundScreenY = viewH * 0.5 + (surface.groundY - camera.y) * camera.zoom;
+      const scale = Math.max(
+        (viewW * 1.08) / townBg.width,
+        (groundScreenY + 24) / townBg.height,
+      );
       const dw = townBg.width * scale;
       const dh = townBg.height * scale;
       const halfW = viewW / (2 * camera.zoom);
@@ -96,8 +107,11 @@ export class WorldRenderer {
       const maxCamX = Math.max(minCamX + 1, surface.width - halfW);
       const panFrac = Math.max(0, Math.min(1, (camera.x - minCamX) / (maxCamX - minCamX)));
       const dx = -(dw - viewW) * panFrac;
-      const groundScreenY = viewH * 0.5 + (surface.groundY - camera.y) * camera.zoom;
-      const dy = Math.max(viewH - dh, Math.min(0, groundScreenY + 12 - dh * 0.84));
+      // Align the background's dune horizon (~67% down the image) above groundY so golden dunes
+      // fill behind the hub structures and the center distant pyramid rises above the tomb entrance.
+      const targetHorizonY = groundScreenY - 225 * camera.zoom;
+      const minDy = groundScreenY + 16 - dh;
+      const dy = Math.max(minDy, Math.min(0, targetHorizonY - dh * 0.67));
       ctx.drawImage(townBg, dx, dy, dw, dh);
     } else {
       // Warm moody-teal sky to desert horizon gradient (Section 2 palette)
@@ -674,11 +688,46 @@ export class WorldRenderer {
         ? playerX < x
         : defaultFlipX;
 
+    const clipName = active ? "work" : "idle";
+    const sheet = this.atlas.sheets?.[sheetName];
+    const clip = sheet?.manifest?.clips?.[clipName];
+    const fps = clip?.fps || 3;
+    const count = clip?.count || 6;
+    const clipDuration = count / fps;
+
+    const key = `${sheetName}_${Math.round(x)}`;
+    let st = this._npcAnimState.get(key);
+    if (!st) {
+      st = { clip: clipName, playing: false, timer: 0.4 + Math.random() * 4.5 };
+      this._npcAnimState.set(key, st);
+    } else if (st.clip !== clipName) {
+      st.clip = clipName;
+      st.playing = true;
+      st.timer = 0;
+    } else {
+      const dt = this._surfaceDt || 0;
+      if (st.playing) {
+        st.timer += dt;
+        if (st.timer >= clipDuration) {
+          st.playing = false;
+          st.timer = 3.5 + Math.random() * 2.5;
+        }
+      } else {
+        st.timer -= dt;
+        if (st.timer <= 0) {
+          st.playing = true;
+          st.timer = 0;
+        }
+      }
+    }
+
+    const animTime = st.playing ? Math.min(st.timer, (count - 0.001) / fps) : 0;
+
     return this.atlas.drawAnim(
       ctx,
       sheetName,
-      active ? "work" : "idle",
-      time + x * 0.017,
+      clipName,
+      animTime,
       x,
       gY,
       targetBodyH,
