@@ -655,6 +655,13 @@ export class TombGenerator {
       braziers.push({ x: (r.x + 3) * TILE, y: (r.y + 3) * TILE });
       braziers.push({ x: (r.x + r.w - 3) * TILE, y: (r.y + 3) * TILE });
 
+      const doorTiles = [];
+      if (r.doorX !== undefined && r.doorY !== undefined) {
+        for (let dy = 0; dy < (r.doorH || 4); dy++) {
+          doorTiles.push({ tx: r.doorX, ty: r.doorY + dy });
+        }
+      }
+
       lockedTombs.push({
         id: r.id,
         x: r.x * TILE,
@@ -665,6 +672,10 @@ export class TombGenerator {
         glyphs,
         sequence,
         baseWindow: tombWindow,
+        doorTiles,
+        locked: false,
+        guardian: null,
+        lastSteppedIndex: -1,
         state: "sealed", // sealed | active | opened | failed
         stepIndex: 0,
         activeTileIndex: -1,

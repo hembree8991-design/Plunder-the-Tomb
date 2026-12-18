@@ -2468,15 +2468,78 @@ export class Game {
     const mult = stats?.tileLitMult || stats?.puzzleShowMult || 1;
     lt.state = "active";
     lt.stepIndex = 0;
+    lt.lastSteppedIndex = -1;
     lt.activeTileIndex = lt.sequence[0];
     lt.stepDuration = lt.baseWindow * mult;
     lt.stepTimer = lt.stepDuration;
     this._playTilePulse();
     this.camera.shake(4, 0.2);
     this.hud.toast(
-      "Cursed Sarcophagus stirred! Step on each glowing glyph before the light shifts!",
+      "Cursed Sarcophagus stirred! Step only on the glowing glyph — avoid the others!",
       "warn",
       3200,
+    );
+  }
+
+  _failLockedTomb(lt, reason, wrongGlyph = null) {
+    lt.state = "failed";
+    lt.activeTileIndex = -1;
+    lt.lastSteppedIndex = -1;
+
+    if (lt.doorTiles && lt.doorTiles.length > 0) {
+      const doorTx = lt.doorTiles[0].tx;
+      const doorCenterX = (doorTx + 0.5) * TILE;
+      if (Math.abs(this.player.x - doorCenterX) < TILE * 0.75) {
+        this.player.x =
+          lt.sarcophagus.x > doorCenterX
+            ? doorCenterX + TILE * 0.9
+            : doorCenterX - TILE * 0.9;
+      }
+      for (const dtTile of lt.doorTiles) {
+        this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.DOOR_LOCKED);
+      }
+      lt.locked = true;
+      this.sound.doorSlam();
+    }
+
+    this.sound.tombSeal();
+    this.camera.shake(10, 0.38);
+
+    const elite = new Scarab(
+      lt.sarcophagus.x,
+      lt.sarcophagus.y,
+      null,
+      "elite_anubis",
+    );
+    this.scarabs.push(elite);
+    lt.guardian = elite;
+
+    if (reason === "wrong_tile" && wrongGlyph) {
+      this.particles.burst(wrongGlyph.x, wrongGlyph.y - 10, "#e74c3c", 14, 150, 0.4, 3.5);
+      this.particles.floatText(wrongGlyph.x, wrongGlyph.y - 28, "WRONG TILE!", "#e74c3c");
+    }
+
+    this.particles.burst(
+      lt.sarcophagus.x,
+      lt.sarcophagus.y - 24,
+      PALETTE.curseViolet,
+      24,
+      210,
+      0.6,
+      4.5,
+    );
+    this.particles.floatText(
+      lt.sarcophagus.x,
+      lt.sarcophagus.y - 68,
+      "ELITE AWAKENED!",
+      "#e74c3c",
+    );
+    this.hud.toast(
+      reason === "wrong_tile"
+        ? "Wrong glyph! The tomb seals shut and an Elite Guardian awakens!"
+        : "Too slow! The tomb seals shut and an Elite Guardian awakens!",
+      "danger",
+      3800,
     );
   }
 
@@ -2491,7 +2554,34 @@ export class Game {
         lt.lidOffset = Math.min(1, lt.lidOffset + dt * 2.5);
         continue;
       }
+      if (lt.state === "failed" && lt.locked) {
+        const guardianAlive = Boolean(
+          lt.guardian && this.scarabs.some((s) => s === lt.guardian && s.alive),
+        );
+        if (!guardianAlive) {
+          lt.locked = false;
+          lt.guardian = null;
+          for (const dtTile of lt.doorTiles || []) {
+            this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
+          }
+          this.sound.doorOpen();
+          this.hud.toast("Elite Guardian defeated! The tomb gate unseals.", "good", 2800);
+        }
+        continue;
+      }
       if (lt.state !== "active") continue;
+
+      if (lt.lastSteppedIndex !== -1) {
+        const prev = lt.glyphs[lt.lastSteppedIndex];
+        const stillOnPrev =
+          prev &&
+          this.player.onGround &&
+          Math.abs(this.player.x - prev.x) < 26 &&
+          Math.abs(this.player.y - prev.y) < 22;
+        if (!stillOnPrev) {
+          lt.lastSteppedIndex = -1;
+        }
+      }
 
       lt.stepTimer -= dt;
       const targetGlyph = lt.glyphs[lt.activeTileIndex];
@@ -2503,6 +2593,7 @@ export class Game {
 
       if (steppedTarget) {
         targetGlyph.litTimer = 0.35;
+        lt.lastSteppedIndex = targetGlyph.index;
         this.particles.burst(targetGlyph.x, targetGlyph.y - 10, "#c39bd3", 8, 120, 0.3, 3);
         this._playTilePulse();
         lt.stepIndex += 1;
@@ -2510,6 +2601,7 @@ export class Game {
         if (lt.stepIndex >= lt.sequence.length) {
           lt.state = "opened";
           lt.activeTileIndex = -1;
+          lt.lastSteppedIndex = -1;
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
           const r1 = this.inventory.rollRandomLoot("outer_sand", {
@@ -2543,38 +2635,26 @@ export class Game {
           lt.stepDuration = lt.baseWindow * mult;
           lt.stepTimer = lt.stepDuration;
         }
-      } else if (lt.stepTimer <= 0) {
-        lt.state = "failed";
-        lt.activeTileIndex = -1;
-        this.sound.tombSeal();
-        this.camera.shake(10, 0.38);
-        const elite = new Scarab(
-          lt.sarcophagus.x,
-          lt.sarcophagus.y,
-          null,
-          "elite_anubis",
-        );
-        this.scarabs.push(elite);
-        this.particles.burst(
-          lt.sarcophagus.x,
-          lt.sarcophagus.y - 24,
-          PALETTE.curseViolet,
-          24,
-          210,
-          0.6,
-          4.5,
-        );
-        this.particles.floatText(
-          lt.sarcophagus.x,
-          lt.sarcophagus.y - 68,
-          "ELITE AWAKENED!",
-          "#e74c3c",
-        );
-        this.hud.toast(
-          "Too slow! The crypt seals shut and an Elite Guardian awakens!",
-          "danger",
-          3800,
-        );
+      } else {
+        if (this.player.onGround && !this.player.isRolling()) {
+          let wrongGlyph = null;
+          for (const g of lt.glyphs) {
+            if (g.index === lt.activeTileIndex || g.index === lt.lastSteppedIndex) {
+              continue;
+            }
+            if (Math.abs(this.player.x - g.x) < 18 && Math.abs(this.player.y - g.y) < 18) {
+              wrongGlyph = g;
+              break;
+            }
+          }
+          if (wrongGlyph) {
+            this._failLockedTomb(lt, "wrong_tile", wrongGlyph);
+            continue;
+          }
+        }
+        if (lt.stepTimer <= 0) {
+          this._failLockedTomb(lt, "timeout");
+        }
       }
     }
   }
