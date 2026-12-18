@@ -123,6 +123,17 @@ export class SoundFX {
     this._tone(210, 0.11, "sawtooth", 0.06, 95);
   }
 
+  shotgunBlast() {
+    this._noise(0.18, 0.22, 950);
+    this._noise(0.09, 0.16, 2600);
+    this._tone(135, 0.18, "sine", 0.2, 38);
+  }
+
+  shotgunReload() {
+    this._tone(420, 0.05, "square", 0.06, 620);
+    this._tone(680, 0.06, "triangle", 0.07, 520, 0.08);
+  }
+
   flareToss() {
     this._tone(380, 0.12, "sine", 0.07, 540);
   }

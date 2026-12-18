@@ -74,6 +74,8 @@ export class Game {
     this.scarabs = [];
     this.projectiles = [];
     this.stalkers = [];
+    this._nextShotId = 1;
+    this._stalkerImmuneShotIds = new Set();
     this.flares = [];
     this.grapples = [];
     this.pickups = [];
@@ -213,6 +215,7 @@ export class Game {
           ),
       );
       this.projectiles = [];
+      this._stalkerImmuneShotIds.clear();
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -248,6 +251,7 @@ export class Game {
       this.tomb = null;
       this.scarabs = [];
       this.projectiles = [];
+      this._stalkerImmuneShotIds.clear();
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -270,6 +274,7 @@ export class Game {
       this.tomb = null;
       this.scarabs = [];
       this.projectiles = [];
+      this._stalkerImmuneShotIds.clear();
       this.stalkers = [];
       this.flares = [];
       this.grapples = [];
@@ -421,6 +426,59 @@ export class Game {
       },
       onSwing: () => {
         this.sound.swing();
+      },
+      onShootShotgun: (p, angle) => {
+        this.sound.shotgunBlast();
+        this.camera.shake(4.5, 0.14);
+        const shotId = this._nextShotId++;
+        const muzzleX = p.cx + Math.cos(angle) * 20;
+        const muzzleY = p.y - 26 + Math.sin(angle) * 20;
+        const pelletCount = 5;
+        const halfSpread = 0.16;
+        const speed = 780;
+        for (let i = 0; i < pelletCount; i++) {
+          const t = pelletCount === 1 ? 0 : (i / (pelletCount - 1)) * 2 - 1;
+          const jitter = (Math.random() - 0.5) * 0.035;
+          const a = angle + t * halfSpread + jitter;
+          this.projectiles.push({
+            x: muzzleX,
+            y: muzzleY,
+            vx: Math.cos(a) * speed,
+            vy: Math.sin(a) * speed,
+            radius: 3.5,
+            life: 0.42,
+            damage: 1,
+            kind: "pellet",
+            fromPlayer: true,
+            shotId,
+          });
+        }
+        this.particles.burst(
+          muzzleX,
+          muzzleY,
+          PALETTE.tombAmberBright,
+          6,
+          150,
+          0.18,
+          2.5,
+        );
+        // Ejected red shotgun shell casing
+        this.particles.items.push({
+          x: p.cx - Math.cos(angle) * 2,
+          y: p.y - 28,
+          vx: -p.facing * (70 + Math.random() * 45),
+          vy: -(115 + Math.random() * 40),
+          color: "#c0392b",
+          size: 3.2,
+          life: 0.55,
+          maxLife: 0.55,
+          gravity: 480,
+        });
+        this._syncHud();
+      },
+      onShotgunReloaded: () => {
+        this.sound.shotgunReload();
+        this._syncHud();
       },
       onTossFlare: (p, dir) => {
         if (this.inventory.consumables.flare <= 0) {
@@ -858,39 +916,103 @@ export class Game {
       if (s.dead) this.scarabs.splice(i, 1);
     }
 
-    // Enemy projectiles (scorpion venom spit)
+    // Projectiles (shotgun pellets & scorpion venom spit)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
-      const hitWall = this.tomb.tileMap.isSolid(
-        Math.floor(p.x / TILE),
-        Math.floor(p.y / TILE),
-      );
-      if (p.life <= 0 || hitWall) {
-        this.particles.burst(p.x, p.y, "#7dff4f", 6, 95, 0.22, 2.5);
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-      const pBox = {
-        x: this.player.left + 2,
-        y: this.player.top + 4,
-        w: this.player.w - 4,
-        h: this.player.h - 4,
-      };
-      const projBox = {
-        x: p.x - p.radius,
-        y: p.y - p.radius,
-        w: p.radius * 2,
-        h: p.radius * 2,
-      };
-      if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
-        if (this.player.takeDamage(p.damage, Math.sign(p.vx || 1) * 200, -200)) {
-          this.sound.hurt();
-          this.camera.shake(5, 0.18);
-          this.particles.burst(p.x, p.y, "#7dff4f", 9, 130, 0.3, 3);
+      const steps = p.kind === "pellet" ? 2 : 1;
+      const stepDt = dt / steps;
+      let removed = false;
+
+      for (let stIdx = 0; stIdx < steps && !removed; stIdx++) {
+        p.x += p.vx * stepDt;
+        p.y += p.vy * stepDt;
+        p.life -= stepDt;
+        const hitWall = this.tomb.tileMap.isSolid(
+          Math.floor(p.x / TILE),
+          Math.floor(p.y / TILE),
+        );
+        if (p.life <= 0 || hitWall) {
+          this.particles.burst(
+            p.x,
+            p.y,
+            p.kind === "pellet" ? PALETTE.tombSandstone : "#7dff4f",
+            p.kind === "pellet" ? 4 : 6,
+            95,
+            0.22,
+            2.5,
+          );
+          removed = true;
+          break;
         }
+
+        const projBox = {
+          x: p.x - p.radius,
+          y: p.y - p.radius,
+          w: p.radius * 2,
+          h: p.radius * 2,
+        };
+
+        if (p.fromPlayer) {
+          for (const s of this.scarabs) {
+            if (!s.alive) continue;
+            const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
+            if (rectsOverlap(sBox, projBox)) {
+              const dir = Math.sign(p.vx || 1);
+              const died = s.takeDamage(p.damage, dir * 95, -55);
+              if (died) {
+                this.sound.enemyDie();
+                const burstColor =
+                  s.kind === "scorpion"
+                    ? "#66ff66"
+                    : s.kind === "anubis" || s.kind === "mummy"
+                      ? PALETTE.curseViolet
+                      : PALETTE.verdigris;
+                this.particles.burst(s.cx, s.cy, burstColor, 14, 170, 0.5, 4);
+              } else {
+                this.sound.enemyHit();
+                this.particles.burst(p.x, p.y, PALETTE.gold, 5, 110, 0.24, 2.5);
+              }
+              this.particles.floatText(s.x, s.y - s.h - 6, `-${p.damage}`, "#f3c169");
+              removed = true;
+              break;
+            }
+          }
+          if (removed) break;
+
+          for (const st of this.stalkers) {
+            const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };
+            if (rectsOverlap(stBox, projBox)) {
+              st.bump(Math.sign(p.vx || 1) * 35, -10);
+              const key = `${p.shotId}_${st.id}`;
+              if (!this._stalkerImmuneShotIds.has(key)) {
+                this._stalkerImmuneShotIds.add(key);
+                this.sound.immune();
+                this.particles.floatText(st.x, st.y - 58, "IMMUNE!", "#8e44ad");
+              }
+              removed = true;
+              break;
+            }
+          }
+        } else {
+          const pBox = {
+            x: this.player.left + 2,
+            y: this.player.top + 4,
+            w: this.player.w - 4,
+            h: this.player.h - 4,
+          };
+          if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
+            if (this.player.takeDamage(p.damage, Math.sign(p.vx || 1) * 200, -200)) {
+              this.sound.hurt();
+              this.camera.shake(5, 0.18);
+              this.particles.burst(p.x, p.y, "#7dff4f", 9, 130, 0.3, 3);
+            }
+            removed = true;
+            break;
+          }
+        }
+      }
+
+      if (removed) {
         this.projectiles.splice(i, 1);
       }
     }
@@ -1077,13 +1199,25 @@ export class Game {
       }
 
       if (pr.state === "idle") {
-        if (
-          pr.obelisk.x >= viewLeft &&
-          pr.obelisk.x <= viewRight &&
-          pr.obelisk.y >= viewTop &&
-          pr.obelisk.y <= viewBottom + 40
-        ) {
-          this._startPuzzle(pr, stats);
+        const marginX = 28;
+        const marginTop = 36;
+        const marginBottom = 18;
+        const floorY = pr.y + pr.h;
+        if (floorY >= viewTop + marginTop && floorY <= viewBottom - marginBottom) {
+          let visibleGlyphs = 0;
+          for (const g of pr.glyphs) {
+            if (
+              g.x >= viewLeft + marginX &&
+              g.x <= viewRight - marginX &&
+              g.y >= viewTop + marginTop &&
+              g.y <= viewBottom - marginBottom
+            ) {
+              visibleGlyphs += 1;
+            }
+          }
+          if (visibleGlyphs >= 2) {
+            this._startPuzzle(pr, stats);
+          }
         }
       } else if (pr.state === "showing") {
         pr.showTimer -= dt;
@@ -1199,6 +1333,7 @@ export class Game {
           cursedLoot: this.inventory.hasCursedInSatchel(),
           dreadIntensity,
           aimStick: this.input.getAimStick(),
+          inTomb: true,
         },
         this.time,
       );

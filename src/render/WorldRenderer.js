@@ -135,33 +135,76 @@ export class WorldRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Sun-bleached sandstone ground (tiled sand texture when loaded)
+    // Surface Hub sand layers: wavy sand.webp on the top walkable strip;
+    // dark, high-contrast, dense, non-wavy sand underneath
+    const topH = 26;
+    const deepY = gY + topH;
+    const deepH = Math.max(520, camera.viewHeight + 200);
+
+    // 1. Dark dense non-wavy subsurface sand
+    const deepGrad = ctx.createLinearGradient(0, deepY, 0, deepY + deepH);
+    deepGrad.addColorStop(0, "#4a3724");
+    deepGrad.addColorStop(0.35, "#352618");
+    deepGrad.addColorStop(1, "#241910");
+    ctx.fillStyle = deepGrad;
+    ctx.fillRect(0, deepY, surface.width, deepH);
+
+    // Flat horizontal compacted strata bands (non-wavy)
+    const strataBands = [
+      { y: 22, h: 12, color: "rgba(18, 11, 6, 0.22)" },
+      { y: 54, h: 8, color: "rgba(98, 72, 46, 0.14)" },
+      { y: 92, h: 16, color: "rgba(18, 11, 6, 0.24)" },
+      { y: 138, h: 10, color: "rgba(98, 72, 46, 0.12)" },
+      { y: 190, h: 18, color: "rgba(18, 11, 6, 0.22)" },
+      { y: 250, h: 14, color: "rgba(98, 72, 46, 0.12)" },
+    ];
+    for (const band of strataBands) {
+      ctx.fillStyle = band.color;
+      ctx.fillRect(0, deepY + band.y, surface.width, band.h);
+    }
+
+    // Dense mineral grain flecks (culled to camera horizontal view)
+    const grainStartX = Math.max(0, Math.floor(camera.x / 18) * 18);
+    const grainEndX = Math.min(surface.width, camera.x + viewW + 36);
+    for (let gy = deepY + 8; gy < deepY + deepH; gy += 16) {
+      for (let gx = grainStartX; gx < grainEndX; gx += 18) {
+        const h = tileHash(gx, gy);
+        if (h < 0.42) continue;
+        ctx.fillStyle =
+          h > 0.78 ? "rgba(110, 82, 52, 0.22)" : "rgba(15, 9, 5, 0.35)";
+        ctx.fillRect(gx + Math.floor(h * 11), gy + (gy % 5), h > 0.65 ? 3 : 2, 2);
+      }
+    }
+
+    // Contact shadow right under the walkable top seam
+    const seamShadow = ctx.createLinearGradient(0, deepY, 0, deepY + 10);
+    seamShadow.addColorStop(0, "rgba(15, 9, 4, 0.65)");
+    seamShadow.addColorStop(1, "rgba(15, 9, 4, 0)");
+    ctx.fillStyle = seamShadow;
+    ctx.fillRect(0, deepY, surface.width, 10);
+
+    // 2. Walkable top layer using wavy sand texture
     const sandPat = this.atlas?.getSandPattern(ctx);
     if (sandPat) {
       ctx.fillStyle = sandPat;
-      ctx.fillRect(0, gY, surface.width, 320);
-      ctx.fillStyle = "rgba(230, 207, 168, 0.22)";
-      ctx.fillRect(0, gY, surface.width, 320);
+      ctx.fillRect(0, gY, surface.width, topH);
+      ctx.fillStyle = "rgba(235, 212, 174, 0.22)";
+      ctx.fillRect(0, gY, surface.width, topH);
     } else {
       ctx.fillStyle = PALETTE.surfaceSand;
-      ctx.fillRect(0, gY, surface.width, 320);
+      ctx.fillRect(0, gY, surface.width, topH);
     }
+    ctx.fillStyle = "rgba(255, 240, 205, 0.35)";
+    ctx.fillRect(0, gY + 1, surface.width, 3);
 
-    // Paving stones & top border
-    ctx.fillStyle = PALETTE.surfaceSandMid;
-    ctx.fillRect(0, gY, surface.width, 18);
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, gY);
     ctx.lineTo(surface.width, gY);
+    ctx.moveTo(0, deepY);
+    ctx.lineTo(surface.width, deepY);
     ctx.stroke();
-
-    ctx.strokeStyle = "rgba(30, 22, 16, 0.25)";
-    ctx.lineWidth = 1.5;
-    for (let x = 40; x < surface.width; x += 64) {
-      ctx.strokeRect(x, gY + 18, 56, 20);
-    }
 
     // Compound Background Facade (Left: Tea House, Staff Quarters, Expedition Hall)
     this._drawCompoundArchitecture(ctx, gY, time, state);

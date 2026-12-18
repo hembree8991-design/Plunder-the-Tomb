@@ -150,8 +150,44 @@ body,
 }
 
 .tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 14px;
   color: var(--sand);
+}
+
+.shell-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.shell-pip {
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink);
+}
+
+.shell-full {
+  background: linear-gradient(180deg, #f2c94c 0 32%, #c0392b 32% 100%);
+}
+
+.shell-empty {
+  background: #2b1d15;
+}
+
+.shell-reloading {
+  opacity: 0.45;
+}
+
+.shell-reload-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--gold);
+  letter-spacing: 0.04em;
 }
 
 .tool-badge b {

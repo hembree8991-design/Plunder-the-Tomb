@@ -1,5 +1,3 @@
-import { getRelicIconSvg } from "../render/RelicIcons.js";
-
 export class HUD {
   constructor(hudLayer, toastLayer, callbacks) {
     this.hudLayer = hudLayer;
@@ -17,7 +15,11 @@ export class HUD {
       </div>
       <div class="hud-top-right">
         <div class="hud-card hud-tools">
-          <span class="tool-badge" title="Toss Flare (Q / Right-Click / LB)">🔥 <b id="hud-flares">3</b> <small id="hud-flare-key">[Q]</small></span>
+          <span class="tool-badge" title="Shotgun (Right-Click / F / RB — R to Reload)">
+            <span class="shell-row" id="hud-shells"></span>
+            <small id="hud-shotgun-key">[RMB/F]</small>
+          </span>
+          <span class="tool-badge" title="Toss Flare (Q / LB)">🔥 <b id="hud-flares">3</b> <small id="hud-flare-key">[Q]</small></span>
           <span class="tool-badge" title="Grapple Hook (G / Middle-Click / RT)">⚓ <b id="hud-grapples">3</b> <small id="hud-grapple-key">[G]</small></span>
         </div>
         <button class="hud-btn" id="hud-mute-btn" type="button" title="Toggle Sound (M)">🔊</button>
@@ -33,6 +35,8 @@ export class HUD {
     this.hpEl = this.hudLayer.querySelector("#hud-hp");
     this.goldEl = this.hudLayer.querySelector("#hud-gold");
     this.modeEl = this.hudLayer.querySelector("#hud-mode");
+    this.shellsEl = this.hudLayer.querySelector("#hud-shells");
+    this.shotgunKeyEl = this.hudLayer.querySelector("#hud-shotgun-key");
     this.flaresEl = this.hudLayer.querySelector("#hud-flares");
     this.grapplesEl = this.hudLayer.querySelector("#hud-grapples");
     this.flareKeyEl = this.hudLayer.querySelector("#hud-flare-key");
@@ -75,10 +79,10 @@ export class HUD {
             ? "MARKET"
             : "ENTRANCE";
 
-    const satchelIds = inventory.satchel.map((s) => s.uid).join(",");
+    const reloadingFlag = player.reloadTimer > 0 ? 1 : 0;
     const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
     const cleaningCount = inventory.cleaningJob ? inventory.cleaningJob.items.length : 0;
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${satchelIds}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${inventory.revealedVault.length}|${inputMode}`;
+    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${inventory.revealedVault.length}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -94,6 +98,16 @@ export class HUD {
     this.modeEl.textContent =
       mode === "TOMB" ? "STRATUM 1: OUTER SAND" : "SURFACE HUB — CAIRO";
     this.modeEl.className = `hud-mode-pill ${mode === "TOMB" ? "mode-tomb" : "mode-surface"}`;
+
+    let shellsHtml = "";
+    for (let i = 0; i < (player.maxShells || 2); i++) {
+      shellsHtml += `<span class="shell-pip ${i < player.shells ? "shell-full" : "shell-empty"} ${reloadingFlag ? "shell-reloading" : ""}"></span>`;
+    }
+    if (reloadingFlag) {
+      shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
+    }
+    this.shellsEl.innerHTML = shellsHtml;
+    this.shotgunKeyEl.textContent = inputMode === "gamepad" ? "[RB]" : "[RMB/F]";
 
     this.flaresEl.textContent = String(inventory.consumables.flare);
     this.grapplesEl.textContent = String(inventory.consumables.grapple);
@@ -111,37 +125,13 @@ export class HUD {
       this.buffsEl.innerHTML = "";
     }
 
-    // Bottom center: Satchel (in Tomb) or Surface Compass (on Surface)
+    // Bottom center: hidden in Tomb (unlimited bag) or Surface Compass on Surface
     if (mode === "TOMB") {
-      const used = inventory.getSatchelUsedSlots();
-      const slotCount = Math.max(6, inventory.satchel.length + 1);
-      let slotsHtml = "";
-      for (let i = 0; i < slotCount; i++) {
-        const item = inventory.satchel[i];
-        if (item) {
-          const icon = getRelicIconSvg(item.defId, { state: "dirty", size: 28 });
-          slotsHtml += `<button class="satchel-slot filled ${item.rarity === "gilded" ? "slot-gilded" : ""}" data-drop-idx="${i}" title="Dirty Relic (${item.rarity}) — Click or press X to drop">${icon}</button>`;
-        } else {
-          slotsHtml += `<div class="satchel-slot empty"></div>`;
-        }
-      }
-      this.bottomCenterEl.innerHTML = `
-        <div class="satchel-bar">
-          <div class="satchel-label">SATCHEL ${used}</div>
-          <div class="satchel-slots">${slotsHtml}</div>
-        </div>
-      `;
-      this.bottomCenterEl.querySelectorAll("[data-drop-idx]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const idx = Number(btn.getAttribute("data-drop-idx"));
-          this.callbacks.onDropSatchel?.(idx);
-          btn.blur();
-        });
-      });
+      this.bottomCenterEl.innerHTML = "";
       this.controlsEl.textContent =
         inputMode === "gamepad"
-          ? "LS Move • A Jump • B/RB Roll • X Pickaxe • LB/LT Flare • RT Grapple • RS Aim • Y Interact • View Drop • Menu Help"
-          : "A/D Move • Space Jump • Shift Roll • Click/J Pickaxe • Q Flare • G Grapple • E Rope • X Drop";
+          ? "LS Move • A Jump • B Roll • RB Shotgun • X Pickaxe • LB/LT Flare • RT Grapple • RS Aim • Y Interact • Menu Help"
+          : "A/D Move • Space Jump • Shift Roll • RMB/F Shotgun • R Reload • LMB/J Pickaxe • Q Flare • G Grapple • E Rope";
     } else {
       const compoundExtra =
         inventory.dirtyVault.length > 0

@@ -153,6 +153,31 @@ export class EntityRenderer {
 
   renderProjectiles(ctx, projectiles, time) {
     for (const p of projectiles) {
+      if (p.kind === "pellet") {
+        const tailX = p.x - p.vx * 0.032;
+        const tailY = p.y - p.vy * 0.032;
+        ctx.strokeStyle = "rgba(243, 193, 105, 0.75)";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fff8d6";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
       const tailX = p.x - p.vx * 0.045;
       const tailY = p.y - p.vy * 0.045;
       ctx.strokeStyle = "rgba(125, 255, 79, 0.55)";
@@ -294,7 +319,7 @@ export class EntityRenderer {
   renderPlayer(
     ctx,
     player,
-    { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0, aimStick = null },
+    { satchelRatio = 0, cursedLoot = false, dreadIntensity = 0, aimStick = null, inTomb = false },
     time,
   ) {
     // Blink during post-hit i-frames
@@ -322,6 +347,10 @@ export class EntityRenderer {
         64,
         player.facing === -1,
       );
+
+      if (inTomb && !player.isRolling() && player.swingTimer <= 0) {
+        this._drawShotgun(ctx, player, time);
+      }
 
       // Diegetic injury indicator when HP <= 2
       if (player.hp <= 2) {
@@ -503,6 +532,138 @@ export class EntityRenderer {
     }
 
     ctx.globalAlpha = 1;
+  }
+
+  _drawShotgun(ctx, player, time) {
+    const px = player.cx + player.facing * 2;
+    const py = player.y - 26;
+    const angle = player.aimAngle || 0;
+    const flipped = Math.cos(angle) < 0;
+
+    let recoilX = 0;
+    let kickAngle = 0;
+    let pumpBack = 0;
+    let flashFrame = 0;
+
+    if (player.shootTimer > 0.16) {
+      recoilX = -6;
+      kickAngle = -0.22;
+      flashFrame = 1;
+    } else if (player.shootTimer > 0.1) {
+      recoilX = -4;
+      kickAngle = -0.14;
+      flashFrame = 2;
+    } else if (player.shootTimer > 0) {
+      recoilX = -1.5;
+      kickAngle = -0.04;
+      pumpBack = -3;
+    } else if (player.reloadTimer > 0) {
+      kickAngle = 0.55 + Math.sin(time * 18) * 0.06;
+      recoilX = -2;
+    }
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    if (flipped) ctx.scale(1, -1);
+    ctx.rotate(kickAngle);
+    ctx.translate(recoilX, 0);
+
+    // Mahogany stock
+    ctx.fillStyle = "#6b3824";
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-10, -1.5);
+    ctx.lineTo(1, -2.5);
+    ctx.lineTo(1, 2.5);
+    ctx.lineTo(-10, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass receiver
+    ctx.fillStyle = "#d4a438";
+    ctx.fillRect(0, -3, 8, 6);
+    ctx.strokeRect(0, -3, 8, 6);
+
+    // Twin steel barrels
+    ctx.fillStyle = "#3b424a";
+    ctx.fillRect(8, -2.6, 16, 4.8);
+    ctx.strokeRect(8, -2.6, 16, 4.8);
+    ctx.fillStyle = "#7f8c9a";
+    ctx.fillRect(9, -2, 14, 1.4);
+
+    // Wood forend / pump + gloved hand grip
+    ctx.fillStyle = "#5a2e1c";
+    ctx.fillRect(10 + pumpBack, 1, 8, 3.2);
+    ctx.strokeRect(10 + pumpBack, 1, 8, 3.2);
+
+    ctx.fillStyle = "#4a3525";
+    ctx.beginPath();
+    ctx.arc(14 + pumpBack, 3, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated 2-stage muzzle blast & smoke
+    if (flashFrame === 1) {
+      const spikes = 7;
+      ctx.fillStyle = "#e67e22";
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? 15 : 5.5;
+        const a = (i * Math.PI) / spikes;
+        const fx = 24 + Math.cos(a) * r;
+        const fy = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(fx, fy);
+        else ctx.lineTo(fx, fy);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#f2c94c";
+      ctx.beginPath();
+      ctx.arc(27, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(25.5, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (flashFrame === 2) {
+      ctx.fillStyle = "rgba(220, 215, 205, 0.45)";
+      ctx.beginPath();
+      ctx.arc(28, -3, 5.5, 0, Math.PI * 2);
+      ctx.arc(33, 2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#e67e22";
+      ctx.beginPath();
+      ctx.arc(25.5, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fff3c4";
+      ctx.beginPath();
+      ctx.arc(24.5, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Compact overhead reload progress bar
+    if (player.reloadTimer > 0) {
+      const ratio = Math.max(
+        0,
+        Math.min(1, 1 - player.reloadTimer / (player.reloadDuration || 0.85)),
+      );
+      const bw = 28;
+      const bx = player.x - bw * 0.5;
+      const by = player.y - 60;
+      ctx.fillStyle = "#1e1610";
+      ctx.fillRect(bx, by, bw, 4);
+      ctx.fillStyle = "#f2c94c";
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * ratio, 2);
+    }
   }
 
   _drawAimReticle(ctx, cx, cy, aimStick) {

@@ -187,7 +187,9 @@ export class Input {
       current.add("jump");
       current.add("confirm");
     }
-    if (isBtn(1) || isBtn(5)) current.add("roll");
+    if (isBtn(1)) current.add("roll");
+    if (isBtn(5)) current.add("shoot");
+    if (isBtn(10)) current.add("reload");
     if (isBtn(1)) current.add("back");
     if (isBtn(2)) current.add("attack");
     if (isBtn(3)) current.add("interact");

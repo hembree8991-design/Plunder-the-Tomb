@@ -669,24 +669,26 @@ export class Modals {
             <li><b>W / ↑ / Space</b> — Jump (tap again mid-air with Jump Boots)</li>
             <li><b>S / ↓ + Space</b> — Drop through scaffold platforms</li>
             <li><b>Shift</b> or <b>K</b> — Dodge-roll (i-frames)</li>
-            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages &amp; knocks back Scarabs)</li>
-            <li><b>Q / F</b> or <b>Right Click</b> — Toss Flare (stuns Scarabs &amp; Curse Stalkers)</li>
+            <li><b>Right Click</b> or <b>F / C</b> — Fire Double-Barrel Shotgun (5-pellet spread + recoil)</li>
+            <li><b>R</b> — Reload Shotgun</li>
+            <li><b>Left Click</b> or <b>J</b> — Pickaxe swing (damages &amp; knocks back enemies)</li>
+            <li><b>Q</b> — Toss Flare (stuns enemies &amp; Curse Stalkers)</li>
             <li><b>G / L</b> or <b>Middle Click</b> — Grapple Hook (zip to walls or yank relics)</li>
             <li><b>E</b> — Interact with Stations or Extraction Rope</li>
-            <li><b>X</b> — Drop last satchel slot (while in Tomb)</li>
           </ul>
           <h4 style="margin-top:12px;">Controller (Xbox / PlayStation)</h4>
           <ul class="help-list">
             <li><b>Left Stick / D-Pad</b> — Move, navigate menus</li>
-            <li><b>Right Stick</b> — 360° aim (Pickaxe, Flare, Grapple)</li>
+            <li><b>Right Stick</b> — 360° aim (Shotgun, Pickaxe, Flare, Grapple)</li>
             <li><b>A / ✕</b> — Jump, boost jump, confirm / flip card</li>
             <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>
-            <li><b>B / ○</b> or <b>RB / R1</b> — Dodge-roll (B also closes menus)</li>
+            <li><b>B / ○</b> — Dodge-roll (also closes menus)</li>
+            <li><b>RB / R1</b> — Fire Shotgun (also next tab in Market)</li>
+            <li><b>L3</b> — Reload Shotgun</li>
             <li><b>X / □</b> — Pickaxe swing (also Reveal All / Sell All Common)</li>
             <li><b>Y / △</b> — Interact (Tomb, Stations, Rope)</li>
             <li><b>LB / L1</b> or <b>LT / L2</b> — Toss Flare (prev tab in Market)</li>
             <li><b>RT / R2</b> — Fire Grapple Hook (next tab in Market)</li>
-            <li><b>View / Share</b> — Drop last satchel slot</li>
             <li><b>Menu / Options</b> — Field Manual / Resume</li>
             <li><b>R3</b> — Mute / Unmute sound</li>
           </ul>

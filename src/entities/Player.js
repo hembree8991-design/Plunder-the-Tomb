@@ -29,6 +29,14 @@ export class Player {
     this.swingAngle = 0;
     this.swingHitIds = new Set();
 
+    this.maxShells = 2;
+    this.shells = 2;
+    this.shootTimer = 0;
+    this.shootCooldownTimer = 0;
+    this.reloadTimer = 0;
+    this.reloadDuration = 0.85;
+    this.aimAngle = 0;
+
     this.grappleZip = null; // { anchorX, anchorY, timer }
 
     this.walkCycle = 0;
@@ -81,6 +89,11 @@ export class Player {
     this.rollsLeft = 1;
     this.swingTimer = 0;
     this.swingCooldownTimer = 0;
+    this.shells = this.maxShells;
+    this.shootTimer = 0;
+    this.shootCooldownTimer = 0;
+    this.reloadTimer = 0;
+    this.aimAngle = this.facing === 1 ? 0 : Math.PI;
     this.grappleZip = null;
     this.animTime = 0;
     this.animState = "idle";
@@ -120,6 +133,23 @@ export class Player {
     }
     if (this.swingCooldownTimer > 0)
       this.swingCooldownTimer = Math.max(0, this.swingCooldownTimer - dt);
+    if (this.shootTimer > 0)
+      this.shootTimer = Math.max(0, this.shootTimer - dt);
+    if (this.shootCooldownTimer > 0)
+      this.shootCooldownTimer = Math.max(0, this.shootCooldownTimer - dt);
+    if (this.reloadTimer > 0) {
+      this.reloadTimer = Math.max(0, this.reloadTimer - dt);
+      if (this.reloadTimer <= 0) {
+        this.shells = this.maxShells;
+        callbacks.onShotgunReloaded?.(this);
+      }
+    } else if (
+      mode === "TOMB" &&
+      this.shells === 0 &&
+      this.shootCooldownTimer <= 0
+    ) {
+      this.reloadTimer = this.reloadDuration;
+    }
     if (this.throwTimer > 0)
       this.throwTimer = Math.max(0, this.throwTimer - dt);
     if (this.dropThroughTimer > 0)
@@ -248,6 +278,56 @@ export class Player {
 
     // Combat & tools in TOMB mode
     if (mode === "TOMB") {
+      if (this.shootTimer <= 0.14) {
+        const aimDir = this._getAimDirection(input, camera, false, {
+          x: this.facing,
+          y: 0,
+        });
+        this.aimAngle = Math.atan2(aimDir.y, aimDir.x);
+      }
+
+      // Fire Shotgun (Right Click, F, C, or RB)
+      if (
+        (input.mouseJustPressed(2) ||
+          input.justPressed("KeyF") ||
+          input.justPressed("KeyC") ||
+          Boolean(input.gpJustPressed?.("shoot"))) &&
+        this.shootCooldownTimer <= 0 &&
+        this.reloadTimer <= 0 &&
+        this.shells > 0
+      ) {
+        const dir = this._getAimDirection(
+          input,
+          camera,
+          input.mouseJustPressed(2),
+          { x: this.facing, y: 0 },
+        );
+        const angle = Math.atan2(dir.y, dir.x);
+        this.aimAngle = angle;
+        this.facing = Math.cos(angle) >= 0 ? 1 : -1;
+        this.shells -= 1;
+        this.shootTimer = 0.22;
+        this.shootCooldownTimer = 0.24;
+        this.throwTimer = 0;
+
+        if (!this.onGround) {
+          this.vx -= Math.cos(angle) * 190;
+          this.vy = Math.max(-580, this.vy - Math.sin(angle) * 170);
+        } else {
+          this.vx -= Math.cos(angle) * 140;
+        }
+        callbacks.onShootShotgun?.(this, angle);
+      }
+
+      // Manual Shotgun Reload (R or L3)
+      if (
+        (input.justPressed("KeyR") || Boolean(input.gpJustPressed?.("reload"))) &&
+        this.shells < this.maxShells &&
+        this.reloadTimer <= 0
+      ) {
+        this.reloadTimer = this.reloadDuration;
+      }
+
       // Pickaxe swing (Left Click, J, or X/Square)
       if (
         (input.mouseJustPressed(0) ||
@@ -277,14 +357,12 @@ export class Player {
         callbacks.onSwing?.(this);
       }
 
-      // Toss Flare (Q, F, Right Click, or LB/LT)
+      // Toss Flare (Q or LB/LT)
       if (
         input.justPressed("KeyQ") ||
-        input.justPressed("KeyF") ||
-        input.mouseJustPressed(2) ||
         Boolean(input.gpJustPressed?.("flare"))
       ) {
-        const dir = this._getAimDirection(input, camera, input.mouseJustPressed(2), {
+        const dir = this._getAimDirection(input, camera, false, {
           x: this.facing * 0.84,
           y: -0.54,
         });
