@@ -12,13 +12,8 @@ export class Modals {
 
     this.activeType = null;
     this.locked = false; // summary/death modals require explicit button click
-    this._scrubHeld = false;
-    this._scrubKeyHeld = false;
-    this._selectedDirtyUid = null;
     this._packSessionCards = []; // cards revealed in current Identifier session
     this._marketTab = "sell";
-    this._scrubRaf = null;
-    this._lastScrubTs = 0;
     this._gamepadFocusActive = false;
     this._focusIndex = 0;
     this._lastFocusedModalType = null;
@@ -72,7 +67,6 @@ export class Modals {
       return;
     }
     const preferredIds = [
-      "scrub-btn",
       "flip-next-card",
       "summary-ok-btn",
       "lost-ok-btn",
@@ -107,15 +101,6 @@ export class Modals {
     btns[this._focusIndex].click();
   }
 
-  isScrubButtonFocused() {
-    if (this.activeType !== "cleaning") return false;
-    if (!this._gamepadFocusActive) {
-      return Boolean(this.modalLayer.querySelector("#scrub-btn"));
-    }
-    const btns = this._getFocusableButtons();
-    return btns[this._focusIndex]?.id === "scrub-btn";
-  }
-
   clickBySelector(selector) {
     const el = this.modalLayer.querySelector(selector);
     if (el && !el.disabled) {
@@ -135,12 +120,6 @@ export class Modals {
   }
 
   close() {
-    if (this._scrubRaf) {
-      cancelAnimationFrame(this._scrubRaf);
-      this._scrubRaf = null;
-    }
-    this._scrubHeld = false;
-    this._scrubKeyHeld = false;
     this.activeType = null;
     this.locked = false;
     this._packSessionCards = [];
@@ -149,175 +128,6 @@ export class Modals {
     this._focusIndex = 0;
     this._lastFocusedModalType = null;
     this.onStateChange?.();
-  }
-
-  setScrubKeyHeld(held) {
-    this._scrubKeyHeld = held;
-    if (held && this.activeType === "cleaning") {
-      this._ensureScrubLoop();
-    }
-  }
-
-  openCleaning() {
-    this.activeType = "cleaning";
-    this.locked = false;
-    this._scrubHeld = false;
-    if (
-      !this._selectedDirtyUid ||
-      !this.inventory.dirtyVault.some((r) => r.uid === this._selectedDirtyUid)
-    ) {
-      this._selectedDirtyUid = this.inventory.dirtyVault[0]?.uid || null;
-    }
-    this._renderCleaning();
-  }
-
-  _ensureScrubLoop() {
-    if (this._scrubRaf) return;
-    this._lastScrubTs = performance.now();
-    const tick = (now) => {
-      if (this.activeType !== "cleaning" || (!this._scrubHeld && !this._scrubKeyHeld)) {
-        this._scrubRaf = null;
-        return;
-      }
-      const dt = Math.min(0.05, (now - this._lastScrubTs) / 1000);
-      this._lastScrubTs = now;
-      this._applyScrub(dt);
-      this._scrubRaf = requestAnimationFrame(tick);
-    };
-    this._scrubRaf = requestAnimationFrame(tick);
-  }
-
-  _applyScrub(dt) {
-    if (!this._selectedDirtyUid && this.inventory.dirtyVault.length > 0) {
-      this._selectedDirtyUid = this.inventory.dirtyVault[0].uid;
-    }
-    if (!this._selectedDirtyUid) return;
-
-    const stats = this.playerStats.compute({
-      ownedUpgrades: this.inventory.ownedUpgrades,
-      pedestals: this.inventory.pedestals,
-      inTomb: false,
-    });
-    const res = this.inventory.advanceCleaning(
-      this._selectedDirtyUid,
-      dt,
-      stats.cleanSpeedMult,
-    );
-    if (res.found) {
-      this.sound.scrub();
-    }
-    if (res.completed) {
-      this.sound.cleanDone();
-      this.hud.toast(
-        `Cleaned relic stored in Unknown Chest! (${this.inventory.unknownChest.length} ready for Identifier)`,
-        "good",
-      );
-      this._selectedDirtyUid = this.inventory.dirtyVault[0]?.uid || null;
-      this._scrubHeld = false;
-      this._renderCleaning();
-      this.onStateChange?.();
-    } else if (res.found) {
-      const bar = this.modalLayer.querySelector("#scrub-fill");
-      const pct = this.modalLayer.querySelector("#scrub-pct");
-      const p = Math.round(res.relic.cleanProgress * 100);
-      if (bar) bar.style.width = `${p}%`;
-      if (pct) pct.textContent = `${p}%`;
-    }
-  }
-
-  _renderCleaning() {
-    const stats = this.playerStats.compute({
-      ownedUpgrades: this.inventory.ownedUpgrades,
-      pedestals: this.inventory.pedestals,
-      inTomb: false,
-    });
-    const dirty = this.inventory.dirtyVault;
-    const current = dirty.find((r) => r.uid === this._selectedDirtyUid) || dirty[0] || null;
-    if (current) this._selectedDirtyUid = current.uid;
-
-    let bodyHtml = "";
-    if (!current) {
-      bodyHtml = `
-        <div class="empty-state">
-          <p>No dirty relics waiting on the workbench.</p>
-          ${
-            this.inventory.unknownChest.length > 0
-              ? `<button class="btn btn-gold" id="jump-identifier" type="button">Open Identifier Pack (${this.inventory.unknownChest.length} ready)</button>`
-              : `<p class="muted">Descend into the Tomb to plunder relics.</p>`
-          }
-        </div>
-      `;
-    } else {
-      const pct = Math.round(current.cleanProgress * 100);
-      const queueHtml = dirty
-        .map(
-          (r) => `
-          <button class="queue-chip ${r.uid === current.uid ? "active" : ""}" data-uid="${r.uid}" type="button">
-            ${getRelicIconSvg(r.defId, { state: "dirty", size: 28 })}
-            <span>${Math.round(r.cleanProgress * 100)}%</span>
-          </button>
-        `,
-        )
-        .join("");
-
-      bodyHtml = `
-        <div class="clean-stage">
-          <div class="clean-queue">${queueHtml}</div>
-          <div class="clean-bench">
-            <div class="clean-icon-wrap">${getRelicIconSvg(current.defId, { state: "dirty", size: 84 })}</div>
-            <div class="clean-meta">
-              <div class="clean-title">Encrusted ${current.rarity === "gilded" ? "Gilded-Trimmed " : ""}Relic</div>
-              <div class="muted">Est. Scrub Time: ${(current.cleanSeconds / stats.cleanSpeedMult).toFixed(1)}s • Unknown Chest: ${this.inventory.unknownChest.length}</div>
-              <div class="progress-track">
-                <div class="progress-fill" id="scrub-fill" style="width:${pct}%"></div>
-                <span class="progress-text" id="scrub-pct">${pct}%</span>
-              </div>
-              <button class="btn btn-gold btn-large" id="scrub-btn" type="button">
-                HOLD OR CLICK TO SCRUB (or hold Space / A)
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    this._showFrame(
-      "Cleaning Workbench",
-      `Scrub encrusted sediment off plundered finds (${Math.round((stats.cleanSpeedMult - 1) * 100)}% speed bonus).`,
-      bodyHtml,
-      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
-    );
-
-    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
-    this.modalLayer.querySelector("#jump-identifier")?.addEventListener("click", () => {
-      this.openIdentifier();
-    });
-    this.modalLayer.querySelectorAll("[data-uid]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._selectedDirtyUid = btn.getAttribute("data-uid");
-        this._renderCleaning();
-      });
-    });
-
-    const scrubBtn = this.modalLayer.querySelector("#scrub-btn");
-    if (scrubBtn) {
-      const startHold = () => {
-        this._scrubHeld = true;
-        this._applyScrub(0.28); // instant click feedback
-        this._ensureScrubLoop();
-      };
-      const stopHold = () => {
-        this._scrubHeld = false;
-      };
-      scrubBtn.addEventListener("mousedown", startHold);
-      scrubBtn.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-        startHold();
-      });
-      window.addEventListener("mouseup", stopHold, { once: true });
-      scrubBtn.addEventListener("mouseleave", stopHold);
-      scrubBtn.addEventListener("touchend", stopHold);
-    }
   }
 
   openUnknownChest() {
@@ -332,7 +142,7 @@ export class Modals {
 
     const body =
       count === 0
-        ? `<div class="empty-state"><p>The Unknown Chest is empty.</p><p class="muted">Scrub dirty relics at the Cleaning Station first.</p></div>`
+        ? `<div class="empty-state"><p>The Unknown Chest is empty.</p><p class="muted">Drop dirty relics at the Cleaning Station first.</p></div>`
         : `<div class="chest-grid">${icons}</div>
            <div class="chest-actions">
              <button class="btn btn-gold btn-large" id="bring-to-identifier" type="button">
@@ -838,7 +648,7 @@ export class Modals {
           <ul class="help-list">
             <li><b>Left Stick / D-Pad</b> — Move, peek down, navigate menus</li>
             <li><b>Right Stick</b> — 360° aim (Pickaxe, Flare, Grapple)</li>
-            <li><b>A / ✕</b> — Jump, boost jump, confirm / hold to scrub</li>
+            <li><b>A / ✕</b> — Jump, boost jump, confirm / flip card</li>
             <li><b>Down + A / ✕</b> — Drop through scaffold platforms</li>
             <li><b>B / ○</b> or <b>RB / R1</b> — Dodge-roll (B also closes menus)</li>
             <li><b>X / □</b> — Pickaxe swing (also Reveal All / Sell All Common)</li>
@@ -857,7 +667,7 @@ export class Modals {
           <p>Gold: <b>${this.economy.gold}g</b></p>
           <p>Total Earned: <b>${this.economy.totalGoldEarned}g</b></p>
           <h4 style="margin-top:12px;">Core Loop</h4>
-          <p class="muted">1. Descend the Tomb in the center and reach the Extraction Rope at the bottom before the tomb's guardians awaken.<br/>2. Walk Left to your Compound: Scrub dirty relics → Unknown Chest → Identifier Booster Pack → Mount Gilded buffs.<br/>3. Walk Right to Town Market: Sell relics & buy Speed Shoes / Jump Boots.</p>
+          <p class="muted">1. Descend the Tomb in the center and reach the Extraction Rope at the bottom before the tomb's guardians awaken.<br/>2. Walk Left to your Compound: Press Interact at the Cleaning Station to wash your bag → Unknown Chest → Identifier Booster Pack → Mount Gilded buffs.<br/>3. Walk Right to Town Market: Sell relics & buy Speed Shoes / Jump Boots.</p>
         </div>
       </div>
     `;

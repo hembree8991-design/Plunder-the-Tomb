@@ -311,19 +311,6 @@ export class Game {
     else if (this.input.navJustPressed("up")) this.modals.navigate("up");
     else if (this.input.navJustPressed("down")) this.modals.navigate("down");
 
-    if (this.modals.activeType === "cleaning") {
-      const scrubFocused = this.modals.isScrubButtonFocused();
-      const holdingScrub =
-        this.input.isDown("Space") ||
-        this.input.isDown("KeyE") ||
-        (scrubFocused && this.input.gpDown("confirm"));
-      this.modals.setScrubKeyHeld(holdingScrub);
-      if (!scrubFocused && this.input.gpJustPressed("confirm")) {
-        this.modals.activateFocused();
-      }
-      return;
-    }
-
     if (this.modals.activeType === "identifier") {
       if (this.input.justPressed("Space") || this.input.justPressed("Enter")) {
         this.modals.revealOneInPack();
@@ -367,6 +354,7 @@ export class Game {
     this._lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.time += dt;
+    this._updateCleaningBatch(dt);
 
     this.input.poll(dt);
     if (this.input.inputMode !== this._lastInputMode) {
@@ -486,24 +474,118 @@ export class Game {
     this._syncHud();
   }
 
+  _updateCleaningBatch(dt) {
+    if (!this.inventory.cleaningJob) return;
+    const stats = this._getCurrentStats();
+    const res = this.inventory.advanceCleaningBatch(dt, stats.cleanSpeedMult);
+    if (res.completed) {
+      this.sound.cleanDone();
+      if (this.mode === "SURFACE") {
+        this.particles.burst(
+          760,
+          this.surface.groundY - 76,
+          PALETTE.gold,
+          16,
+          150,
+          0.5,
+          3.8,
+        );
+        this.hud.toast(
+          `Cleaned ${res.count} relic${res.count > 1 ? "s" : ""}! Ready in the Unknown Chest.`,
+          "good",
+          3400,
+        );
+      } else {
+        this.hud.toast(
+          `Cleaning Station finished ${res.count} relic${res.count > 1 ? "s" : ""} back at the Compound!`,
+          "good",
+          3600,
+        );
+      }
+      this._syncHud();
+    }
+  }
+
   _updateSurface() {
-    this._nearestInteractable = this.surface.getNearestInteractable(
+    const rawNearest = this.surface.getNearestInteractable(
       this.player.x,
       this.player.y,
     );
+    if (rawNearest?.id === "cleaning_station") {
+      const dirtyCount = this.inventory.dirtyVault.length;
+      const job = this.inventory.cleaningJob;
+      if (dirtyCount > 0 && !job) {
+        this._nearestInteractable = {
+          ...rawNearest,
+          label: `Clean ${dirtyCount} Relic${dirtyCount > 1 ? "s" : ""}`,
+        };
+      } else if (dirtyCount > 0 && job) {
+        this._nearestInteractable = {
+          ...rawNearest,
+          label: `Add ${dirtyCount} Relic${dirtyCount > 1 ? "s" : ""} to Wash`,
+        };
+      } else if (job) {
+        this._nearestInteractable = { ...rawNearest, hidePrompt: true };
+      } else {
+        this._nearestInteractable = rawNearest;
+      }
+    } else {
+      this._nearestInteractable = rawNearest;
+    }
 
     if (
       this._nearestInteractable &&
       (this.input.justPressed("KeyE") || this.input.gpJustPressed("interact"))
     ) {
       const id = this._nearestInteractable.id;
+      if (id === "cleaning_station") {
+        if (this.inventory.dirtyVault.length > 0) {
+          const res = this.inventory.startCleaningBatch();
+          this.sound.scrub();
+          this.particles.burst(
+            760,
+            this.surface.groundY - 72,
+            PALETTE.tombAmberBright,
+            10,
+            120,
+            0.4,
+            3,
+          );
+          this.hud.toast(
+            res.addedMore
+              ? `Added ${res.addedCount} relic${res.addedCount > 1 ? "s" : ""} to the wash (${res.totalItems} total).`
+              : `Cleaning ${res.addedCount} relic${res.addedCount > 1 ? "s" : ""}... they'll move to the Unknown Chest when done!`,
+            "info",
+            2800,
+          );
+          this._syncHud();
+        } else if (this.inventory.cleaningJob) {
+          const job = this.inventory.cleaningJob;
+          const pct = Math.round(
+            (job.elapsedSeconds / Math.max(0.1, job.totalSeconds)) * 100,
+          );
+          this.hud.toast(
+            `Cleaning ${job.items.length} relic${job.items.length > 1 ? "s" : ""}... ${pct}% done.`,
+            "info",
+            2200,
+          );
+        } else if (this.inventory.unknownChest.length > 0) {
+          const n = this.inventory.unknownChest.length;
+          this.hud.toast(
+            `No dirty relics to clean — ${n} parcel${n > 1 ? "s" : ""} ready at the Unknown Chest / Identifier!`,
+            "info",
+            2400,
+          );
+        } else {
+          this.hud.toast("No dirty relics to clean. Plunder the Tomb first!", "info", 2200);
+        }
+        return;
+      }
+
       const gpMode = this.input.inputMode === "gamepad";
       this.input.clearAll();
       if (id === "tomb_entrance") {
         this._enterTomb();
-      } else if (id === "cleaning_station") {
-        this.modals.openCleaning();
-        this.modals.setGamepadFocus(gpMode);
       } else if (id === "unknown_chest") {
         this.modals.openUnknownChest();
         this.modals.setGamepadFocus(gpMode);

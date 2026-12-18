@@ -77,7 +77,8 @@ export class HUD {
 
     const satchelIds = inventory.satchel.map((s) => s.uid).join(",");
     const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${satchelIds}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${inventory.unknownChest.length}|${inventory.revealedVault.length}|${inputMode}`;
+    const cleaningCount = inventory.cleaningJob ? inventory.cleaningJob.items.length : 0;
+    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${satchelIds}|${pedestalIds}|${muted}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${inventory.revealedVault.length}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -144,9 +145,11 @@ export class HUD {
       const compoundExtra =
         inventory.dirtyVault.length > 0
           ? ` (${inventory.dirtyVault.length} dirty)`
-          : inventory.unknownChest.length > 0
-            ? ` (${inventory.unknownChest.length} pack)`
-            : "";
+          : inventory.cleaningJob
+            ? ` (${inventory.cleaningJob.items.length} cleaning)`
+            : inventory.unknownChest.length > 0
+              ? ` (${inventory.unknownChest.length} pack)`
+              : "";
       const marketExtra =
         inventory.revealedVault.length > 0
           ? ` (${inventory.revealedVault.length} sellable)`

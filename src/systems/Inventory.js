@@ -7,6 +7,7 @@ export class Inventory {
     this.maxSatchelSlots = 6;
     this.satchel = [];
     this.dirtyVault = [];
+    this.cleaningJob = null;
     this.unknownChest = [];
     this.revealedVault = [];
     this.pedestals = [null, null];
@@ -133,21 +134,75 @@ export class Inventory {
     return lost;
   }
 
-  advanceCleaning(uid, deltaSec, cleanSpeedMult = 1) {
-    const idx = this.dirtyVault.findIndex((r) => r.uid === uid);
-    if (idx === -1) return { found: false, completed: false, relic: null };
-    const relic = this.dirtyVault[idx];
-    const rate = (deltaSec * cleanSpeedMult) / Math.max(0.4, relic.cleanSeconds);
-    relic.cleanProgress = Math.min(1, relic.cleanProgress + rate);
-
-    if (relic.cleanProgress >= 1) {
-      this.dirtyVault.splice(idx, 1);
-      relic.cleanProgress = 1;
-      relic.state = "unknown";
-      this.unknownChest.push(relic);
-      return { found: true, completed: true, relic };
+  startCleaningBatch() {
+    if (this.dirtyVault.length === 0) {
+      return {
+        started: false,
+        addedMore: false,
+        addedCount: 0,
+        totalItems: this.cleaningJob ? this.cleaningJob.items.length : 0,
+        totalSeconds: this.cleaningJob ? this.cleaningJob.totalSeconds : 0,
+      };
     }
-    return { found: true, completed: false, relic };
+
+    const batch = this.dirtyVault.splice(0, this.dirtyVault.length);
+    const batchSeconds = batch.reduce(
+      (sum, r) => sum + Math.max(0.4, r.cleanSeconds || 2.6),
+      0,
+    );
+
+    if (this.cleaningJob) {
+      this.cleaningJob.items.push(...batch);
+      this.cleaningJob.totalSeconds += batchSeconds;
+      return {
+        started: true,
+        addedMore: true,
+        addedCount: batch.length,
+        totalItems: this.cleaningJob.items.length,
+        totalSeconds: this.cleaningJob.totalSeconds,
+      };
+    }
+
+    this.cleaningJob = {
+      items: batch,
+      totalSeconds: batchSeconds,
+      elapsedSeconds: 0,
+    };
+    return {
+      started: true,
+      addedMore: false,
+      addedCount: batch.length,
+      totalItems: batch.length,
+      totalSeconds: batchSeconds,
+    };
+  }
+
+  advanceCleaningBatch(deltaSec, cleanSpeedMult = 1) {
+    if (!this.cleaningJob) {
+      return { active: false, completed: false, count: 0, progress: 0 };
+    }
+
+    this.cleaningJob.elapsedSeconds += deltaSec * Math.max(0.1, cleanSpeedMult);
+    const total = Math.max(0.1, this.cleaningJob.totalSeconds);
+    const progress = Math.min(1, this.cleaningJob.elapsedSeconds / total);
+
+    if (this.cleaningJob.elapsedSeconds >= total) {
+      for (const r of this.cleaningJob.items) {
+        r.cleanProgress = 1;
+        r.state = "unknown";
+        this.unknownChest.push(r);
+      }
+      const count = this.cleaningJob.items.length;
+      this.cleaningJob = null;
+      return { active: false, completed: true, count, progress: 1 };
+    }
+
+    return {
+      active: true,
+      completed: false,
+      count: this.cleaningJob.items.length,
+      progress,
+    };
   }
 
   revealUnknown(uid) {

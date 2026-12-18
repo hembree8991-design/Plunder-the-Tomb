@@ -126,11 +126,21 @@ export class WorldRenderer {
     ctx.strokeRect(surface.width - 48, gY - 220, 48, 220);
 
     // Floating [E] / [Y] prompt on nearest interactable
-    if (nearestInteractable) {
+    if (nearestInteractable && !nearestInteractable.hidePrompt) {
+      let promptY = nearestInteractable.y - 26;
+      if (nearestInteractable.id === "cleaning_station") {
+        const hasJob = Boolean(state.inventory.cleaningJob);
+        const hasDirty = state.inventory.dirtyVault.length > 0;
+        if (hasJob && hasDirty) {
+          promptY = nearestInteractable.y - 84;
+        } else if (hasJob || hasDirty) {
+          promptY = nearestInteractable.y - 68;
+        }
+      }
       this._drawPrompt(
         ctx,
         nearestInteractable.x,
-        nearestInteractable.y - 26,
+        promptY,
         `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
         time,
       );
@@ -279,7 +289,50 @@ export class WorldRenderer {
       ctx.fillRect(738, gY - 62, 34, 10);
       ctx.strokeRect(738, gY - 62, 34, 10);
     }
-    if (state.inventory.dirtyVault.length > 0) {
+    const job = state.inventory.cleaningJob;
+    if (job) {
+      const pct = Math.min(1, job.elapsedSeconds / Math.max(0.1, job.totalSeconds));
+      const pctText = Math.round(pct * 100);
+      const w = 114;
+      const h = 18;
+      const barX = 760 - w * 0.5;
+      const barY = gY - 118;
+
+      ctx.fillStyle = "rgba(30, 22, 16, 0.92)";
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, w, h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      if (pct > 0) {
+        const fillW = Math.max(4, (w - 4) * pct);
+        ctx.fillStyle = pct >= 0.92 ? PALETTE.gold : PALETTE.verdigris;
+        ctx.beginPath();
+        ctx.roundRect(barX + 2, barY + 2, fillW, h - 4, 4);
+        ctx.fill();
+      }
+
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const label = `CLEANING ${job.items.length} • ${pctText}%`;
+      ctx.strokeStyle = "#1e1610";
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, 760, barY + 12.5);
+      ctx.fillStyle = "#fff7e6";
+      ctx.fillText(label, 760, barY + 12.5);
+
+      if (state.inventory.dirtyVault.length > 0) {
+        this._drawStationBadge(
+          ctx,
+          760,
+          gY - 140,
+          `+${state.inventory.dirtyVault.length} DIRTY`,
+          PALETTE.tombAmberBright,
+        );
+      }
+    } else if (state.inventory.dirtyVault.length > 0) {
       this._drawStationBadge(
         ctx,
         760,

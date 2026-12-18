@@ -24,7 +24,7 @@
 - `src/systems/` — Decoupled `Input.js` (keyboard/mouse + standard Gamepad API support), `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
 - `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`
 - `src/render/` — `Camera.js`, `SpriteAtlas.js`, `RelicIcons.js`, `WorldRenderer.js`, `EntityRenderer.js`
-- `src/ui/` — `HUD.js` (vitals, Gold, tools, 6-slot satchel, Surface compass, toasts), `Modals.js` (Cleaning bar, Unknown Chest, 3D-flip Identifier Booster Pack, Display Pedestals, Town Market, Extraction Summary, Expedition Lost, Field Manual)
+- `src/ui/` — `HUD.js` (vitals, Gold, tools, 6-slot satchel, Surface compass, toasts), `Modals.js` (Unknown Chest, 3D-flip Identifier Booster Pack, Display Pedestals, Town Market, Extraction Summary, Expedition Lost, Field Manual)
 - `src/scenes/Game.js` — Main loop, state transitions, Fight/Puzzle/Timer orchestration
 - `src/audio/SoundFX.js` — Procedural Web Audio SFX synthesizer
 - `scripts/pack-assets.mjs` — `sharp`-based sprite sheet & prop cutter
@@ -34,13 +34,13 @@
 - **Single Currency:** Gold only (starts at `60g`).
 - **Surface Hub (Daytime, Continuous 2D Side-Scroll):**
   - **Center (`x = 1800`):** Tomb Entrance (`[E]` to dive into Stratum 1).
-  - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (hold/click/Space percentage bar), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **2 Display Pedestals** for Gilded passive buffs.
+  - **Left (~4s walk):** Expedition Compound — **Cleaning Station** (1-press batch drop-off with an in-world progress bar for the entire bag — keeps running in the background with no modal or button-holding), **Unknown Chest**, **Identifier Desk** (3D-flipping booster-pack card reveal), and **2 Display Pedestals** for Gilded passive buffs.
   - **Right (~4s walk):** Cairo Town Market — **Antiquities Buyer** (sell appraised relics) and **Expedition Outfitter** (restock Flares/Grapple charges; buy tiered **Speed Shoes**, **Boosted Jump Boots**, **Combat Pickaxe** for `+25%` knockback against Scarabs).
 - **Tomb Extraction (Stratum 1: Outer Sand):**
   - **Fully lit, high-readability** visuals (no darkness masks; player holds hip lantern as a visual prop only, with diegetic satchel bulge/curse aura/injury cue).
   - **Procedural 7-tier downward descent** across corridors, grapple shafts, chambers, **≥1 locked Fight Room** (portcullis unlocks when its Scarabs die), **≥1 unlocked 3-tile Simon Says Puzzle Room**, and the **Extraction Rope** at the bottom.
   - **Modular Player Controller:** Run, jump, mid-air boost jump, drop-through platforms, dodge-roll (i-frames), pickaxe swing (damages & knocks Scarabs for fall damage; breakable cracked walls were removed to keep runs fast-paced), arcing Flare (stuns Scarabs & Curse Stalkers), and Grapple Hook (zips to solid rock or yanks loot).
-  - **Full Controller Support (W3C Gamepad API):** Standard Xbox / PlayStation / Switch Pro / 8BitDo support across gameplay and all menus (`Left Stick` / `D-Pad` move & menu nav, `Right Stick` 360° aim with reticle, `A`/`✕` jump / confirm / hold-to-scrub, `B`/`○` or `RB`/`R1` roll, `X`/`□` pickaxe & quick Reveal All / Sell All Common, `Y`/`△` interact, `LB`/`LT` flare, `RT` grapple, `View`/`Share` drop satchel item, `Menu`/`Options` Field Manual, `R3` mute), with automatic keyboard/controller prompt switching.
+  - **Full Controller Support (W3C Gamepad API):** Standard Xbox / PlayStation / Switch Pro / 8BitDo support across gameplay and all menus (`Left Stick` / `D-Pad` move & menu nav, `Right Stick` 360° aim with reticle, `A`/`✕` jump / confirm / flip card, `B`/`○` or `RB`/`R1` roll, `X`/`□` pickaxe & quick Reveal All / Sell All Common, `Y`/`△` interact, `LB`/`LT` flare, `RT` grapple, `View`/`Share` drop satchel item, `Menu`/`Options` Field Manual, `R3` mute), with automatic keyboard/controller prompt switching.
   - **6-Slot Satchel:** Dying loses 100% of unbanked dive loot; extracting banks everything to the Cleaning Station.
   - **Hidden Progression-Scaled Timer (`DiveTimer.js`):** Scales down from `135s` toward a `75s` floor based on dives completed, owned gear tiers, and mounted pedestals (never shown numerically on the HUD). Escalates via atmospheric tremors/edge motes before spawning unkillable **Curse Stalkers** (stunned by Flares, slowed/blocked by walls).
   - **Loot Pool:** All 6 Stratum 1 Gilded relics from the GDD (`Bronze Sun-Disc Mirror`, `Brass Plumb Bob`, `Woven Reed Sandals (Intact)`, `Glazed Faience Bowl`, `Copper Fish-Spear Tip`, `Painted Linen Mask Fragment`) + 6 placeholder Common relics (`0%` curse risk in Stratum 1).
