@@ -245,17 +245,24 @@ export class WorldRenderer {
           promptY = nearestInteractable.y - 68;
         }
       } else if (nearestInteractable.id === "identifier") {
-        if (inv.identifyJob || inv.unknownChest.length > 0) {
+        const hasJob = Boolean(inv.identifyJob);
+        const hasWaiting = inv.unknownChest.length > 0;
+        if (hasJob && hasWaiting) {
+          promptY = nearestInteractable.y - 84;
+        } else if (hasJob || hasWaiting) {
           promptY = nearestInteractable.y - 68;
         }
       } else if (nearestInteractable.id === "wing_exorcist") {
-        if (inv.exorciseJob || inv.curseQueue.length > 0) {
+        const hasJob = Boolean(inv.exorciseJob);
+        const hasWaiting = inv.curseQueue.length > 0;
+        if (hasJob && hasWaiting) {
+          promptY = nearestInteractable.y - 84;
+        } else if (hasJob || hasWaiting) {
           promptY = nearestInteractable.y - 68;
         }
       }
 
       const keyLabel = inputMode === "gamepad" ? "[Y]" : "[E]";
-      const prefix = nearestInteractable.holdPrompt ? `Hold ${keyLabel}` : keyLabel;
       const showPrimary = !nearestInteractable.hidePrimary;
       const hasSub = Boolean(nearestInteractable.subPrompt);
 
@@ -264,7 +271,7 @@ export class WorldRenderer {
           ctx,
           nearestInteractable.x,
           promptY,
-          `${prefix} ${nearestInteractable.label}`,
+          `${keyLabel} ${nearestInteractable.label}`,
           time,
         );
       }
@@ -378,8 +385,6 @@ export class WorldRenderer {
     }
 
     // Hired NPC workers at their stations
-    const nearId = state.player && Math.abs(state.player.x - idX) <= 72;
-    const nearEx = state.player && Math.abs(state.player.x - exX) <= 72;
     if (inv.hasStaff("cleaner")) {
       this._drawCompoundWorker(
         ctx,
@@ -503,14 +508,13 @@ export class WorldRenderer {
     const idJob = inv.identifyJob;
     if (idJob) {
       const pct = Math.min(1, idJob.elapsedSeconds / Math.max(0.1, idJob.totalSeconds));
-      const idActive = inv.hasStaff("identifier") || (nearId && state.holdingInteract && !state.modalsOpen);
       this._drawStationProgressBar(ctx, idX, gY - 114, pct, {
         colorStart: PALETTE.tombAmber,
         colorEnd: PALETTE.gold,
         borderColor: PALETTE.gold,
         iconType: "lens",
-        count: inv.unknownChest.length + 1,
-        paused: !idActive,
+        count: inv.getActiveIdentifyCount(),
+        paused: false,
         time,
       });
       // Tiny sealed parcel resting under the bar while being appraised
@@ -528,14 +532,13 @@ export class WorldRenderer {
     const exJob = inv.exorciseJob;
     if (exJob) {
       const pct = Math.min(1, exJob.elapsedSeconds / Math.max(0.1, exJob.totalSeconds));
-      const exActive = inv.hasStaff("exorcist") || (nearEx && state.holdingInteract && !state.modalsOpen);
       this._drawStationProgressBar(ctx, exX, gY - 114, pct, {
         colorStart: PALETTE.curseViolet,
         colorEnd: PALETTE.curseEmerald,
         borderColor: "#c39bd3",
         iconType: "star",
-        count: inv.curseQueue.length + 1,
-        paused: !exActive,
+        count: inv.getActiveExorciseCount(),
+        paused: false,
         time,
       });
     }

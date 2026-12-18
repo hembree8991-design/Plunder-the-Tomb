@@ -332,8 +332,8 @@ export class Modals {
       }
 
       const cleaningCount = inv.dirtyVault.length + (inv.cleaningJob ? inv.cleaningJob.items.length : 0);
-      const idCount = inv.unknownChest.length + (inv.identifyJob ? 1 : 0);
-      const curseCount = inv.curseQueue.length + (inv.exorciseJob ? 1 : 0);
+      const idCount = inv.getTotalIdentifyCount();
+      const curseCount = inv.getTotalExorciseCount();
       const staffChips = STAFF_DEFS.map((s) => {
         const hired = inv.hasStaff(s.id);
         return `<span class="inv-pipe-pill ${hired ? "hired" : ""}">${s.label}: ${hired ? "✓" : "Manual"}</span>`;
@@ -1300,7 +1300,7 @@ export class Modals {
             <li><b>R</b> — Reload Shotgun</li>
             <li><b>LMB / J</b> — Pickaxe swing</li>
             <li><b>Q</b> — Toss Flare • <b>G / MMB</b> — Grapple</li>
-            <li><b>E</b> — Interact (Hold at ID / Exorcist)</li>
+            <li><b>E</b> — Interact / Start station batch</li>
             <li><b>H</b> — Hire station worker (Compound)</li>
             <li><b>I / Tab</b> — Inventory &amp; Gear</li>
           </ul>
@@ -1315,7 +1315,7 @@ export class Modals {
             <li><b>B / ○</b> — Dodge-roll / Close menu</li>
             <li><b>RB / R1</b> — Shotgun • <b>L3</b> — Reload</li>
             <li><b>X / □</b> — Pickaxe / Hire / Sell Common</li>
-            <li><b>Y / △</b> — Interact (Hold ID / Purify)</li>
+            <li><b>Y / △</b> — Interact / Start station batch</li>
             <li><b>LB / RB</b> — Switch menu tabs</li>
             <li><b>LT / RT</b> — Flare / Grapple</li>
             <li><b>View</b> — Inventory • <b>Menu</b> — Help • <b>R3</b> — Mute</li>
@@ -1327,7 +1327,7 @@ export class Modals {
           <p class="muted">Extractions: <b>${divesCompleted}</b> &bull; Gold: <b>${this.economy.gold}g</b> (Earned: <b>${this.economy.totalGoldEarned}g</b>)</p>
           <h4 style="margin-top:6px;">Core Loop</h4>
           <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
-          <p class="muted" style="font-size:12px;">2. Left to Compound: Wash dirty finds, hold Interact at Identifier &amp; Exorcist (or hire staff with [H]/[X] to automate), and store favorites in Display Cabinets.</p>
+          <p class="muted" style="font-size:12px;">2. Left to Compound: Tap Interact at Cleaning, Identifier &amp; Exorcist to run background timers (or hire staff with [H]/[X] to automate at 3.5× speed!), and store favorites in Display Cabinets.</p>
           <p class="muted" style="font-size:12px;">3. Right to Market: Sell relics &amp; check rotating Kinetic Gear (restocks every 2–5 runs).</p>
         </div>
       </div>

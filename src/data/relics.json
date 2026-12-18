@@ -6,10 +6,10 @@
     { "id": "masterwork", "label": "Masterwork", "mult": 1.45, "weight": 8 }
   ],
   "cleanDurations": {
-    "fast": 1.4,
-    "medium": 2.6,
-    "slow": 3.8,
-    "very_slow": 5.2
+    "fast": 14,
+    "medium": 22,
+    "slow": 32,
+    "very_slow": 44
   },
   "curses": [
     {

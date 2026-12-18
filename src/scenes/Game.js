@@ -91,7 +91,6 @@ export class Game {
     this._oilTrailTimer = 0;
     this._hireRejectTimer = 0;
     this._hireRejectStationId = null;
-    this._workParticleTimer = 0;
 
     this.camera = new Camera();
     this.atlas = new SpriteAtlas();
@@ -1062,18 +1061,6 @@ export class Game {
 
   _updateCompoundLine(dt) {
     this._hireRejectTimer = Math.max(0, this._hireRejectTimer - dt);
-    this._workParticleTimer = Math.max(0, this._workParticleTimer - dt);
-
-    const onSurfaceActive =
-      this.mode === "SURFACE" && !this.modals.isOpen() && !this._transitioning;
-    const nearest = onSurfaceActive
-      ? this.surface.getNearestInteractable(this.player.x, this.player.y)
-      : null;
-    const holdingInteract =
-      onSurfaceActive &&
-      (this.input.isDown("KeyE") || this.input.gpDown("interact"));
-    const nearIdentifier = nearest?.id === "identifier";
-    const nearExorcist = nearest?.id === "wing_exorcist";
 
     const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
     const chestX = this.surface.unknownChestX ?? 1015;
@@ -1082,13 +1069,19 @@ export class Game {
     const pedX = this.surface.getInteractableById("pedestal_0")?.x ?? 1236;
     const gY = this.surface.groundY;
 
-    // 1. Cleaning Station (automated when Cleaner hired)
+    // 1. Cleaning Station (1-tap batch, or auto-started & 3.5x faster when Cleaner hired)
     if (this.inventory.hasStaff("cleaner") && this.inventory.dirtyVault.length > 0) {
       this.inventory.startCleaningBatch();
     }
     if (this.inventory.cleaningJob) {
       const stats = this._getCurrentStats();
-      const res = this.inventory.advanceCleaningBatch(dt, stats.cleanSpeedMult);
+      const cleanerMult = this.inventory.hasStaff("cleaner")
+        ? this.inventory.getStaffDef("cleaner").speedMult
+        : 1;
+      const res = this.inventory.advanceCleaningBatch(
+        dt,
+        stats.cleanSpeedMult * cleanerMult,
+      );
       if (res.completed) {
         if (this.mode === "SURFACE") {
           this.sound.cleanDone();
@@ -1109,25 +1102,14 @@ export class Game {
       }
     }
 
-    // 2. Identifier Desk (hold Interact, or automated when Identifier hired)
+    // 2. Identifier Desk (1-tap batch, or auto-started & 3.5x faster when Identifier hired)
     const idStaffed = this.inventory.hasStaff("identifier");
-    const idManual = nearIdentifier && holdingInteract;
-    const idActive = idStaffed || idManual;
-    if (
-      idActive &&
-      !this.inventory.identifyJob &&
-      this.inventory.unknownChest.length > 0
-    ) {
-      this.inventory.startNextIdentify();
+    if (idStaffed && this.inventory.unknownChest.length > 0) {
+      this.inventory.startIdentifyBatch();
     }
-    if (idActive && this.inventory.identifyJob) {
-      const mult = idStaffed && idManual ? 1.5 : 1.0;
-      if (this.mode === "SURFACE" && idManual && this._workParticleTimer <= 0) {
-        this._workParticleTimer = 0.35;
-        this.particles.burst(idX, gY - 58, PALETTE.tombAmberBright, 3, 55, 0.25, 2.5);
-        this.sound.scrub();
-      }
-      const res = this.inventory.advanceIdentify(dt, mult);
+    if (this.inventory.identifyJob || this.inventory.identifyBatch.length > 0) {
+      const idMult = idStaffed ? this.inventory.getStaffDef("identifier").speedMult : 1;
+      const res = this.inventory.advanceIdentify(dt, idMult);
       if (res.completed && res.relic) {
         if (this.mode === "SURFACE") {
           this.compoundFx.push({
@@ -1174,24 +1156,14 @@ export class Game {
       }
     }
 
-    // 3. Exorcist Shrine / Curse Remover (hold Interact, or automated when Exorcist hired)
+    // 3. Exorcist Shrine (1-tap batch, or auto-started & 3.5x faster when Exorcist hired)
     const exStaffed = this.inventory.hasStaff("exorcist");
-    const exManual = nearExorcist && holdingInteract;
-    const exActive = exStaffed || exManual;
-    if (
-      exActive &&
-      !this.inventory.exorciseJob &&
-      this.inventory.curseQueue.length > 0
-    ) {
-      this.inventory.startNextExorcise();
+    if (exStaffed && this.inventory.curseQueue.length > 0) {
+      this.inventory.startExorciseBatch();
     }
-    if (exActive && this.inventory.exorciseJob) {
-      const mult = exStaffed && exManual ? 1.5 : 1.0;
-      if (this.mode === "SURFACE" && exManual && this._workParticleTimer <= 0) {
-        this._workParticleTimer = 0.35;
-        this.particles.burst(exX, gY - 72, PALETTE.curseViolet, 3, 60, 0.28, 2.5);
-      }
-      const res = this.inventory.advanceExorcise(dt, mult);
+    if (this.inventory.exorciseJob || this.inventory.exorciseBatch.length > 0) {
+      const exMult = exStaffed ? this.inventory.getStaffDef("exorcist").speedMult : 1;
+      const res = this.inventory.advanceExorcise(dt, exMult);
       if (res.completed && res.relic) {
         if (this.mode === "SURFACE") {
           this.compoundFx.push({
@@ -1245,7 +1217,6 @@ export class Game {
       this.player.y,
     );
     const hireKey = this.input.inputMode === "gamepad" ? "[X]" : "[H]";
-    const holding = this.input.isDown("KeyE") || this.input.gpDown("interact");
 
     if (rawNearest?.id === "cleaning_station") {
       if (this.inventory.hasStaff("cleaner")) {
@@ -1263,7 +1234,7 @@ export class Game {
                 : `Clean ${dirtyCount}`
               : rawNearest.label,
           hidePrimary: dirtyCount === 0,
-          subPrompt: `${hireKey} Hire Cleaner • ${staffDef.cost}g`,
+          subPrompt: `${hireKey} Hire Cleaner • ${staffDef.cost}g (${staffDef.speedMult}×)`,
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
       }
@@ -1272,14 +1243,18 @@ export class Game {
         this._nearestInteractable = { ...rawNearest, hidePrompt: true };
       } else {
         const staffDef = this.inventory.getStaffDef("identifier");
-        const pending =
-          this.inventory.unknownChest.length + (this.inventory.identifyJob ? 1 : 0);
+        const waiting = this.inventory.unknownChest.length;
+        const running = Boolean(this.inventory.identifyJob);
         this._nearestInteractable = {
           ...rawNearest,
-          label: `Identify (${pending})`,
-          holdPrompt: true,
-          hidePrimary: pending === 0 || holding,
-          subPrompt: `${hireKey} Hire Identifier • ${staffDef.cost}g`,
+          label:
+            waiting > 0
+              ? running
+                ? `Add ${waiting}`
+                : `Identify ${waiting}`
+              : rawNearest.label,
+          hidePrimary: waiting === 0,
+          subPrompt: `${hireKey} Hire Identifier • ${staffDef.cost}g (${staffDef.speedMult}×)`,
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
       }
@@ -1288,14 +1263,18 @@ export class Game {
         this._nearestInteractable = { ...rawNearest, hidePrompt: true };
       } else {
         const staffDef = this.inventory.getStaffDef("exorcist");
-        const pending =
-          this.inventory.curseQueue.length + (this.inventory.exorciseJob ? 1 : 0);
+        const waiting = this.inventory.curseQueue.length;
+        const running = Boolean(this.inventory.exorciseJob);
         this._nearestInteractable = {
           ...rawNearest,
-          label: `Purify (${pending})`,
-          holdPrompt: true,
-          hidePrimary: pending === 0 || holding,
-          subPrompt: `${hireKey} Hire Exorcist • ${staffDef.cost}g`,
+          label:
+            waiting > 0
+              ? running
+                ? `Add ${waiting}`
+                : `Purify ${waiting}`
+              : rawNearest.label,
+          hidePrimary: waiting === 0,
+          subPrompt: `${hireKey} Hire Exorcist • ${staffDef.cost}g (${staffDef.speedMult}×)`,
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
       }
@@ -1362,7 +1341,42 @@ export class Game {
         return;
       }
 
-      if (id === "identifier" || id === "wing_exorcist") {
+      if (id === "identifier") {
+        if (this.inventory.unknownChest.length > 0) {
+          this.inventory.startIdentifyBatch();
+          this.sound.scrub();
+          const idX = this.surface.getInteractableById("identifier")?.x ?? 1105;
+          this.particles.burst(
+            idX,
+            this.surface.groundY - 72,
+            PALETTE.tombAmberBright,
+            10,
+            120,
+            0.4,
+            3,
+          );
+          this._syncHud();
+        }
+        return;
+      }
+
+      if (id === "wing_exorcist") {
+        if (this.inventory.curseQueue.length > 0) {
+          this.inventory.startExorciseBatch();
+          this.sound.tilePulse();
+          const exX =
+            this.surface.getInteractableById("wing_exorcist")?.x ?? 189;
+          this.particles.burst(
+            exX,
+            this.surface.groundY - 72,
+            PALETTE.curseViolet,
+            10,
+            120,
+            0.4,
+            3,
+          );
+          this._syncHud();
+        }
         return;
       }
 
@@ -2581,10 +2595,6 @@ export class Game {
           inventory: this.inventory,
           compoundFx: this.compoundFx,
           player: this.player,
-          holdingInteract:
-            !this.modals.isOpen() &&
-            !this._transitioning &&
-            (this.input.isDown("KeyE") || this.input.gpDown("interact")),
           modalsOpen: this.modals.isOpen(),
           hireRejectStationId:
             this._hireRejectTimer > 0 ? this._hireRejectStationId : null,

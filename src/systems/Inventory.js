@@ -8,9 +8,9 @@ export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
 const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
 
 export const STAFF_DEFS = [
-  { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 120, speedMult: 1.0 },
-  { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 1.0 },
-  { id: "exorcist", stationId: "wing_exorcist", label: "Exorcist", cost: 220, speedMult: 1.0 },
+  { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 120, speedMult: 3.5 },
+  { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 3.5 },
+  { id: "exorcist", stationId: "wing_exorcist", label: "Exorcist", cost: 220, speedMult: 3.5 },
 ];
 
 export function isPassiveRarity(rarity) {
@@ -28,8 +28,10 @@ export class Inventory {
     this.dirtyVault = [];
     this.cleaningJob = null;
     this.unknownChest = [];
+    this.identifyBatch = [];
     this.identifyJob = null;
     this.curseQueue = [];
+    this.exorciseBatch = [];
     this.exorciseJob = null;
     this.revealedVault = [];
     this.cabinet = [];
@@ -360,18 +362,34 @@ export class Inventory {
   }
 
   getIdentifySeconds(relic) {
-    const map = { fast: 1.2, medium: 1.8, slow: 2.4, very_slow: 3.0 };
-    return map[relic?.cleanTime] || 1.8;
+    const map = { fast: 12, medium: 20, slow: 28, very_slow: 38 };
+    return map[relic?.cleanTime] || 20;
   }
 
   getExorciseSeconds(relic) {
-    const map = { fast: 2.0, medium: 2.6, slow: 3.2, very_slow: 3.8 };
-    return map[relic?.cleanTime] || 2.6;
+    const map = { fast: 24, medium: 36, slow: 50, very_slow: 65 };
+    return map[relic?.cleanTime] || 36;
   }
 
-  startNextIdentify() {
-    if (this.identifyJob || this.unknownChest.length === 0) return null;
-    const item = this.unknownChest.shift();
+  getActiveIdentifyCount() {
+    return this.identifyBatch.length + (this.identifyJob ? 1 : 0);
+  }
+
+  getTotalIdentifyCount() {
+    return this.unknownChest.length + this.getActiveIdentifyCount();
+  }
+
+  getActiveExorciseCount() {
+    return this.exorciseBatch.length + (this.exorciseJob ? 1 : 0);
+  }
+
+  getTotalExorciseCount() {
+    return this.curseQueue.length + this.getActiveExorciseCount();
+  }
+
+  _pullNextIdentifyJob() {
+    if (this.identifyJob || this.identifyBatch.length === 0) return null;
+    const item = this.identifyBatch.shift();
     this.identifyJob = {
       item,
       totalSeconds: this.getIdentifySeconds(item),
@@ -380,7 +398,20 @@ export class Inventory {
     return this.identifyJob;
   }
 
+  startIdentifyBatch() {
+    if (this.unknownChest.length === 0) {
+      return { started: false, addedCount: 0 };
+    }
+    const batch = this.unknownChest.splice(0, this.unknownChest.length);
+    this.identifyBatch.push(...batch);
+    this._pullNextIdentifyJob();
+    return { started: true, addedCount: batch.length };
+  }
+
   advanceIdentify(deltaSec, speedMult = 1) {
+    if (!this.identifyJob && this.identifyBatch.length > 0) {
+      this._pullNextIdentifyJob();
+    }
     if (!this.identifyJob) {
       return {
         active: false,
@@ -405,7 +436,14 @@ export class Inventory {
         this.revealedVault.push(relic);
       }
       this.identifyJob = null;
-      return { active: false, completed: true, relic, isCursed, progress: 1 };
+      this._pullNextIdentifyJob();
+      return {
+        active: Boolean(this.identifyJob),
+        completed: true,
+        relic,
+        isCursed,
+        progress: 1,
+      };
     }
 
     return {
@@ -417,9 +455,9 @@ export class Inventory {
     };
   }
 
-  startNextExorcise() {
-    if (this.exorciseJob || this.curseQueue.length === 0) return null;
-    const item = this.curseQueue.shift();
+  _pullNextExorciseJob() {
+    if (this.exorciseJob || this.exorciseBatch.length === 0) return null;
+    const item = this.exorciseBatch.shift();
     this.exorciseJob = {
       item,
       totalSeconds: this.getExorciseSeconds(item),
@@ -428,7 +466,20 @@ export class Inventory {
     return this.exorciseJob;
   }
 
+  startExorciseBatch() {
+    if (this.curseQueue.length === 0) {
+      return { started: false, addedCount: 0 };
+    }
+    const batch = this.curseQueue.splice(0, this.curseQueue.length);
+    this.exorciseBatch.push(...batch);
+    this._pullNextExorciseJob();
+    return { started: true, addedCount: batch.length };
+  }
+
   advanceExorcise(deltaSec, speedMult = 1) {
+    if (!this.exorciseJob && this.exorciseBatch.length > 0) {
+      this._pullNextExorciseJob();
+    }
     if (!this.exorciseJob) {
       return { active: false, completed: false, relic: null, progress: 0 };
     }
@@ -447,7 +498,13 @@ export class Inventory {
       relic.purified = true;
       this.revealedVault.push(relic);
       this.exorciseJob = null;
-      return { active: false, completed: true, relic, progress: 1 };
+      this._pullNextExorciseJob();
+      return {
+        active: Boolean(this.exorciseJob),
+        completed: true,
+        relic,
+        progress: 1,
+      };
     }
 
     return {

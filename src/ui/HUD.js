@@ -89,11 +89,11 @@ export class HUD {
     const reloadingFlag = player.reloadTimer > 0 ? 1 : 0;
     const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
     const cleaningCount = inventory.cleaningJob ? inventory.cleaningJob.items.length : 0;
-    const idActiveFlag = inventory.identifyJob ? 1 : 0;
-    const exActiveFlag = inventory.exorciseJob ? 1 : 0;
+    const idCount = inventory.getTotalIdentifyCount();
+    const exCount = inventory.getTotalExorciseCount();
     const eqKey = Object.values(inventory.equippedGear || {}).join(",");
     const refreshedFlag = inventory.shopJustRefreshed ? 1 : 0;
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${idActiveFlag}|${inventory.curseQueue.length}|${exActiveFlag}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${refreshedFlag}|${inputMode}`;
+    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${idCount}|${exCount}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${refreshedFlag}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -159,8 +159,8 @@ export class HUD {
           ? "LS Move • A Jump • B Roll • RB Shotgun • X Pickaxe • LB/LT Flare • RT Grapple • Y Interact • View Inventory • Menu Help"
           : "A/D Move • Space Jump • Shift Roll • RMB/F Shotgun • R Reload • LMB/J Pickaxe • Q Flare • G Grapple • E Rope • I Inventory";
     } else {
-      const idTotal = inventory.unknownChest.length + (inventory.identifyJob ? 1 : 0);
-      const exTotal = inventory.curseQueue.length + (inventory.exorciseJob ? 1 : 0);
+      const idTotal = inventory.getTotalIdentifyCount();
+      const exTotal = inventory.getTotalExorciseCount();
       const compoundExtra =
         inventory.dirtyVault.length > 0
           ? ` (${inventory.dirtyVault.length} dirty)`
