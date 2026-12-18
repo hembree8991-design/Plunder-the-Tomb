@@ -1,6 +1,12 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3 };
 
+export const SHOP_STOCK_SIZE = 4;
+export const SHOP_MIN_REFRESH_RUNS = 2;
+export const SHOP_MAX_REFRESH_RUNS = 5;
+export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
+const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
+
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 120, speedMult: 1.0 },
   { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 1.0 },
@@ -66,6 +72,10 @@ export class Inventory {
       flares: null,
       satchel: null,
     };
+    this.shopStock = [];
+    this.shopRunsUntilRefresh = 0;
+    this.runsCompleted = 0;
+    this.shopJustRefreshed = false;
     this.unlockedStations = new Set([
       "cleaning_station",
       "pedestal_0",
@@ -75,6 +85,7 @@ export class Inventory {
     this.unlockedStratum = 1;
     this.selectedStratum = 1;
     this._nextUid = 1;
+    this.refreshShopStock();
   }
 
   getAllStrata() {
@@ -641,10 +652,88 @@ export class Inventory {
     return this.getKineticGearList().find((g) => g.id === id) || null;
   }
 
+  refreshShopStock(rng = Math.random) {
+    const remaining = this.getKineticGearList().filter(
+      (g) => !this.ownedGear.has(g.id),
+    );
+    const selected = [];
+    const targetCount = Math.min(SHOP_STOCK_SIZE, remaining.length);
+
+    while (selected.length < targetCount && remaining.length > 0) {
+      const availableTiers = [];
+      for (const g of remaining) {
+        if (!availableTiers.includes(g.tier)) availableTiers.push(g.tier);
+      }
+      const totalWeight = availableTiers.reduce(
+        (sum, t) => sum + (SHOP_RARITY_WEIGHTS[t] || 1),
+        0,
+      );
+      let roll = rng() * totalWeight;
+      let chosenTier = availableTiers[0];
+      for (const t of availableTiers) {
+        roll -= SHOP_RARITY_WEIGHTS[t] || 1;
+        if (roll <= 0) {
+          chosenTier = t;
+          break;
+        }
+      }
+      const tierCandidates = remaining.filter((g) => g.tier === chosenTier);
+      const picked =
+        tierCandidates[Math.floor(rng() * tierCandidates.length)] || remaining[0];
+      selected.push(picked);
+      const idx = remaining.indexOf(picked);
+      if (idx !== -1) remaining.splice(idx, 1);
+    }
+
+    selected.sort(
+      (a, b) =>
+        (GEAR_TIER_ORDER[a.tier] ?? 9) - (GEAR_TIER_ORDER[b.tier] ?? 9) ||
+        a.cost - b.cost,
+    );
+    this.shopStock = selected.map((g) => g.id);
+    this.shopRunsUntilRefresh =
+      SHOP_MIN_REFRESH_RUNS +
+      Math.floor(
+        rng() * (SHOP_MAX_REFRESH_RUNS - SHOP_MIN_REFRESH_RUNS + 1),
+      );
+    return {
+      stock: [...this.shopStock],
+      runsUntilRefresh: this.shopRunsUntilRefresh,
+    };
+  }
+
+  getShopStockDefs() {
+    return this.shopStock
+      .map((id) => this.getKineticGearDef(id))
+      .filter(Boolean);
+  }
+
+  recordRunCompleted(rng = Math.random) {
+    this.runsCompleted += 1;
+    this.shopRunsUntilRefresh = Math.max(0, this.shopRunsUntilRefresh - 1);
+    if (this.shopRunsUntilRefresh <= 0) {
+      this.refreshShopStock(rng);
+      this.shopJustRefreshed = true;
+      return {
+        refreshed: true,
+        runsUntilRefresh: this.shopRunsUntilRefresh,
+        stock: [...this.shopStock],
+      };
+    }
+    return {
+      refreshed: false,
+      runsUntilRefresh: this.shopRunsUntilRefresh,
+      stock: [...this.shopStock],
+    };
+  }
+
   buyKineticGear(id, economy) {
     const def = this.getKineticGearDef(id);
     if (!def) return { ok: false, reason: "invalid" };
     if (this.ownedGear.has(id)) return { ok: false, reason: "owned", def };
+    if (!this.shopStock.includes(id)) {
+      return { ok: false, reason: "not_in_stock", def };
+    }
     if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
     this.ownedGear.add(id);
     this.equippedGear[def.slot] = def.id;

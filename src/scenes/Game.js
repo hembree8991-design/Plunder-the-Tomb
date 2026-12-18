@@ -564,6 +564,7 @@ export class Game {
     this.sound.extract();
     const banked = this.inventory.bankSatchel();
     this.divesCompleted += 1;
+    const shopRes = this.inventory.recordRunCompleted();
 
     this._fadeTransition(() => {
       this.mode = "SURFACE";
@@ -584,7 +585,7 @@ export class Game {
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
-      this.modals.openExtractionSummary(banked, this.divesCompleted);
+      this.modals.openExtractionSummary(banked, this.divesCompleted, shopRes.refreshed);
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
@@ -593,6 +594,7 @@ export class Game {
     this.diveTimer.stop();
     this.sound.death();
     const lost = this.inventory.loseSatchel();
+    const shopRes = this.inventory.recordRunCompleted();
 
     this._fadeTransition(() => {
       this.mode = "SURFACE";
@@ -613,7 +615,7 @@ export class Game {
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
-      this.modals.openExpeditionLost(lost);
+      this.modals.openExpeditionLost(lost, shopRes.refreshed);
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
@@ -663,22 +665,22 @@ export class Game {
         return;
       }
       if (this.input.gpJustPressed("tabPrev")) {
-        this.modals.setInventoryTab("items");
+        this.modals.cycleInventoryTab(-1);
         return;
       }
       if (this.input.gpJustPressed("tabNext")) {
-        this.modals.setInventoryTab("gear");
+        this.modals.cycleInventoryTab(1);
         return;
       }
     }
 
     if (this.modals.activeType === "market") {
       if (this.input.gpJustPressed("tabPrev")) {
-        this.modals.setMarketTab("sell");
+        this.modals.cycleMarketTab(-1);
         return;
       }
       if (this.input.gpJustPressed("tabNext")) {
-        this.modals.setMarketTab("buy");
+        this.modals.cycleMarketTab(1);
         return;
       }
       if (this.input.gpJustPressed("attack")) {

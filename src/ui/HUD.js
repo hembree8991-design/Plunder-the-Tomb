@@ -92,7 +92,8 @@ export class HUD {
     const idActiveFlag = inventory.identifyJob ? 1 : 0;
     const exActiveFlag = inventory.exorciseJob ? 1 : 0;
     const eqKey = Object.values(inventory.equippedGear || {}).join(",");
-    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${idActiveFlag}|${inventory.curseQueue.length}|${exActiveFlag}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${inputMode}`;
+    const refreshedFlag = inventory.shopJustRefreshed ? 1 : 0;
+    const sig = `${mode}|${zone}|${player.hp}/${player.maxHp}|${player.shells}/${player.maxShells}/${reloadingFlag}|${economy.gold}|${inventory.consumables.flare}|${inventory.consumables.grapple}|${pedestalIds}|${muted}|${inventory.satchel.length}|${inventory.dirtyVault.length}|${cleaningCount}|${inventory.unknownChest.length}|${idActiveFlag}|${inventory.curseQueue.length}|${exActiveFlag}|${inventory.revealedVault.length}|${inventory.cabinet.length}|${inventory.ownedGear.size}|${eqKey}|${refreshedFlag}|${inputMode}`;
 
     if (sig === this._lastSig) return;
     this._lastSig = sig;
@@ -135,12 +136,17 @@ export class HUD {
       this.invBadge.style.display = "none";
     }
 
-    // Active pedestal buffs
+    // Active pedestal buffs (capped at 4 with overflow summary — zero scrollbars)
     const activeBuffs = inventory.pedestals.filter(Boolean);
     if (activeBuffs.length > 0) {
-      this.buffsEl.innerHTML = `<div class="buffs-pill">${activeBuffs
+      const shown = activeBuffs.slice(0, 4);
+      const moreLine =
+        activeBuffs.length > 4
+          ? `<span class="buff-more">+${activeBuffs.length - 4} more [I]</span>`
+          : "";
+      this.buffsEl.innerHTML = `<div class="buffs-pill">${shown
         .map((r) => `<span>✦ ${r.boostLabel}</span>`)
-        .join("")}</div>`;
+        .join("")}${moreLine}</div>`;
     } else {
       this.buffsEl.innerHTML = "";
     }
@@ -165,10 +171,15 @@ export class HUD {
               : exTotal > 0
                 ? ` (${exTotal} cursed)`
                 : "";
-      const marketExtra =
-        inventory.revealedVault.length > 0
-          ? ` (${inventory.revealedVault.length} sellable)`
-          : "";
+      const sellCount = inventory.revealedVault.length;
+      let marketExtra = "";
+      if (sellCount > 0 && inventory.shopJustRefreshed) {
+        marketExtra = ` (${sellCount} sellable • NEW!)`;
+      } else if (sellCount > 0) {
+        marketExtra = ` (${sellCount} sellable)`;
+      } else if (inventory.shopJustRefreshed) {
+        marketExtra = " (NEW!)";
+      }
       this.bottomCenterEl.innerHTML = `
         <div class="surface-compass">
           <span class="compass-seg ${zone === "COMPOUND" ? "active" : ""}">← Compound${compoundExtra}</span>
