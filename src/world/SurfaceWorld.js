@@ -159,11 +159,6 @@ export class SurfaceWorld {
       { id: "market_sell", x: 3058, y: this.groundY },
       { id: "market_buy", x: 3462, y: this.groundY },
     ];
-
-    this.signposts = [
-      { x: 1705, textLeft: "← COMPOUND", textRight: "PYRAMID →" },
-      { x: 2775, textLeft: "← PYRAMID", textRight: "CAIRO MARKET →" },
-    ];
   }
 
   getInteractableById(id) {

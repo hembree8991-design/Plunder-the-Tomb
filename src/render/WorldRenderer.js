@@ -127,8 +127,8 @@ export class WorldRenderer {
     ctx.fillStyle = "#c9a875";
     ctx.beginPath();
     ctx.moveTo(0, gY);
-    for (let x = 0; x <= surface.width; x += 120) {
-      const y = gY - 26 - Math.sin(x * 0.004) * 20 - Math.cos(x * 0.009) * 10;
+    for (let x = 0; x <= surface.width; x += 40) {
+      const y = gY - 58 - Math.sin(x * 0.004) * 14 - Math.cos(x * 0.009) * 6;
       ctx.lineTo(x, y);
     }
     ctx.lineTo(surface.width, gY);
@@ -215,11 +215,6 @@ export class WorldRenderer {
     // Right: Cairo Town Market
     this._drawTownMarket(ctx, gY, time, surface);
 
-    // Signposts
-    for (const sign of surface.signposts) {
-      this._drawSignpost(ctx, sign.x, gY, sign.textLeft, sign.textRight);
-    }
-
     // World boundary walls (left tracks milestone-unlocked Compound start)
     const leftWallX = Math.max(0, (surface.getMinWalkX?.() ?? 48) - 48);
     ctx.fillStyle = PALETTE.surfaceSandDark;
@@ -275,12 +270,6 @@ export class WorldRenderer {
       ctx.lineWidth = 2.5;
       ctx.fillRect(c.left, gY - 210, c.width, 210);
       ctx.strokeRect(c.left, gY - 210, c.width, 210);
-    }
-
-    // Small stall header plates along the Compound beam
-    for (const bay of surface?.compoundBays || []) {
-      if (bay.x < minWalkX) continue;
-      this._drawStationBadge(ctx, bay.x, gY - 166, bay.title, "#d4b483");
     }
 
     // Live mounted relics floating in the Display Museum bay
@@ -400,7 +389,6 @@ export class WorldRenderer {
     const pyrImg = this.atlas?.getImage("pyramid");
     if (pyrImg) {
       ctx.drawImage(pyrImg, x - p.width * 0.5, gY - p.height, p.width, p.height);
-      this._drawStationBadge(ctx, x, gY - 164, "STRATUM 1: OUTER SAND", PALETTE.gold);
       return;
     }
 
@@ -435,17 +423,10 @@ export class WorldRenderer {
     // Twin flickering braziers
     this._drawBrazier(ctx, x - 74, gY - 24, time);
     this._drawBrazier(ctx, x + 74, gY - 24, time + 1.5);
-
-    ctx.fillStyle = PALETTE.gold;
-    ctx.font = "bold 13px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.fillText("STRATUM 1: OUTER SAND", x, gY - 180);
   }
 
   _drawTownMarket(ctx, gY, time, surface) {
     const m = surface?.market || { centerX: 3260, width: 640, height: 226 };
-    const sellX = surface?.getInteractableById?.("market_sell")?.x ?? 3058;
-    const buyX = surface?.getInteractableById?.("market_buy")?.x ?? 3462;
     const marketImg = this.atlas?.getImage("market");
     if (marketImg) {
       ctx.drawImage(
@@ -455,8 +436,6 @@ export class WorldRenderer {
         m.width,
         m.height,
       );
-      this._drawStationBadge(ctx, sellX, gY - 134, "ANTIQUITIES BUYER", PALETTE.gold);
-      this._drawStationBadge(ctx, buyX, gY - 134, "OUTFITTER", PALETTE.gold);
       return;
     }
 
@@ -483,10 +462,6 @@ export class WorldRenderer {
       ctx.fill();
       ctx.stroke();
     }
-    ctx.fillStyle = PALETTE.gold;
-    ctx.font = "bold 12px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.fillText("ANTIQUITIES BUYER", 2840, gY - 132);
 
     // Expedition Outfitter Stall (x = 3040)
     ctx.fillStyle = PALETTE.surfaceSandDark;
@@ -508,8 +483,6 @@ export class WorldRenderer {
       ctx.fill();
       ctx.stroke();
     }
-    ctx.fillStyle = PALETTE.gold;
-    ctx.fillText("EXPEDITION OUTFITTER", 3040, gY - 138);
 
     // Hanging market lanterns
     for (const lx of [2774, 2906, 2970, 3110]) {
@@ -532,23 +505,6 @@ export class WorldRenderer {
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y, w, h);
-  }
-
-  _drawSignpost(ctx, x, gY, leftText, rightText) {
-    ctx.fillStyle = PALETTE.mahogany;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2;
-    ctx.fillRect(x - 4, gY - 68, 8, 68);
-    ctx.strokeRect(x - 4, gY - 68, 8, 68);
-
-    ctx.fillStyle = PALETTE.surfaceSand;
-    ctx.fillRect(x - 74, gY - 64, 148, 22);
-    ctx.strokeRect(x - 74, gY - 64, 148, 22);
-
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = "bold 10px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${leftText}  |  ${rightText}`, x, gY - 49);
   }
 
   renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity, inputMode = "keyboard") {
