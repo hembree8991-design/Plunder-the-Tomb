@@ -1110,19 +1110,28 @@ export class Modals {
     });
   }
 
-  openExtractionSummary(bankedList, divesCompleted, shopRefreshed = false) {
+  openExtractionSummary(
+    bankedList,
+    divesCompleted,
+    shopRefreshed = false,
+    killBonus = null,
+  ) {
     this.activeType = "summary";
     this.locked = true;
     this._summaryPage = 0;
-    this._summaryData = { bankedList, divesCompleted, shopRefreshed };
+    this._summaryData = { bankedList, divesCompleted, shopRefreshed, killBonus };
     this._renderExtractionSummary();
   }
 
   _renderExtractionSummary() {
-    const { bankedList, divesCompleted, shopRefreshed } = this._summaryData;
+    const { bankedList, divesCompleted, shopRefreshed, killBonus } = this._summaryData;
+    const killBanner =
+      killBonus && killBonus.kills > 0
+        ? `<div class="summary-kill-bonus">⚔ <b>${killBonus.kills}</b> ${killBonus.kills === 1 ? "enemy" : "enemies"} slain &rarr; <b>+${Math.round(killBonus.upgradeChance * 100)}%</b> rarity upgrade chance${killBonus.upgradedCount > 0 ? ` &bull; <span class="badge-gold">✦ ${killBonus.upgradedCount} upgraded!</span>` : ""}</div>`
+        : "";
     let body = "";
     if (bankedList.length === 0) {
-      body = `<p class="muted">You escaped empty-handed, but alive to dive again.</p>`;
+      body = `${killBanner}<p class="muted">You escaped empty-handed, but alive to dive again.</p>`;
     } else {
       const paged = this._paginate(bankedList, this._summaryPage, 12);
       this._summaryPage = paged.page;
@@ -1144,15 +1153,18 @@ export class Modals {
                 : r.rarity === "gilded"
                   ? "Gilded Find"
                   : "Dirty Relic";
+          const upTag = r.upgradedFrom
+            ? `<span class="chip-up-tag">↑ ${r.upgradedFrom}</span>`
+            : "";
           return `
-            <div class="summary-chip ${chipCls}">
+            <div class="summary-chip ${chipCls} ${r.upgradedFrom ? "chip-upgraded" : ""}">
               ${getRelicIconSvg(r.defId, { state: "dirty", size: 32 })}
-              <span>${label}</span>
+              <span>${label}${upTag}</span>
             </div>
           `;
         })
         .join("");
-      body = `<div class="console-grid-4">${chips}</div>${this._pagerHtml(paged.page, paged.totalPages, "summary-page")}`;
+      body = `${killBanner}<div class="console-grid-4">${chips}</div>${this._pagerHtml(paged.page, paged.totalPages, "summary-page")}`;
     }
 
     const restockNote = shopRefreshed

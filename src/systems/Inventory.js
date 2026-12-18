@@ -1,5 +1,9 @@
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3 };
+const NEXT_RARITY = { common: "gilded", gilded: "royal", royal: "mythic" };
+
+export const KILL_RARITY_PER_KILL = 0.03;
+export const KILL_RARITY_MAX = 0.60;
 
 export const SHOP_STOCK_SIZE = 4;
 export const SHOP_MIN_REFRESH_RUNS = 2;
@@ -301,6 +305,50 @@ export class Inventory {
     if (index < 0 || index >= this.satchel.length) return null;
     const [removed] = this.satchel.splice(index, 1);
     return removed;
+  }
+
+  getKillRarityChance(kills = 0) {
+    return Math.min(KILL_RARITY_MAX, Math.max(0, kills) * KILL_RARITY_PER_KILL);
+  }
+
+  applyKillRarityBonus(kills = 0, stratumId = "outer_sand", rng = Math.random) {
+    const upgradeChance = this.getKillRarityChance(kills);
+    if (upgradeChance <= 0 || this.satchel.length === 0) {
+      return { kills, upgradeChance, upgradedCount: 0 };
+    }
+
+    const stratumDef = this.getStratumDef(stratumId);
+    let pool = this.relicsData.relics.filter(
+      (r) => r.stratum === stratumDef.index,
+    );
+    if (pool.length === 0) {
+      pool = this.relicsData.relics.filter((r) => r.stratum === 1);
+    }
+
+    let upgradedCount = 0;
+    for (let i = 0; i < this.satchel.length; i++) {
+      const item = this.satchel[i];
+      const nextRarity = NEXT_RARITY[item.rarity];
+      if (!nextRarity || rng() >= upgradeChance) continue;
+
+      const candidates = pool.filter((r) => r.rarity === nextRarity);
+      if (candidates.length === 0) continue;
+
+      const def = candidates[Math.floor(rng() * candidates.length)];
+      const upgraded = this.createRelicInstance(def, stratumDef, rng);
+      if (item.cursed) {
+        upgraded.cursed = true;
+        upgraded.curseId = item.curseId;
+        upgraded.curseName = item.curseName;
+        upgraded.curseSeverity = item.curseSeverity;
+        upgraded.curseDescription = item.curseDescription;
+      }
+      upgraded.upgradedFrom = item.rarity;
+      this.satchel[i] = upgraded;
+      upgradedCount += 1;
+    }
+
+    return { kills, upgradeChance, upgradedCount };
   }
 
   bankSatchel() {

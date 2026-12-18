@@ -69,6 +69,7 @@ export class Game {
     this.tomb = null;
     this.mode = "SURFACE";
     this.divesCompleted = 0;
+    this.diveKills = 0;
 
     this.player = new Player(this.surface.spawnX, this.surface.groundY);
     this.scarabs = [];
@@ -228,6 +229,9 @@ export class Game {
       player: this.player,
       inventory: this.inventory,
       showBuffs: this.settings.showBuffs !== false,
+      mode: this.mode,
+      diveKills: this.diveKills,
+      killRarityChance: this.inventory.getKillRarityChance(this.diveKills),
     });
   }
 
@@ -269,6 +273,9 @@ export class Game {
 
   _onEnemyKilled(s) {
     this.sound.enemyDie();
+    if (this.mode === "TOMB") {
+      this.diveKills += 1;
+    }
     const burstColor = s.isElite
       ? PALETTE.gold
       : s.kind === "scorpion" || s.kind === "snake"
@@ -368,6 +375,7 @@ export class Game {
           });
         }
       }
+      this._syncHud();
     }
   }
 
@@ -587,6 +595,7 @@ export class Game {
   _enterTomb() {
     this._fadeTransition(() => {
       this.mode = "TOMB";
+      this.diveKills = 0;
       const stratumDef = this.inventory.getSelectedStratumDef();
       const baseTimer = this.inventory.getStratumDef("outer_sand").hiddenTimer;
       this.tomb = TombGenerator.generate({
@@ -652,7 +661,11 @@ export class Game {
   _extractFromTomb() {
     this.diveTimer.stop();
     this.sound.extract();
+    const kills = this.diveKills || 0;
+    const stratumId = this.tomb?.stratum === 2 ? "flooded_vaults" : "outer_sand";
+    const killBonus = this.inventory.applyKillRarityBonus(kills, stratumId);
     const banked = this.inventory.bankSatchel();
+    this.diveKills = 0;
     this.divesCompleted += 1;
     const shopRes = this.inventory.recordRunCompleted();
 
@@ -675,7 +688,12 @@ export class Game {
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
       this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
-      this.modals.openExtractionSummary(banked, this.divesCompleted, shopRes.refreshed);
+      this.modals.openExtractionSummary(
+        banked,
+        this.divesCompleted,
+        shopRes.refreshed,
+        killBonus,
+      );
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
@@ -683,6 +701,7 @@ export class Game {
   _failTombRun() {
     this.diveTimer.stop();
     this.sound.death();
+    this.diveKills = 0;
     const lost = this.inventory.loseSatchel();
     const shopRes = this.inventory.recordRunCompleted();
 

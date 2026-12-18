@@ -1306,6 +1306,42 @@ body,
   background: rgba(10, 62, 74, 0.92);
 }
 
+.hud-status-kills {
+  color: #f8dc81;
+  border-color: var(--gold);
+  background: rgba(58, 32, 18, 0.92);
+}
+
+.summary-kill-bonus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #f9ecd2;
+  background: rgba(74, 37, 24, 0.72);
+  border: 1.5px solid var(--gold);
+}
+
+.chip-upgraded {
+  box-shadow: 0 0 0 1.5px rgba(242, 201, 76, 0.8), 0 0 10px rgba(242, 201, 76, 0.25);
+}
+
+.chip-up-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #1e1610;
+  background: var(--gold);
+}
+
 .hud-status-bar {
   margin-top: 3px;
   height: 3px;
