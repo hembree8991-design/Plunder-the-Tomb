@@ -26,6 +26,9 @@ export class TileMap {
   set(tx, ty, tileId) {
     if (!this.inBounds(tx, ty)) return;
     const idx = this.index(tx, ty);
+    // changeLog is attached by WorldRenderer once the map is on screen; it lets
+    // the cached tile layer re-bake just the chunks a runtime edit touches.
+    if (this.changeLog && this.tiles[idx] !== tileId) this.changeLog.push(idx);
     this.tiles[idx] = tileId;
   }
 

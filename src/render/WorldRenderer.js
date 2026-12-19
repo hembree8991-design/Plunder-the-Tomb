@@ -1355,8 +1355,6 @@ export class WorldRenderer {
   renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity, inputMode = "keyboard") {
     // Fully lit, high-readability backdrop (NO darkness mask!)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
-    ctx.fillStyle = PALETTE.tombBg;
-    ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
 
     const isStage2 = tomb.stratum === 2;
     const isStage3 = tomb.stratum === 3;
@@ -1369,29 +1367,32 @@ export class WorldRenderer {
         ? this.atlas?.getStage2BgPattern(ctx)
         : this.atlas?.getPyramidBgPattern(ctx);
     if (bgPat && bgImg) {
-      ctx.save();
+      // PERF: the mural backdrop used to be a scaled, filtered pattern fill over a
+      // rect much larger than the screen, followed by a full-screen veil fill —
+      // the single most expensive thing drawn each frame. We now pre-scale the
+      // mural to device pixels with the veil already composited in (the mural is
+      // opaque, so the result is identical) and blit it 1:1 at integer offsets.
+      // The opaque backdrop fully covers the old solid tombBg fill, so that fill
+      // is only needed in the fallback path below.
       const pScale = isStage3 ? 0.68 : isStage2 ? 0.68 : 0.62;
-      const tw = bgImg.width || 1024;
-      const th = bgImg.height || 576;
-      const offX = -((camera.x * 0.42) % (tw * pScale));
-      const offY = -((camera.y * 0.42) % (th * pScale));
-      ctx.translate(offX, offY);
-      ctx.scale(pScale, pScale);
-      ctx.fillStyle = bgPat;
-      ctx.fillRect(
-        -offX / pScale - tw,
-        -offY / pScale - th,
-        camera.viewWidth / pScale + tw * 2,
-        camera.viewHeight / pScale + th * 2,
-      );
-      ctx.restore();
-
-      // Subtle dark veil so carved murals stay rich while player/loot/walls pop cleanly
-      ctx.fillStyle = isStage3
+      const veil = isStage3
         ? "rgba(22, 16, 12, 0.50)"
         : isStage2
           ? "rgba(16, 20, 26, 0.50)"
           : "rgba(22, 24, 30, 0.56)";
+      const bg = this._getTombBgTile(ctx, bgImg, pScale, veil, camera.dpr);
+      // Same 0.42x parallax as before, expressed in device pixels and wrapped on
+      // the (integer) device-pixel tile size so the pattern never seams.
+      const devX = -Math.round((camera.x * 0.42 * camera.dpr) % bg.w);
+      const devY = -Math.round((camera.y * 0.42 * camera.dpr) % bg.h);
+      const devW = Math.ceil(camera.viewWidth * camera.dpr);
+      const devH = Math.ceil(camera.viewHeight * camera.dpr);
+      ctx.setTransform(1, 0, 0, 1, devX, devY);
+      ctx.fillStyle = bg.pattern;
+      ctx.fillRect(-devX, -devY, devW, devH);
+      ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+    } else {
+      ctx.fillStyle = PALETTE.tombBg;
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     }
 
@@ -1505,7 +1506,242 @@ export class WorldRenderer {
     // Extraction Rope & Sunlight Beam
     this._drawExtractionRope(ctx, tomb.extractionRope, time);
 
-    // Tiles
+    // Tiles (PERF: baked into cached device-resolution chunks instead of
+    // re-issuing thousands of fillRect/strokeRect calls every frame)
+    this._drawTilesCached(ctx, camera, map, rect, isStage2, isStage3);
+
+    // Stackable animated Water Pits (Stage 2 replacement for spikes)
+    this._drawWaterPits(ctx, tomb, rect, time);
+
+    // Color-coded parallel wall & corner trims at tomb room entrances
+    this._drawRoomEntranceTrims(ctx, tomb, rect, time);
+
+    // Red-telegraphed Arrow Traps / Wave Sluice Traps
+    this._drawArrowTraps(ctx, tomb.arrowTraps || [], rect, time);
+
+    // Room status badges
+    for (const fr of tomb.fightRooms) {
+      if (fr.locked && !fr.cleared) {
+        this._drawStationBadge(
+          ctx,
+          fr.x + fr.w * 0.5,
+          fr.y + 30,
+          "LOCKED — CLEAR ENEMIES",
+          PALETTE.crimsonVelvetBright,
+        );
+      }
+    }
+
+    if (nearestInteractable) {
+      this._drawPrompt(
+        ctx,
+        nearestInteractable.x,
+        nearestInteractable.y - 44,
+        `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
+        time,
+      );
+    }
+
+    // Subtle outer-edge dread vignette & floating violet/emerald motes when hidden timer escalates
+    // (Never darkens the center playfield!)
+    if (dreadIntensity > 0) {
+      ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
+      const vW = camera.viewWidth;
+      const vH = camera.viewHeight;
+      const cx = vW * 0.5;
+      const cy = vH * 0.5;
+      const maxR = Math.hypot(cx, cy);
+      const vig = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
+      vig.addColorStop(0, "rgba(142, 68, 173, 0)");
+      vig.addColorStop(1, `rgba(142, 68, 173, ${(0.28 * dreadIntensity).toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, vW, vH);
+
+      const moteCount = Math.floor(8 + dreadIntensity * 14);
+      for (let i = 0; i < moteCount; i++) {
+        const mx = ((Math.sin(time * 0.7 + i * 2.17) * 0.5 + 0.5) * vW);
+        const my = ((Math.cos(time * 0.55 + i * 1.63) * 0.5 + 0.5) * vH);
+        ctx.fillStyle = i % 2 === 0 ? "rgba(142, 68, 173, 0.45)" : "rgba(46, 204, 113, 0.4)";
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.5 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Pre-scaled (device-resolution) mural tile with the dark veil baked in, wrapped
+  // in a repeat pattern. Rebuilt only when the stage image, scale or DPR changes.
+  _getTombBgTile(ctx, img, pScale, veil, dpr) {
+    const c = this._tombBgCache;
+    if (c && c.img === img && c.pScale === pScale && c.dpr === dpr && c.ctx === ctx) {
+      return c;
+    }
+    const w = Math.max(1, Math.round((img.width || 1024) * pScale * dpr));
+    const h = Math.max(1, Math.round((img.height || 576) * pScale * dpr));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext("2d");
+    g.drawImage(img, 0, 0, w, h);
+    g.fillStyle = veil;
+    g.fillRect(0, 0, w, h);
+    this._tombBgCache = { img, pScale, dpr, ctx, w, h, pattern: ctx.createPattern(canvas, "repeat") };
+    return this._tombBgCache;
+  }
+
+  // PERF: The tile layer is static apart from the rare fight-room door toggle, yet
+  // it used to cost ~2 draw calls per visible tile (thousands per frame). It is now
+  // rendered once into chunk canvases at device resolution and blitted 1:1.
+  //
+  // To stay pixel-identical to the old pass, the tile layer is anchored to the
+  // world origin snapped to a whole device pixel, every device pixel column/row
+  // belongs to exactly one chunk, and each chunk also redraws its neighbouring
+  // tiles (in the same row-major order) so overhanging strokes still overlap
+  // exactly like before.
+  _drawTilesCached(ctx, camera, map, rect, isStage2, isStage3) {
+    const CHUNK_TILES = 8;
+    const chunkWorld = CHUNK_TILES * TILE;
+    const scale = camera.zoom * camera.dpr;
+    const portReady = isStage2 || isStage3 ? 0 : this.atlas?.getImage("prop_portcullis") ? 1 : 0;
+    const key = `${scale}|${isStage2 ? 2 : isStage3 ? 3 : 1}|${portReady}`;
+
+    let cache = this._tileCache;
+    if (!cache || cache.map !== map || cache.key !== key) {
+      if (cache) this._releaseTileChunks(cache);
+      map.changeLog = map.changeLog || [];
+      cache = this._tileCache = {
+        map,
+        key,
+        chunks: new Map(),
+        logPos: map.changeLog.length,
+        frame: 0,
+        pool: cache?.pool || [],
+      };
+    }
+    cache.frame++;
+
+    // Invalidate chunks touched by runtime tile edits (tile + its neighbours).
+    const log = map.changeLog;
+    if (log && cache.logPos < log.length) {
+      for (let i = cache.logPos; i < log.length; i++) {
+        const idx = log[i];
+        const tx = idx % map.width;
+        const ty = (idx - tx) / map.width;
+        for (let ny = ty - 1; ny <= ty + 1; ny++) {
+          for (let nx = tx - 1; nx <= tx + 1; nx++) {
+            const k = `${Math.floor(nx / CHUNK_TILES)},${Math.floor(ny / CHUNK_TILES)}`;
+            const ch = cache.chunks.get(k);
+            if (ch) {
+              if (ch.canvas) cache.pool.push(ch.canvas);
+              cache.chunks.delete(k);
+            }
+          }
+        }
+      }
+      cache.logPos = log.length;
+    }
+
+    // Device-space position of world (0,0), matching Camera.applyTransform.
+    const originX = Math.round(
+      camera.dpr * (camera.viewWidth * 0.5 + camera.shakeOffsetX) - scale * camera.x,
+    );
+    const originY = Math.round(
+      camera.dpr * (camera.viewHeight * 0.5 + camera.shakeOffsetY) - scale * camera.y,
+    );
+
+    const maxCx = Math.ceil(map.width / CHUNK_TILES) - 1;
+    const maxCy = Math.ceil(map.height / CHUNK_TILES) - 1;
+    const cx0 = Math.max(0, Math.floor(rect.left / chunkWorld));
+    const cx1 = Math.min(maxCx, Math.floor(rect.right / chunkWorld));
+    const cy0 = Math.max(0, Math.floor(rect.top / chunkWorld));
+    const cy1 = Math.min(maxCy, Math.floor(rect.bottom / chunkWorld));
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const k = `${cx},${cy}`;
+        let ch = cache.chunks.get(k);
+        if (!ch) {
+          ch = this._bakeTileChunk(cache, map, cx, cy, CHUNK_TILES, scale, isStage2, isStage3);
+          cache.chunks.set(k, ch);
+        }
+        ch.lastUsed = cache.frame;
+        if (ch.empty) continue;
+        ctx.drawImage(ch.canvas, originX + ch.x0, originY + ch.y0);
+      }
+    }
+    ctx.restore();
+
+    // Evict chunks that have been off-screen for a while.
+    if (cache.frame % 60 === 0) {
+      for (const [k, ch] of cache.chunks) {
+        if (cache.frame - ch.lastUsed > 240) {
+          if (ch.canvas) cache.pool.push(ch.canvas);
+          cache.chunks.delete(k);
+        }
+      }
+      if (cache.pool.length > 24) cache.pool.length = 24;
+    }
+  }
+
+  _bakeTileChunk(cache, map, cx, cy, chunkTiles, scale, isStage2, isStage3) {
+    const chunkWorld = chunkTiles * TILE;
+    const x0 = Math.floor(cx * chunkWorld * scale);
+    const x1 = Math.floor((cx + 1) * chunkWorld * scale);
+    const y0 = Math.floor(cy * chunkWorld * scale);
+    const y1 = Math.floor((cy + 1) * chunkWorld * scale);
+
+    const tx0 = cx * chunkTiles;
+    const ty0 = cy * chunkTiles;
+    // Skip allocating a canvas for chunks with no visible tiles nearby.
+    let any = false;
+    for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(map.height - 1, ty0 + chunkTiles) && !any; ty++) {
+      for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(map.width - 1, tx0 + chunkTiles); tx++) {
+        const t = map.get(tx, ty);
+        if (t !== TILES.EMPTY && t !== TILES.WATER_PIT) {
+          any = true;
+          break;
+        }
+      }
+    }
+    if (!any) return { empty: true, canvas: null, x0, y0, lastUsed: 0 };
+
+    const w = Math.max(1, x1 - x0);
+    const h = Math.max(1, y1 - y0);
+    const canvas = cache.pool.pop() || document.createElement("canvas");
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const g = canvas.getContext("2d");
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.setTransform(scale, 0, 0, scale, -x0, -y0);
+    this._drawTileRange(
+      g,
+      map,
+      Math.max(0, tx0 - 1),
+      Math.min(map.width - 1, tx0 + chunkTiles),
+      Math.max(0, ty0 - 1),
+      Math.min(map.height - 1, ty0 + chunkTiles),
+      isStage2,
+      isStage3,
+    );
+    return { empty: false, canvas, x0, y0, lastUsed: 0 };
+  }
+
+  _releaseTileChunks(cache) {
+    for (const ch of cache.chunks.values()) {
+      if (ch.canvas) cache.pool.push(ch.canvas);
+    }
+    cache.chunks.clear();
+    if (cache.pool.length > 24) cache.pool.length = 24;
+  }
+
+  // Draws every non-empty tile in [startTx..endTx] x [startTy..endTy] in row-major
+  // order (identical drawing code to the original per-frame tile pass).
+  _drawTileRange(ctx, map, startTx, endTx, startTy, endTy, isStage2, isStage3) {
     for (let ty = startTy; ty <= endTy; ty++) {
       for (let tx = startTx; tx <= endTx; tx++) {
         const t = map.get(tx, ty);
@@ -1630,64 +1866,6 @@ export class WorldRenderer {
             }
           }
         }
-      }
-    }
-
-    // Stackable animated Water Pits (Stage 2 replacement for spikes)
-    this._drawWaterPits(ctx, tomb, rect, time);
-
-    // Color-coded parallel wall & corner trims at tomb room entrances
-    this._drawRoomEntranceTrims(ctx, tomb, rect, time);
-
-    // Red-telegraphed Arrow Traps / Wave Sluice Traps
-    this._drawArrowTraps(ctx, tomb.arrowTraps || [], rect, time);
-
-    // Room status badges
-    for (const fr of tomb.fightRooms) {
-      if (fr.locked && !fr.cleared) {
-        this._drawStationBadge(
-          ctx,
-          fr.x + fr.w * 0.5,
-          fr.y + 30,
-          "LOCKED — CLEAR ENEMIES",
-          PALETTE.crimsonVelvetBright,
-        );
-      }
-    }
-
-    if (nearestInteractable) {
-      this._drawPrompt(
-        ctx,
-        nearestInteractable.x,
-        nearestInteractable.y - 44,
-        `${inputMode === "gamepad" ? "[Y]" : "[E]"} ${nearestInteractable.label}`,
-        time,
-      );
-    }
-
-    // Subtle outer-edge dread vignette & floating violet/emerald motes when hidden timer escalates
-    // (Never darkens the center playfield!)
-    if (dreadIntensity > 0) {
-      ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
-      const vW = camera.viewWidth;
-      const vH = camera.viewHeight;
-      const cx = vW * 0.5;
-      const cy = vH * 0.5;
-      const maxR = Math.hypot(cx, cy);
-      const vig = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
-      vig.addColorStop(0, "rgba(142, 68, 173, 0)");
-      vig.addColorStop(1, `rgba(142, 68, 173, ${(0.28 * dreadIntensity).toFixed(3)})`);
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, vW, vH);
-
-      const moteCount = Math.floor(8 + dreadIntensity * 14);
-      for (let i = 0; i < moteCount; i++) {
-        const mx = ((Math.sin(time * 0.7 + i * 2.17) * 0.5 + 0.5) * vW);
-        const my = ((Math.cos(time * 0.55 + i * 1.63) * 0.5 + 0.5) * vH);
-        ctx.fillStyle = i % 2 === 0 ? "rgba(142, 68, 173, 0.45)" : "rgba(46, 204, 113, 0.4)";
-        ctx.beginPath();
-        ctx.arc(mx, my, 2.5 + (i % 3), 0, Math.PI * 2);
-        ctx.fill();
       }
     }
   }
