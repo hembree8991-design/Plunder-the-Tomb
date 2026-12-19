@@ -100,6 +100,7 @@ export class SpriteAtlas {
     this._stage2BgPatternCtx = null;
     this._stage3BgPattern = null;
     this._stage3BgPatternCtx = null;
+    this._veiledBgCache = {};
     this._flashCanvas = null;
     this._flashCtx = null;
   }
@@ -207,8 +208,27 @@ export class SpriteAtlas {
     return pat;
   }
 
+  _getVeiledBgImage(key, veilColor) {
+    const img = this.getImage(key);
+    if (!img) return null;
+    const cacheKey = `${key}|${veilColor}`;
+    const cached = this._veiledBgCache[cacheKey];
+    if (cached) return cached;
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || img.width || 1024;
+    canvas.height = img.naturalHeight || img.height || 576;
+    const g = canvas.getContext("2d");
+    // Bake the subtle dark veil into the backdrop texture once so each frame
+    // only needs a single opaque pattern fill instead of two full-screen passes.
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    g.fillStyle = veilColor;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    this._veiledBgCache[cacheKey] = canvas;
+    return canvas;
+  }
+
   getPyramidBgPattern(ctx) {
-    const img = this.getImage("pyramid_bg");
+    const img = this._getVeiledBgImage("pyramid_bg", "rgba(22, 24, 30, 0.56)");
     if (!img) return null;
     if (this._pyramidBgPattern && this._pyramidBgPatternCtx === ctx) {
       return this._pyramidBgPattern;
@@ -220,7 +240,7 @@ export class SpriteAtlas {
   }
 
   getStage2BgPattern(ctx) {
-    const img = this.getImage("stage2_bg");
+    const img = this._getVeiledBgImage("stage2_bg", "rgba(16, 20, 26, 0.50)");
     if (!img) return null;
     if (this._stage2BgPattern && this._stage2BgPatternCtx === ctx) {
       return this._stage2BgPattern;
@@ -232,7 +252,7 @@ export class SpriteAtlas {
   }
 
   getStage3BgPattern(ctx) {
-    const img = this.getImage("stage3_bg");
+    const img = this._getVeiledBgImage("stage3_bg", "rgba(22, 16, 12, 0.50)");
     if (!img) return null;
     if (this._stage3BgPattern && this._stage3BgPatternCtx === ctx) {
       return this._stage3BgPattern;

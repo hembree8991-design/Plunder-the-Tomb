@@ -90,7 +90,7 @@ function tileHash(tx, ty) {
 }
 
 const CHUNK_TILES = 16;
-const CHUNK_PX = CHUNK_TILES * TILE;
+const MAX_CACHED_CHUNKS = 64;
 const GRAIN_CHUNK_W = 512;
 
 export class WorldRenderer {
@@ -182,21 +182,47 @@ export class WorldRenderer {
 
   _renderTileChunk(tomb, cx, cy, isStage2, isStage3) {
     const map = tomb.tileMap;
-    const canvas = document.createElement("canvas");
-    canvas.width = CHUNK_PX;
-    canvas.height = CHUNK_PX;
-    const g = canvas.getContext("2d");
     const tx0 = cx * CHUNK_TILES;
     const ty0 = cy * CHUNK_TILES;
     const tx1 = Math.min(map.width - 1, tx0 + CHUNK_TILES - 1);
     const ty1 = Math.min(map.height - 1, ty0 + CHUNK_TILES - 1);
 
+    // Trim each cached chunk to the bounds of its actual solid/feature tiles.
+    // Open rooms produce no canvas at all, avoiding large transparent textures
+    // and fill-rate waste while keeping the same 1:1 world-pixel crispness.
+    let minTx = Infinity;
+    let maxTx = -Infinity;
+    let minTy = Infinity;
+    let maxTy = -Infinity;
     for (let ty = ty0; ty <= ty1; ty++) {
-      const ly = (ty - ty0) * TILE;
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = map.get(tx, ty);
         if (t === TILES.EMPTY || t === TILES.DOOR_LOCKED) continue;
-        const lx = (tx - tx0) * TILE;
+        if (tx < minTx) minTx = tx;
+        if (tx > maxTx) maxTx = tx;
+        if (ty < minTy) minTy = ty;
+        if (ty > maxTy) maxTy = ty;
+      }
+    }
+    if (minTx === Infinity) {
+      return { canvas: null, wx: 0, wy: 0, w: 0, h: 0 };
+    }
+
+    const originTx = minTx * TILE;
+    const originTy = minTy * TILE;
+    const w = (maxTx - minTx + 1) * TILE;
+    const h = (maxTy - minTy + 1) * TILE;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext("2d");
+
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      const ly = ty * TILE - originTy;
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const t = map.get(tx, ty);
+        if (t === TILES.EMPTY || t === TILES.DOOR_LOCKED) continue;
+        const lx = tx * TILE - originTx;
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
@@ -275,7 +301,7 @@ export class WorldRenderer {
         }
       }
     }
-    return canvas;
+    return { canvas, wx: originTx, wy: originTy, w, h };
   }
 
   renderSurface(ctx, surface, camera, state, nearestInteractable, time, inputMode = "keyboard") {
@@ -1576,14 +1602,6 @@ export class WorldRenderer {
         camera.viewHeight / pScale,
       );
       ctx.restore();
-
-      // Subtle dark veil so carved murals stay rich while player/loot/walls pop cleanly
-      ctx.fillStyle = isStage3
-        ? "rgba(22, 16, 12, 0.50)"
-        : isStage2
-          ? "rgba(16, 20, 26, 0.50)"
-          : "rgba(22, 24, 30, 0.56)";
-      ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     } else {
       ctx.fillStyle = PALETTE.tombBg;
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
@@ -1743,12 +1761,29 @@ export class WorldRenderer {
     for (let cy = startCy; cy <= endCy; cy++) {
       for (let cx = startCx; cx <= endCx; cx++) {
         const key = `${cx},${cy}`;
-        let chunkCanvas = this._tileChunkCache.chunks.get(key);
-        if (!chunkCanvas) {
-          chunkCanvas = this._renderTileChunk(tomb, cx, cy, isStage2, isStage3);
-          this._tileChunkCache.chunks.set(key, chunkCanvas);
+        let entry = this._tileChunkCache.chunks.get(key);
+        if (!entry) {
+          entry = this._renderTileChunk(tomb, cx, cy, isStage2, isStage3);
+          this._tileChunkCache.chunks.set(key, entry);
         }
-        ctx.drawImage(chunkCanvas, cx * CHUNK_PX, cy * CHUNK_PX);
+        if (entry.canvas) {
+          ctx.drawImage(entry.canvas, entry.wx, entry.wy);
+        }
+      }
+    }
+    // Keep cached chunk textures bounded during long traversals of the large
+    // Stage 2/3 maps so GPU/Canvas memory never grows without limit.
+    const chunkCache = this._tileChunkCache.chunks;
+    if (chunkCache.size > MAX_CACHED_CHUNKS) {
+      const visibleKeys = new Set();
+      for (let cy = startCy; cy <= endCy; cy++) {
+        for (let cx = startCx; cx <= endCx; cx++) {
+          visibleKeys.add(`${cx},${cy}`);
+        }
+      }
+      for (const key of chunkCache.keys()) {
+        if (chunkCache.size <= MAX_CACHED_CHUNKS) break;
+        if (!visibleKeys.has(key)) chunkCache.delete(key);
       }
     }
 

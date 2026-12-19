@@ -45,6 +45,13 @@ export class Game {
     this.fadeLayer = fadeLayer;
     this._needsInitialRender = true;
     this._statsCache = { key: "", value: null };
+    this._adaptiveScale = 1;
+    this._renderDpr = 1;
+    this._pendingRenderResize = false;
+    this._frameTimeEma = 0;
+    this._slowTime = 0;
+    this._fastTime = 0;
+    this._adaptiveCooldown = 0;
 
     this.input = new Input(canvas, {
       onGamepadChange: (connected) => {
@@ -182,17 +189,74 @@ export class Game {
     requestAnimationFrame((ts) => this._loop(ts));
   }
 
-  resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    this.canvas.width = Math.floor(w * dpr);
-    this.canvas.height = Math.floor(h * dpr);
+  _computeRenderDpr(width = window.innerWidth, height = window.innerHeight) {
+    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = Math.max(1, width);
+    const cssH = Math.max(1, height);
+    // Keep the backing canvas around 1080p-class fill cost even on large or
+    // high-DPI displays; adaptive scaling below can lower this further on slower GPUs.
+    const maxPixels = 2400000;
+    let dpr = rawDpr;
+    const pixels = cssW * cssH * dpr * dpr;
+    if (pixels > maxPixels) {
+      dpr *= Math.sqrt(maxPixels / pixels);
+    }
+    return Math.max(0.2, dpr * this._adaptiveScale);
+  }
+
+  _applyRenderResolution() {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const dpr = this._computeRenderDpr(w, h);
+    this._renderDpr = dpr;
+    this.canvas.width = Math.max(1, Math.floor(w * dpr));
+    this.canvas.height = Math.max(1, Math.floor(h * dpr));
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.camera.resize(w, h, this.mode, dpr);
     this._needsInitialRender = true;
+  }
+
+  resize() {
+    this._applyRenderResolution();
+  }
+
+  _updateAdaptiveResolution(rawDt) {
+    if (document.hidden || this._transitioning) return;
+    if (!(rawDt > 0) || rawDt >= 0.25) return;
+    const ms = rawDt * 1000;
+    this._frameTimeEma =
+      this._frameTimeEma > 0 ? this._frameTimeEma * 0.9 + ms * 0.1 : ms;
+    if (this._adaptiveCooldown > 0) {
+      this._adaptiveCooldown -= rawDt;
+      return;
+    }
+    if (this._frameTimeEma > 20.5) {
+      this._slowTime += rawDt;
+      this._fastTime = 0;
+    } else if (this._frameTimeEma < 10.4) {
+      this._fastTime += rawDt;
+      this._slowTime = 0;
+    } else {
+      this._slowTime = Math.max(0, this._slowTime - rawDt);
+      this._fastTime = 0;
+    }
+    if (this._slowTime > 0.7 && this._adaptiveScale > 0.5) {
+      this._adaptiveScale = Math.max(0.5, this._adaptiveScale * 0.85);
+      this._slowTime = 0;
+      this._fastTime = 0;
+      this._frameTimeEma = 0;
+      this._adaptiveCooldown = 0.35;
+      this._pendingRenderResize = true;
+    } else if (this._fastTime > 1.8 && this._adaptiveScale < 1) {
+      this._adaptiveScale = Math.min(1, this._adaptiveScale * 1.15);
+      this._slowTime = 0;
+      this._fastTime = 0;
+      this._frameTimeEma = 0;
+      this._adaptiveCooldown = 0.4;
+      this._pendingRenderResize = true;
+    }
   }
 
   _getWorldBounds() {
@@ -352,12 +416,7 @@ export class Game {
     this.fadeLayer.classList.add("fade-in");
     setTimeout(() => {
       fn();
-      this.camera.resize(
-        window.innerWidth,
-        window.innerHeight,
-        this.mode,
-        Math.min(window.devicePixelRatio || 1, 2),
-      );
+      this._applyRenderResolution();
       this.camera.snap(this.player.x, this.player.y - 40, this._getWorldBounds());
       this._syncHud();
       setTimeout(() => {
@@ -1079,6 +1138,10 @@ export class Game {
   }
 
   _loop(ts) {
+    if (this._pendingRenderResize) {
+      this._pendingRenderResize = false;
+      this._applyRenderResolution();
+    }
     const rawDt = this._lastTs ? (ts - this._lastTs) / 1000 : 0.016;
     this._lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
@@ -1145,6 +1208,7 @@ export class Game {
       this._needsInitialRender = false;
     }
     this.input.endFrame();
+    this._updateAdaptiveResolution(rawDt);
     requestAnimationFrame((next) => this._loop(next));
   }
 
@@ -3350,6 +3414,7 @@ export class Game {
       w: this.player.w - 6,
       h: this.player.bottom - this.player.top - 4,
     };
+    const viewRect = this.camera.getVisibleWorldRect();
     let touchedFlame = false;
 
     for (const g of this.tomb.flameGrates) {
@@ -3370,7 +3435,13 @@ export class Game {
         g.state = "cooldown";
       }
 
-      if (g.state === "telegraph" || g.state === "active") {
+      if (
+        (g.state === "telegraph" || g.state === "active") &&
+        g.x >= viewRect.left - 140 &&
+        g.x <= viewRect.right + 140 &&
+        g.floorY >= viewRect.top - 180 &&
+        g.floorY <= viewRect.bottom + 240
+      ) {
         g.emberTimer -= dt;
         if (g.emberTimer <= 0) {
           g.emberTimer = g.state === "active" ? 0.08 : 0.18;
@@ -3659,7 +3730,7 @@ export class Game {
   }
 
   _render() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = this._renderDpr || this.camera.dpr || 1;
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
