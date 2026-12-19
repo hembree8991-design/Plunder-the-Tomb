@@ -8,7 +8,7 @@ const audioUrl = (file) => `${ASSET_BASE}assets/audio/${file}`;
 const SFX_DEFS = {
   // Core player & UI sounds (first batches)
   ui_button: {
-    file: "moodmode-button-198922.mp3",
+    file: "select_button.mp3",
     minSilenceSec: 0.12,
     minSegSec: 0.03,
     maxSegSec: 0.25,
@@ -22,11 +22,11 @@ const SFX_DEFS = {
   },
   evacuate_rope: { file: "evacuate_rope.mp3", maxSegSec: 1.5, maxSegments: 1 },
   doublejump: { file: "doublejump.mp3", maxSegSec: 0.7, maxSegments: 1 },
-  item_pickup: { file: "item_pickup.mp3", maxSegSec: 0.8, maxSegments: 1 },
-  drop_coin: { file: "freesound_gamestudio-drop-coin-384921.mp3", maxSegSec: 1.0, maxSegments: 1 },
+  item_pickup: { file: "relic_pickup.mp3", maxSegSec: 0.8, maxSegments: 1 },
+  drop_coin: { file: "spendrecieve_gold.mp3", maxSegSec: 1.0, maxSegments: 1 },
   take_damage: { file: "take_damage.mp3", maxSegSec: 0.85, maxSegments: 1 },
   item_swing: { file: "oxidvideos-item-swing-sfx-2-409076.mp3", maxSegSec: 0.75, maxSegments: 1 },
-  swing_whoosh: { file: "jofae-swing-whoosh-110410.mp3", maxSegSec: 0.6, maxSegments: 1 },
+  swing_whoosh: { file: "grapple.mp3", maxSegSec: 0.6, maxSegments: 1 },
   enter_door: { file: "enter_door.mp3", minSilenceSec: 0.3, maxSegSec: 1.8, maxSegments: 1 },
   speed_boost: { file: "speed_boost.mp3", maxSegSec: 1.1, maxSegments: 1 },
   running: {
@@ -51,7 +51,7 @@ const SFX_DEFS = {
   croc_hiss: { file: "dragon-studio-crocodile-hissing-372480.mp3", maxSegSec: 1.2, maxSegments: 1 },
   snake_hiss: { file: "freesound_community-snake-hiss-95241.mp3", maxSegSec: 1.1, maxSegments: 1 },
   scorpion_attack: {
-    file: "yodguard-scorpion-claw-attack-1-482515.mp3",
+    file: "rcorpion_attack.mp3",
     maxSegSec: 1.0,
     maxSegments: 1,
   },
@@ -84,7 +84,7 @@ const SFX_DEFS = {
     maxSegments: 3,
   },
   bug_crawl: {
-    file: "u_xu8o84gxds-medium-bug-crawling-quickly-sound-effect-449530.mp3",
+    file: "bug_crawl.mp3",
     minSilenceSec: 0.22,
     minSegSec: 0.25,
     maxSegSec: 0.6,

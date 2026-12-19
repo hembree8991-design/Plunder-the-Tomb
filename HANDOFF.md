@@ -112,6 +112,7 @@
   - **Audio & Music (`public/assets/audio/`, 28 `.mp3` files, ~25 MB):**
     - Streaming music tracks: `titlescreen_town.mp3` (Title Screen & Cairo Hub, crossfades down when paused), `allstages.mp3` (Strata 1–3 delves), and proximity `market_crowdnoise.mp3` (fades in near the Cairo Market at `x = 3260`).
     - 25 SFX `.mp3` files auto-trimmed & sliced at runtime in `SoundFX.js` across all channels using dynamic energy scoring and peak auto-normalization: single-clip sounds (shotgun, reload, evacuate_rope, doublejump, speed_boost, pickup, coin, hurt, swings, door, stone push, splash, burn, cinematic hit, and single-clip enemies) keep ONLY the #1 largest/loudest segment (`maxSegments: 1`) and discard all quiet tails/fragments; multi-sample packs (`ui_button`, `monster_roar`, `knife_stab`, `monster_growl`, `bug_crawl`, `running`) keep only their strongest bursts. Normal jumps remain silent (only double/boost jumps play `doublejump.mp3`).
+    - **Canonical Simplified SFX Filenames:** Legacy long upload names were renamed in `public/assets/audio/` to `select_button.mp3` (`ui_button`), `relic_pickup.mp3` (`item_pickup`), `spendrecieve_gold.mp3` (`drop_coin`), `grapple.mp3` (`swing_whoosh`), `rcorpion_attack.mp3` (`scorpion_attack`), and `bug_crawl.mp3` (`bug_crawl`); `SFX_DEFS` in `SoundFX.js` points at these names.
     - Separate SFX & Music mute toggles (`icon_sound.webp` / `icon_music.webp`) and volume sliders persisted in `localStorage` (`ptt_settings`).
 - **Ignored Local-Only Master Files:**
   - `input/gemini_generated_video_51d54bc4.mp4`
