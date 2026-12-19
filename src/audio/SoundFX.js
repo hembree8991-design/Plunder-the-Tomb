@@ -452,7 +452,7 @@ export class SoundFX {
     const gNode = ctx.createGain();
     const now = ctx.currentTime;
     const norm = Math.min(3.5, 0.85 / Math.max(0.05, seg.peak || 0.5));
-    const peak = Math.max(0.0001, Math.min(1.8, gain * norm) * this.volume);
+    const peak = Math.max(0.0001, Math.min(2.4, gain * norm) * this.volume);
     const playDur = dur / playbackRate;
     const fadeIn = Math.min(0.008, playDur * 0.25);
     const fadeOut = Math.min(0.04, playDur * 0.35);
@@ -644,14 +644,14 @@ export class SoundFX {
   }
 
   shotgunBlast() {
-    if (this._playSample("shotgun", { gain: 0.62, rateJitter: 0.04 })) return;
+    if (this._playSample("shotgun", { gain: 1.25, rateJitter: 0.04 })) return;
     this._noise(0.18, 0.22, 950);
     this._noise(0.09, 0.16, 2600);
     this._tone(135, 0.18, "sine", 0.2, 38);
   }
 
   shotgunReload() {
-    if (this._playSample("shotgun_reload", { gain: 0.58 })) return;
+    if (this._playSample("shotgun_reload", { gain: 0.42 })) return;
     this._tone(420, 0.05, "square", 0.06, 620);
     this._tone(680, 0.06, "triangle", 0.07, 520, 0.08);
   }
