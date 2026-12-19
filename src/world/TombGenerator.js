@@ -78,6 +78,318 @@ function canSupportFloorProp(tileMap, tx, floorTy, wide = false) {
   return true;
 }
 
+function randomizeRoomPlatforms(r, tileMap, roomLoot, roomScarabs, attachedDoors, rng) {
+  const isNearShaft = (tx, ty) => {
+    if (
+      r.entryShaftX !== null &&
+      tx >= r.entryShaftX &&
+      tx < r.entryShaftX + 4 &&
+      ty >= r.y &&
+      ty <= r.y + 2
+    ) {
+      return true;
+    }
+    if (
+      r.exitShaftX !== null &&
+      tx >= r.exitShaftX &&
+      tx < r.exitShaftX + 4 &&
+      ty >= r.y + r.h - 2 &&
+      ty <= r.y + r.h
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isNearDoor = (tx, ty) =>
+    attachedDoors.some(
+      (d) =>
+        Math.abs(tx - d.doorX) <= 2 &&
+        ty >= d.doorY - 1 &&
+        ty <= d.doorY + d.doorH,
+    );
+
+  const canPlaceSpan = (nx0, ny, len, checkSpacing = false) => {
+    const nx1 = nx0 + len - 1;
+    if (nx0 < r.x + 1 || nx1 > r.x + r.w - 2 || ny < r.y + 2 || ny > r.y + r.h - 2) {
+      return false;
+    }
+    let airBelow = 0;
+    for (let tx = nx0; tx <= nx1; tx++) {
+      if (tileMap.get(tx, ny) !== TILES.EMPTY) return false;
+      if (tileMap.get(tx, ny - 1) !== TILES.EMPTY) return false;
+      if (tileMap.get(tx, ny - 2) === TILES.SOLID) return false;
+      if (isNearShaft(tx, ny) || isNearDoor(tx, ny)) return false;
+      if (tileMap.get(tx, ny + 1) === TILES.EMPTY) airBelow++;
+      if (checkSpacing) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (tileMap.get(tx + dx, ny + dy) === TILES.PLATFORM) return false;
+          }
+        }
+      }
+    }
+    if (airBelow < Math.ceil(len * 0.5)) return false;
+
+    // Ensure reachable by a normal jump from solid ground or another platform within 1..3 tiles below
+    let reachable = false;
+    for (let dy = 1; dy <= 3 && !reachable; dy++) {
+      const checkY = ny + dy;
+      if (checkY > r.y + r.h) break;
+      for (let tx = nx0 - 2; tx <= nx1 + 2; tx++) {
+        const t = tileMap.get(tx, checkY);
+        if (t === TILES.SOLID || t === TILES.PLATFORM) {
+          reachable = true;
+          break;
+        }
+      }
+    }
+    return reachable;
+  };
+
+  // Pass A: collect contiguous platform spans and perturb them
+  const spans = [];
+  for (let ty = r.y + 1; ty < r.y + r.h - 1; ty++) {
+    let start = -1;
+    for (let tx = r.x; tx <= r.x + r.w; tx++) {
+      const isPlat = tx < r.x + r.w && tileMap.get(tx, ty) === TILES.PLATFORM;
+      if (isPlat && start === -1) {
+        start = tx;
+      } else if (!isPlat && start !== -1) {
+        spans.push({ ty, x0: start, x1: tx - 1, len: tx - start });
+        start = -1;
+      }
+    }
+  }
+
+  // Track entities resting on each span before moving
+  const spanAttachments = spans.map((sp) => {
+    const loot = roomLoot.filter((l) => {
+      const ltx = Math.floor(l.x / TILE);
+      const lty = Math.floor((l.y - 1) / TILE);
+      return lty === sp.ty - 1 && ltx >= sp.x0 && ltx <= sp.x1;
+    });
+    const enemies = roomScarabs.filter((e) => {
+      const etx = Math.floor(e.x / TILE);
+      const ety = Math.floor((e.y - 1) / TILE);
+      return ety === sp.ty - 1 && etx >= sp.x0 && etx <= sp.x1;
+    });
+    return { sp, loot, enemies };
+  });
+
+  const shuffledIndices = shuffle(
+    spans.map((_, idx) => idx),
+    rng,
+  );
+  const dxs = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  const dys = [-1, 0, 1];
+  const dLens = [-1, 0, 1];
+
+  for (const idx of shuffledIndices) {
+    const { sp, loot, enemies } = spanAttachments[idx];
+    for (let tx = sp.x0; tx <= sp.x1; tx++) {
+      tileMap.set(tx, sp.ty, TILES.EMPTY);
+    }
+
+    const candidates = [];
+    for (const dx of dxs) {
+      for (const dy of dys) {
+        for (const dLen of dLens) {
+          if (dx === 0 && dy === 0 && dLen === 0) continue;
+          const newLen = Math.max(2, sp.len + dLen);
+          candidates.push({ nx0: sp.x0 + dx, ny: sp.ty + dy, len: newLen, dx });
+        }
+      }
+    }
+    const ordered = shuffle(candidates, rng);
+    ordered.push({ nx0: sp.x0, ny: sp.ty, len: sp.len, dx: 0 });
+
+    let chosen = { nx0: sp.x0, ny: sp.ty, len: sp.len, dx: 0 };
+    for (const cand of ordered) {
+      if (canPlaceSpan(cand.nx0, cand.ny, cand.len, false)) {
+        chosen = cand;
+        break;
+      }
+    }
+
+    const nx1 = chosen.nx0 + chosen.len - 1;
+    for (let tx = chosen.nx0; tx <= nx1; tx++) {
+      tileMap.set(tx, chosen.ny, TILES.PLATFORM);
+    }
+
+    const minX = (chosen.nx0 + 0.5) * TILE;
+    const maxX = (nx1 + 0.5) * TILE;
+    for (const l of loot) {
+      l.x = Math.max(minX, Math.min(maxX, l.x + chosen.dx * TILE));
+      l.y = chosen.ny * TILE;
+    }
+    for (const e of enemies) {
+      e.x = Math.max(minX, Math.min(maxX, e.x + chosen.dx * TILE));
+      e.y = chosen.ny * TILE;
+    }
+  }
+
+  // Pass B: sprinkle 1-2 extra random platforms in wide CHAMBERS
+  if (r.type === ROOM_TYPES.CHAMBER && r.w >= 20 && r.h >= 8) {
+    const targetExtra = rng() < 0.5 ? 1 : 2;
+    let placed = 0;
+    for (let attempt = 0; attempt < 24 && placed < targetExtra; attempt++) {
+      const len = 3 + Math.floor(rng() * 3);
+      const maxTx = r.x + r.w - len - 2;
+      const minTx = r.x + 2;
+      const minTy = r.y + 3;
+      const maxTy = r.y + r.h - 3;
+      if (maxTx < minTx || maxTy < minTy) break;
+      const nx0 = minTx + Math.floor(rng() * (maxTx - minTx + 1));
+      const ny = minTy + Math.floor(rng() * (maxTy - minTy + 1));
+      if (canPlaceSpan(nx0, ny, len, true)) {
+        for (let tx = nx0; tx < nx0 + len; tx++) {
+          tileMap.set(tx, ny, TILES.PLATFORM);
+        }
+        placed++;
+      }
+    }
+  }
+}
+
+function randomizeRoomFloorHazards(
+  r,
+  tileMap,
+  pendingWaterPits,
+  flameGrates,
+  grateStartIdx,
+  attachedDoors,
+  isStage2,
+  isStage3,
+  rng,
+) {
+  if (r.type !== ROOM_TYPES.CHAMBER || r.lineId === "sunken_aqueduct") return;
+
+  const isHazardTileSafe = (tx, ty) => {
+    if (tx < r.x + 2 || tx > r.x + r.w - 3) return false;
+    if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) return false;
+    if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) return false;
+    if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) return false;
+    if (tileMap.get(tx, ty) !== TILES.EMPTY) return false;
+    if (tileMap.get(tx, ty - 1) !== TILES.EMPTY) return false;
+    if (tileMap.get(tx, ty + 1) !== TILES.SOLID) return false;
+    if (isStage2 && tileMap.get(tx, ty + 2) === TILES.EMPTY) return false;
+    return true;
+  };
+
+  const buildValidSlots = (runLen, targetTy = null) => {
+    const slots = [];
+    const yStart = targetTy !== null ? targetTy : r.y + 2;
+    const yEnd = targetTy !== null ? targetTy : r.y + r.h - 1;
+    for (let ty = yStart; ty <= yEnd; ty++) {
+      for (let tx = r.x + 2; tx <= r.x + r.w - 2 - runLen; tx++) {
+        let ok = true;
+        for (let k = 0; k < runLen; k++) {
+          if (!isHazardTileSafe(tx + k, ty)) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) slots.push({ tx, ty, len: runLen });
+      }
+    }
+    return shuffle(slots, rng);
+  };
+
+  if (isStage3) {
+    const placedXs = [];
+    for (let i = grateStartIdx; i < flameGrates.length; i++) {
+      const g = flameGrates[i];
+      const ty = Math.floor(g.floorY / TILE) - 1;
+      const slots = buildValidSlots(1, ty);
+      const chosen = slots.find(
+        (s) => placedXs.every((px) => Math.abs(px - s.tx) >= 4 || Math.abs(ty - Math.floor(g.floorY / TILE) + 1) > 0),
+      );
+      if (chosen) {
+        g.x = (chosen.tx + 0.5) * TILE;
+        placedXs.push(chosen.tx);
+      } else {
+        placedXs.push(Math.floor(g.x / TILE));
+      }
+    }
+    return;
+  }
+
+  if (isStage2) {
+    if (pendingWaterPits.length === 0) return;
+    // Group contiguous water pits on the same row
+    pendingWaterPits.sort((a, b) => a.ty - b.ty || a.tx - b.tx);
+    const runs = [];
+    for (const wp of pendingWaterPits) {
+      const last = runs[runs.length - 1];
+      if (last && last.ty === wp.ty && last.x1 + 1 === wp.tx) {
+        last.x1 = wp.tx;
+        last.len++;
+      } else {
+        runs.push({ ty: wp.ty, x0: wp.tx, x1: wp.tx, len: 1 });
+      }
+    }
+    const relocated = [];
+    const nextPits = [];
+    for (const run of runs) {
+      const slots = buildValidSlots(run.len, run.ty);
+      const chosen = slots.find((s) =>
+        relocated.every((p) => p.ty !== s.ty || Math.abs(p.tx - s.tx) >= 4),
+      );
+      if (chosen) {
+        relocated.push(chosen);
+        for (let k = 0; k < run.len; k++) {
+          nextPits.push({ tx: chosen.tx + k, ty: chosen.ty });
+        }
+      } else {
+        relocated.push({ tx: run.x0, ty: run.ty });
+        for (let k = 0; k < run.len; k++) {
+          nextPits.push({ tx: run.x0 + k, ty: run.ty });
+        }
+      }
+    }
+    pendingWaterPits.length = 0;
+    pendingWaterPits.push(...nextPits);
+    return;
+  }
+
+  // Stage 1: relocate SPIKE runs along valid solid floor spans in the room
+  const runs = [];
+  for (let ty = r.y + 1; ty < r.y + r.h; ty++) {
+    let start = -1;
+    for (let tx = r.x; tx <= r.x + r.w; tx++) {
+      const isSpike =
+        tx < r.x + r.w &&
+        tileMap.get(tx, ty) === TILES.SPIKE &&
+        tileMap.get(tx, ty + 1) === TILES.SOLID;
+      if (isSpike && start === -1) {
+        start = tx;
+      } else if (!isSpike && start !== -1) {
+        runs.push({ ty, x0: start, x1: tx - 1, len: tx - start });
+        start = -1;
+      }
+    }
+  }
+  if (runs.length === 0) return;
+  for (const run of runs) {
+    for (let tx = run.x0; tx <= run.x1; tx++) {
+      tileMap.set(tx, run.ty, TILES.EMPTY);
+    }
+  }
+  const relocated = [];
+  for (const run of runs) {
+    const slots = buildValidSlots(run.len, run.ty);
+    const chosen = slots.find((s) =>
+      relocated.every((p) => p.ty !== s.ty || Math.abs(p.tx - s.tx) >= 4),
+    );
+    const dest = chosen || { tx: run.x0, ty: run.ty };
+    relocated.push(dest);
+    for (let k = 0; k < run.len; k++) {
+      tileMap.set(dest.tx + k, dest.ty, TILES.SPIKE);
+    }
+  }
+}
+
 function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
   const pw = r.w;
   const ph = r.h;
@@ -1308,6 +1620,21 @@ export class TombGenerator {
           { key: "prop_rope_ladder", scale: 0.44 },
         ];
 
+    // Pre-index attached side-room doorways so platform, hazard, and trap randomizers keep them clear
+    const doorInfoByParent = new Map();
+    for (const r of rooms) {
+      if (r.parentRoomId && r.doorX !== undefined) {
+        if (!doorInfoByParent.has(r.parentRoomId)) {
+          doorInfoByParent.set(r.parentRoomId, []);
+        }
+        doorInfoByParent.get(r.parentRoomId).push({
+          doorX: r.doorX,
+          doorY: r.doorY ?? r.y,
+          doorH: r.doorH ?? 3,
+        });
+      }
+    }
+
     // Stamp blueprints and carve corridors, puzzle rooms, locked tombs, rising tide vaults + connecting shafts
     for (const r of rooms) {
       if (r.type === ROOM_TYPES.CORRIDOR) {
@@ -1369,6 +1696,8 @@ export class TombGenerator {
       const localScarabs = [];
       const localProps = [];
       const pendingWaterPits = [];
+      const roomLootStartIdx = lootSpawns.length;
+      const roomGrateStartIdx = flameGrates.length;
       let fightReward = null;
 
       for (let cy = 0; cy < r.h; cy++) {
@@ -1467,6 +1796,31 @@ export class TombGenerator {
             clearedPitCols.add(`${sx},${sy}`);
           }
         }
+      }
+
+      // Randomize platforms and floor hazards safely per run
+      const roomLoot = lootSpawns.slice(roomLootStartIdx);
+      const attachedDoors = doorInfoByParent.get(r.id) || [];
+      if (
+        r.type === ROOM_TYPES.ENTRY ||
+        r.type === ROOM_TYPES.CHAMBER ||
+        r.type === ROOM_TYPES.FIGHT ||
+        r.type === ROOM_TYPES.EXTRACTION
+      ) {
+        randomizeRoomPlatforms(r, tileMap, roomLoot, localScarabs, attachedDoors, rng);
+      }
+      if (r.type === ROOM_TYPES.CHAMBER) {
+        randomizeRoomFloorHazards(
+          r,
+          tileMap,
+          pendingWaterPits,
+          flameGrates,
+          roomGrateStartIdx,
+          attachedDoors,
+          isStage2,
+          isStage3,
+          rng,
+        );
       }
 
       // Recess Stage 2 water pits into the solid ground tile directly underneath
@@ -2048,28 +2402,27 @@ export class TombGenerator {
       }
     }
 
-    // Populate red-telegraphed Arrow Traps in Chambers & Corridors
-    const doorXsByParent = new Map();
-    for (const r of rooms) {
-      if (r.parentRoomId && r.doorX !== undefined) {
-        if (!doorXsByParent.has(r.parentRoomId)) {
-          doorXsByParent.set(r.parentRoomId, []);
-        }
-        doorXsByParent.get(r.parentRoomId).push(r.doorX);
-      }
-    }
+    // Populate red-telegraphed Arrow / Wave Trap sensors across shuffled Rooms & Corridors
+    const trapEligibleRooms = shuffle(
+      rooms.filter((r) => r.type === ROOM_TYPES.CHAMBER || r.type === ROOM_TYPES.CORRIDOR),
+      rng,
+    );
+    const pickedByRoomId = new Map();
 
-    for (const r of rooms) {
-      if (arrowTraps.length >= maxArrowTraps) break;
-      if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
-      const attachedDoors = doorXsByParent.get(r.id) || [];
+    const collectRoomTrapCandidates = (r) => {
+      const attachedDoors = doorInfoByParent.get(r.id) || [];
       const candidates = [];
 
       for (let floorTy = r.y + 2; floorTy <= r.y + r.h; floorTy++) {
         const ty = floorTy - 1;
         for (let tx = r.x + 1; tx < r.x + r.w - 1; tx++) {
           const floorTile = tileMap.get(tx, floorTy);
-          if (floorTile !== TILES.SOLID && floorTile !== TILES.BEDROCK) continue;
+          const validFloor = isStage2
+            ? floorTile === TILES.SOLID || floorTile === TILES.BEDROCK
+            : floorTile === TILES.SOLID ||
+              floorTile === TILES.BEDROCK ||
+              floorTile === TILES.PLATFORM;
+          if (!validFloor) continue;
           if (tileMap.get(tx, ty) !== TILES.EMPTY) continue;
           if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
 
@@ -2079,7 +2432,7 @@ export class TombGenerator {
           if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) {
             continue;
           }
-          if (attachedDoors.some((dx) => Math.abs(tx - dx) < 3)) {
+          if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) {
             continue;
           }
           if (
@@ -2090,17 +2443,26 @@ export class TombGenerator {
           ) {
             continue;
           }
+          if (
+            isStage3 &&
+            flameGrates.some(
+              (g) =>
+                Math.abs(g.x - (tx + 0.5) * TILE) < TILE * 1.5 &&
+                Math.abs(g.floorY - floorTy * TILE) < TILE * 1.2,
+            )
+          ) {
+            continue;
+          }
 
-          let bestWall = null;
+          // Cast both left and right up to 20 tiles so sensors can appear across room middles too
+          const validWalls = [];
           for (const d of [-1, 1]) {
-            for (let dist = 1; dist <= 12; dist++) {
+            for (let dist = 1; dist <= 20; dist++) {
               const cx = tx + d * dist;
               const t = tileMap.get(cx, ty);
               if (t === TILES.SOLID || t === TILES.BEDROCK) {
                 if (dist >= 3 && cx >= r.x - 1 && cx <= r.x + r.w) {
-                  if (!bestWall || dist < bestWall.dist) {
-                    bestWall = { wallTx: cx, dir: -d, dist };
-                  }
+                  validWalls.push({ wallTx: cx, dir: -d, dist });
                 }
                 break;
               }
@@ -2108,48 +2470,74 @@ export class TombGenerator {
             }
           }
 
-          if (bestWall) {
+          if (validWalls.length > 0) {
+            const wall = pickOne(validWalls, rng);
             candidates.push({
               tx,
               floorTy,
-              wallTx: bestWall.wallTx,
-              dir: bestWall.dir,
+              wallTx: wall.wallTx,
+              dir: wall.dir,
             });
           }
         }
       }
 
-      const shuffled = shuffle(candidates, rng);
-      const roomCap = r.type === ROOM_TYPES.CORRIDOR ? 1 : 2;
-      const pickedInRoom = [];
-      for (const c of shuffled) {
-        if (arrowTraps.length >= maxArrowTraps || pickedInRoom.length >= roomCap) {
-          break;
+      return shuffle(candidates, rng);
+    };
+
+    const placeTrapsFromPass = (roomList, capFn) => {
+      for (const r of roomList) {
+        if (arrowTraps.length >= maxArrowTraps) break;
+        const pickedInRoom = pickedByRoomId.get(r.id) || [];
+        const roomCap = capFn(r);
+        if (pickedInRoom.length >= roomCap) continue;
+
+        const shuffled = collectRoomTrapCandidates(r);
+        for (const c of shuffled) {
+          if (arrowTraps.length >= maxArrowTraps || pickedInRoom.length >= roomCap) {
+            break;
+          }
+          if (
+            pickedInRoom.some(
+              (p) => Math.abs(p.tx - c.tx) < 6 && Math.abs(p.floorTy - c.floorTy) <= 2,
+            )
+          ) {
+            continue;
+          }
+          pickedInRoom.push(c);
+          const emitterX = c.dir === 1 ? (c.wallTx + 1) * TILE : c.wallTx * TILE;
+          arrowTraps.push({
+            id: `trap_${arrowTraps.length}`,
+            kind: isStage2 ? "wave" : "arrow",
+            padX: (c.tx + 0.5) * TILE,
+            padY: c.floorTy * TILE,
+            emitterX,
+            emitterY: (c.floorTy - 1) * TILE + 12,
+            dir: c.dir,
+            revealed: false,
+            litTimer: 0,
+            cooldownTimer: 0,
+            fireFlashTimer: 0,
+            playerOnPad: false,
+          });
         }
-        if (
-          pickedInRoom.some(
-            (p) => Math.abs(p.tx - c.tx) < 6 && Math.abs(p.floorTy - c.floorTy) <= 2,
-          )
-        ) {
-          continue;
-        }
-        pickedInRoom.push(c);
-        const emitterX = c.dir === 1 ? (c.wallTx + 1) * TILE : c.wallTx * TILE;
-        arrowTraps.push({
-          id: `trap_${arrowTraps.length}`,
-          kind: isStage2 ? "wave" : "arrow",
-          padX: (c.tx + 0.5) * TILE,
-          padY: c.floorTy * TILE,
-          emitterX,
-          emitterY: (c.floorTy - 1) * TILE + 12,
-          dir: c.dir,
-          revealed: false,
-          litTimer: 0,
-          cooldownTimer: 0,
-          fireFlashTimer: 0,
-          playerOnPad: false,
-        });
+        pickedByRoomId.set(r.id, pickedInRoom);
       }
+    };
+
+    // Pass 1: spread traps across shuffled rooms with varied caps
+    placeTrapsFromPass(trapEligibleRooms, (r) =>
+      r.type === ROOM_TYPES.CORRIDOR ? 1 : rng() < 0.55 ? 2 : 1,
+    );
+    // Pass 2: if still under maxArrowTraps, allow remaining chambers up to cap 2
+    if (arrowTraps.length < maxArrowTraps) {
+      placeTrapsFromPass(
+        shuffle(
+          trapEligibleRooms.filter((r) => r.type === ROOM_TYPES.CHAMBER),
+          rng,
+        ),
+        () => 2,
+      );
     }
 
     // In Stage 3, place standard flame-grates, swinging pendulums, props & extra patrols
@@ -2193,7 +2581,7 @@ export class TombGenerator {
               s.y <= r.y + r.h + 2,
           );
         const candidates = [];
-        for (let tx = r.x + 6; tx <= r.x + r.w - 7; tx += 13) {
+        for (let tx = r.x + 4; tx <= r.x + r.w - 5; tx++) {
           if (isNearShaft(tx)) continue;
           if (
             tileMap.isSolid(tx, r.y - 1) &&
@@ -2204,8 +2592,11 @@ export class TombGenerator {
           }
         }
         const cap = r.type === ROOM_TYPES.CORRIDOR ? 1 : 2;
-        for (let i = 0; i < Math.min(cap, candidates.length); i++) {
-          const tx = candidates[i];
+        const pickedPend = [];
+        for (const tx of shuffle(candidates, rng)) {
+          if (pickedPend.length >= cap) break;
+          if (pickedPend.some((px) => Math.abs(px - tx) < 9)) continue;
+          pickedPend.push(tx);
           const len = r.type === ROOM_TYPES.CORRIDOR ? 104 : 148;
           pendulums.push({
             id: `pend_${pendulums.length}`,
