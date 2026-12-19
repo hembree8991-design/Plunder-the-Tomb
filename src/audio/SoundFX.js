@@ -479,8 +479,7 @@ export class SoundFX {
   }
 
   jump() {
-    if (this._playSample("doublejump", { gain: 0.42, rate: 0.86, rateJitter: 0.04 })) return;
-    this._tone(240, 0.13, "triangle", 0.1, 440);
+    // Silent on normal jumps — only double/boost jumps play SFX
   }
 
   boostJump() {

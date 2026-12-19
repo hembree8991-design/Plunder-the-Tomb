@@ -1131,7 +1131,6 @@ export class Game {
           this.sound.boostJump();
           this.particles.burst(p.x, p.y, PALETTE.tombAmberBright, 8, 120, 0.35, 3);
         } else {
-          this.sound.jump();
           this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 5, 80, 0.28, 3);
         }
         if (

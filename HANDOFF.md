@@ -111,7 +111,7 @@
     - `ui/title_smoke.webp` + `.json` (`72` frames, `420×176` cells in `8×9` grid, `22 fps`, `1.98 MB`), chroma-keyed from `input/gemini_generated_video_f805fd05.mp4` with dark-green corner removal and soft purple/gold despill.
   - **Audio & Music (`public/assets/audio/`, 28 `.mp3` files, ~25 MB):**
     - Streaming music tracks: `titlescreen_town.mp3` (Title Screen & Cairo Hub, crossfades down when paused), `allstages.mp3` (Strata 1–3 delves), and proximity `market_crowdnoise.mp3` (fades in near the Cairo Market at `x = 3260`).
-    - 25 SFX `.mp3` files auto-trimmed & sliced at runtime in `SoundFX.js` (including multi-sample packs for `moodmode-button`, `voicebosch-monster-roars`, `knife-stab`, `cinematic-hit`, `enter_door`, `monster-growl`, `bug-crawling`, and `running` footsteps, plus shotgun/reload, double-jump, speed boost, pickup, coin, hurt, rope, swings, stone push, water splash, burn, croc/snake hiss, scorpion claw, and monster bite).
+    - 25 SFX `.mp3` files auto-trimmed & sliced at runtime in `SoundFX.js` (including multi-sample packs for `moodmode-button`, `voicebosch-monster-roars`, `knife-stab`, `cinematic-hit`, `enter_door`, `monster-growl`, `bug-crawling`, and `running` footsteps, plus shotgun/reload, double-jump only on air/boost jumps — normal jumps are silent, speed boost, pickup, coin, hurt, rope, swings, stone push, water splash, burn, croc/snake hiss, scorpion claw, and monster bite).
     - Separate SFX & Music mute toggles (`icon_sound.webp` / `icon_music.webp`) and volume sliders persisted in `localStorage` (`ptt_settings`).
 - **Ignored Local-Only Master Files:**
   - `input/gemini_generated_video_51d54bc4.mp4`
