@@ -203,10 +203,16 @@ export class SoundFX {
       }
 
       const nextVol = el.volume + (targetVol - el.volume) * fadeRate;
-      el.volume = Math.max(0, Math.min(1, Math.abs(nextVol - targetVol) < 0.003 ? targetVol : nextVol));
+      const clampedVol = Math.max(
+        0,
+        Math.min(1, Math.abs(nextVol - targetVol) < 0.003 ? targetVol : nextVol),
+      );
+      if (Math.abs(el.volume - clampedVol) > 0.0005) {
+        el.volume = clampedVol;
+      }
 
       if (targetVol === 0 && el.volume <= 0.003 && !el.paused) {
-        el.volume = 0;
+        if (el.volume !== 0) el.volume = 0;
         el.pause();
       }
     }
@@ -221,9 +227,15 @@ export class SoundFX {
         mEl.play().catch(() => {});
       }
       const nextM = mEl.volume + (mTarget - mEl.volume) * fadeRate;
-      mEl.volume = Math.max(0, Math.min(1, Math.abs(nextM - mTarget) < 0.003 ? mTarget : nextM));
+      const clampedM = Math.max(
+        0,
+        Math.min(1, Math.abs(nextM - mTarget) < 0.003 ? mTarget : nextM),
+      );
+      if (Math.abs(mEl.volume - clampedM) > 0.0005) {
+        mEl.volume = clampedM;
+      }
       if (mTarget === 0 && mEl.volume <= 0.003 && !mEl.paused) {
-        mEl.volume = 0;
+        if (mEl.volume !== 0) mEl.volume = 0;
         mEl.pause();
       }
     }

@@ -89,12 +89,193 @@ function tileHash(tx, ty) {
   return ((n ^ (n >> 16)) >>> 0) / 4294967296;
 }
 
+const CHUNK_TILES = 16;
+const CHUNK_PX = CHUNK_TILES * TILE;
+const GRAIN_CHUNK_W = 512;
+
 export class WorldRenderer {
   constructor(atlas = null) {
     this.atlas = atlas;
     this._npcAnimState = new Map();
     this._lastSurfaceTime = null;
     this._surfaceDt = 0;
+    this._tileChunkCache = { tomb: null, stratum: null, chunks: new Map() };
+    this._grainCache = { deepY: null, deepH: null, chunks: new Map() };
+    this._glowSprites = null;
+    this._dreadVigCache = { vW: 0, vH: 0, bucket: -1, grad: null };
+    this._roomByIdCache = { tomb: null, map: null };
+  }
+
+  _ensureGlowSprites() {
+    if (this._glowSprites) return this._glowSprites;
+    const makeRadial = (size, stops) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      const grad = g.createRadialGradient(r, r, stops[0].r, r, r, r);
+      for (const s of stops) {
+        grad.addColorStop(s.t, s.color);
+      }
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      return c;
+    };
+    this._glowSprites = {
+      flameGrate: makeRadial(112, [
+        { t: 0, r: 8, color: "rgba(255, 150, 40, 0.42)" },
+        { t: 1, r: 56, color: "rgba(255, 80, 10, 0)" },
+      ]),
+      tombOpened: makeRadial(104, [
+        { t: 0, r: 6, color: "rgba(242, 201, 76, 0.5)" },
+        { t: 1, r: 48, color: "rgba(242, 201, 76, 0)" },
+      ]),
+      tombSealed: makeRadial(104, [
+        { t: 0, r: 6, color: "rgba(165, 105, 189, 1)" },
+        { t: 1, r: 52, color: "rgba(165, 105, 189, 0)" },
+      ]),
+      tombActive: makeRadial(104, [
+        { t: 0, r: 6, color: "rgba(210, 168, 255, 1)" },
+        { t: 1, r: 52, color: "rgba(165, 105, 189, 0)" },
+      ]),
+      tombFallbackOpened: makeRadial(68, [
+        { t: 0, r: 4, color: "rgba(242, 201, 76, 0.55)" },
+        { t: 1, r: 34, color: "rgba(242, 201, 76, 0)" },
+      ]),
+    };
+    return this._glowSprites;
+  }
+
+  _getGrainChunk(cx, deepY, deepH) {
+    if (this._grainCache.deepY !== deepY || this._grainCache.deepH !== deepH) {
+      this._grainCache.deepY = deepY;
+      this._grainCache.deepH = deepH;
+      this._grainCache.chunks.clear();
+    }
+    let chunk = this._grainCache.chunks.get(cx);
+    if (chunk) return chunk;
+    const canvas = document.createElement("canvas");
+    canvas.width = GRAIN_CHUNK_W;
+    canvas.height = Math.ceil(deepH);
+    const g = canvas.getContext("2d");
+    const chunkWorldX = cx * GRAIN_CHUNK_W;
+    // Align gx start to global 18px grid, including one step before chunk left so offset dots match
+    const firstGx = Math.max(0, Math.floor((chunkWorldX - 18) / 18) * 18);
+    const endGx = chunkWorldX + GRAIN_CHUNK_W;
+    for (let gy = deepY + 8; gy < deepY + deepH; gy += 16) {
+      const ly = gy - deepY + (gy % 5);
+      for (let gx = firstGx; gx < endGx; gx += 18) {
+        const h = tileHash(gx, gy);
+        if (h < 0.42) continue;
+        const lx = gx + Math.floor(h * 11) - chunkWorldX;
+        const w = h > 0.65 ? 3 : 2;
+        if (lx + w <= 0 || lx >= GRAIN_CHUNK_W) continue;
+        g.fillStyle =
+          h > 0.78 ? "rgba(110, 82, 52, 0.22)" : "rgba(15, 9, 5, 0.35)";
+        g.fillRect(lx, ly, w, 2);
+      }
+    }
+    this._grainCache.chunks.set(cx, canvas);
+    return canvas;
+  }
+
+  _renderTileChunk(tomb, cx, cy, isStage2, isStage3) {
+    const map = tomb.tileMap;
+    const canvas = document.createElement("canvas");
+    canvas.width = CHUNK_PX;
+    canvas.height = CHUNK_PX;
+    const g = canvas.getContext("2d");
+    const tx0 = cx * CHUNK_TILES;
+    const ty0 = cy * CHUNK_TILES;
+    const tx1 = Math.min(map.width - 1, tx0 + CHUNK_TILES - 1);
+    const ty1 = Math.min(map.height - 1, ty0 + CHUNK_TILES - 1);
+
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const ly = (ty - ty0) * TILE;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const t = map.get(tx, ty);
+        if (t === TILES.EMPTY || t === TILES.DOOR_LOCKED) continue;
+        const lx = (tx - tx0) * TILE;
+
+        if (t === TILES.SOLID || t === TILES.BEDROCK) {
+          const h = tileHash(tx, ty);
+          if (isStage3) {
+            g.fillStyle =
+              t === TILES.BEDROCK
+                ? "#221914"
+                : h > 0.65
+                  ? "#543e2d"
+                  : h > 0.28
+                    ? "#423023"
+                    : "#35261c";
+          } else if (isStage2) {
+            g.fillStyle =
+              t === TILES.BEDROCK
+                ? "#12242a"
+                : h > 0.65
+                  ? "#2d5a63"
+                  : h > 0.28
+                    ? "#21444c"
+                    : "#1a363d";
+          } else {
+            g.fillStyle =
+              t === TILES.BEDROCK
+                ? PALETTE.tombSlateDark
+                : h > 0.65
+                  ? PALETTE.tombOchre
+                  : h > 0.28
+                    ? PALETTE.tombSandstoneDark
+                    : "#8d7452";
+          }
+          g.fillRect(lx, ly, TILE, TILE);
+
+          // Top highlight if air is above
+          if (map.get(tx, ty - 1) === TILES.EMPTY) {
+            if (isStage3) {
+              g.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
+            } else if (isStage2) {
+              g.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
+            } else {
+              g.fillStyle =
+                t === TILES.BEDROCK ? PALETTE.tombSlate : PALETTE.tombSandstone;
+            }
+            g.fillRect(lx, ly, TILE, 5);
+          }
+
+          g.strokeStyle = "rgba(30, 22, 16, 0.55)";
+          g.lineWidth = 1.5;
+          g.strokeRect(lx + 0.5, ly + 0.5, TILE - 1, TILE - 1);
+        } else if (t === TILES.PLATFORM) {
+          g.fillStyle = isStage3 ? "#5e2028" : isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
+          g.fillRect(lx, ly, TILE, 9);
+          g.fillStyle = isStage3 ? "#f2c94c" : isStage2 ? "#e5b84b" : PALETTE.tombAmber;
+          g.fillRect(lx + 2, ly + 2, TILE - 4, 2);
+          g.strokeStyle = PALETTE.ink;
+          g.lineWidth = 1.8;
+          g.strokeRect(lx + 0.5, ly + 0.5, TILE - 1, 9);
+        } else if (t === TILES.SPIKE) {
+          g.fillStyle = "#2b3138";
+          g.strokeStyle = PALETTE.ink;
+          g.lineWidth = 1.8;
+          for (let s = 0; s < 3; s++) {
+            const sx = lx + s * 10.5 + 1;
+            g.beginPath();
+            g.moveTo(sx, ly + TILE);
+            g.lineTo(sx + 5, ly + 8);
+            g.lineTo(sx + 10, ly + TILE);
+            g.closePath();
+            g.fill();
+            g.stroke();
+          }
+          g.fillStyle = "#c94a38";
+          g.fillRect(lx + 3, ly + 11, 2, 3);
+          g.fillRect(lx + 14, ly + 11, 2, 3);
+          g.fillRect(lx + 25, ly + 11, 2, 3);
+        }
+      }
+    }
+    return canvas;
   }
 
   renderSurface(ctx, surface, camera, state, nearestInteractable, time, inputMode = "keyboard") {
@@ -167,7 +348,11 @@ export class WorldRenderer {
 
     // Apply world camera transform
     camera.applyTransform(ctx);
+    const rect = camera.getVisibleWorldRect();
     const gY = surface.groundY;
+    const visLeft = Math.max(0, Math.floor(rect.left));
+    const visRight = Math.min(surface.width, Math.ceil(rect.right));
+    const visW = Math.max(0, visRight - visLeft);
 
     // Rolling midground sand dunes (when painted town background is not loaded)
     if (!townBg) {
@@ -195,7 +380,7 @@ export class WorldRenderer {
     deepGrad.addColorStop(0.35, "#352618");
     deepGrad.addColorStop(1, "#241910");
     ctx.fillStyle = deepGrad;
-    ctx.fillRect(0, deepY, surface.width, deepH);
+    ctx.fillRect(visLeft, deepY, visW, deepH);
 
     // Flat horizontal compacted strata bands (non-wavy)
     const strataBands = [
@@ -208,20 +393,15 @@ export class WorldRenderer {
     ];
     for (const band of strataBands) {
       ctx.fillStyle = band.color;
-      ctx.fillRect(0, deepY + band.y, surface.width, band.h);
+      ctx.fillRect(visLeft, deepY + band.y, visW, band.h);
     }
 
-    // Dense mineral grain flecks (culled to camera horizontal view)
-    const grainStartX = Math.max(0, Math.floor(camera.x / 18) * 18);
-    const grainEndX = Math.min(surface.width, camera.x + viewW + 36);
-    for (let gy = deepY + 8; gy < deepY + deepH; gy += 16) {
-      for (let gx = grainStartX; gx < grainEndX; gx += 18) {
-        const h = tileHash(gx, gy);
-        if (h < 0.42) continue;
-        ctx.fillStyle =
-          h > 0.78 ? "rgba(110, 82, 52, 0.22)" : "rgba(15, 9, 5, 0.35)";
-        ctx.fillRect(gx + Math.floor(h * 11), gy + (gy % 5), h > 0.65 ? 3 : 2, 2);
-      }
+    // Dense mineral grain flecks (cached in horizontal 512px offscreen chunks)
+    const gChunkStart = Math.max(0, Math.floor(visLeft / GRAIN_CHUNK_W));
+    const gChunkEnd = Math.floor(visRight / GRAIN_CHUNK_W);
+    for (let cx = gChunkStart; cx <= gChunkEnd; cx++) {
+      const chunk = this._getGrainChunk(cx, deepY, deepH);
+      ctx.drawImage(chunk, cx * GRAIN_CHUNK_W, deepY);
     }
 
     // Contact shadow right under the walkable top seam
@@ -229,39 +409,51 @@ export class WorldRenderer {
     seamShadow.addColorStop(0, "rgba(15, 9, 4, 0.65)");
     seamShadow.addColorStop(1, "rgba(15, 9, 4, 0)");
     ctx.fillStyle = seamShadow;
-    ctx.fillRect(0, deepY, surface.width, 10);
+    ctx.fillRect(visLeft, deepY, visW, 10);
 
     // 2. Walkable top layer using wavy sand texture
     const sandPat = this.atlas?.getSandPattern(ctx);
     if (sandPat) {
       ctx.fillStyle = sandPat;
-      ctx.fillRect(0, gY, surface.width, topH);
+      ctx.fillRect(visLeft, gY, visW, topH);
       ctx.fillStyle = "rgba(235, 212, 174, 0.22)";
-      ctx.fillRect(0, gY, surface.width, topH);
+      ctx.fillRect(visLeft, gY, visW, topH);
     } else {
       ctx.fillStyle = PALETTE.surfaceSand;
-      ctx.fillRect(0, gY, surface.width, topH);
+      ctx.fillRect(visLeft, gY, visW, topH);
     }
     ctx.fillStyle = "rgba(255, 240, 205, 0.35)";
-    ctx.fillRect(0, gY + 1, surface.width, 3);
+    ctx.fillRect(visLeft, gY + 1, visW, 3);
 
     ctx.strokeStyle = PALETTE.ink;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, gY);
-    ctx.lineTo(surface.width, gY);
-    ctx.moveTo(0, deepY);
-    ctx.lineTo(surface.width, deepY);
+    ctx.moveTo(visLeft, gY);
+    ctx.lineTo(visRight, gY);
+    ctx.moveTo(visLeft, deepY);
+    ctx.lineTo(visRight, deepY);
     ctx.stroke();
 
     // Compound Background Facade & 8 Wings
-    this._drawCompoundArchitecture(ctx, gY, time, state, surface);
+    const compoundLeft = surface?.compound?.left ?? 80;
+    const compoundRight = compoundLeft + (surface?.compound?.width ?? 1440);
+    if (compoundRight >= rect.left - 160 && compoundLeft <= rect.right + 160) {
+      this._drawCompoundArchitecture(ctx, gY, time, state, surface);
+    }
 
     // Center: Pyramid Tomb Entrance & Pyramid Guide NPC
-    this._drawTombEntrance(ctx, surface.pyramid?.centerX ?? 2250, gY, time, surface, state);
+    const pyrX = surface.pyramid?.centerX ?? 2250;
+    const pyrHalfW = (surface.pyramid?.width ?? 720) * 0.5;
+    if (pyrX + pyrHalfW >= rect.left - 160 && pyrX - pyrHalfW <= rect.right + 160) {
+      this._drawTombEntrance(ctx, pyrX, gY, time, surface, state);
+    }
 
     // Right: Cairo Town Market
-    this._drawTownMarket(ctx, gY, time, surface, state);
+    const marketX = surface.market?.centerX ?? 3260;
+    const marketHalfW = (surface.market?.width ?? 640) * 0.5;
+    if (marketX + marketHalfW >= rect.left - 160 && marketX - marketHalfW <= rect.right + 160) {
+      this._drawTownMarket(ctx, gY, time, surface, state);
+    }
 
     // Expedition camp prop dressing on surface sand
     const campProps = [
@@ -272,6 +464,7 @@ export class WorldRenderer {
       ["prop_sifter", 2640, 0.38, 4],
     ];
     for (const [key, px, sc, sinkY = 0] of campProps) {
+      if (px < rect.left - 160 || px > rect.right + 160) continue;
       const img = this.atlas?.getImage(key);
       if (!img) continue;
       const dw = img.width * sc;
@@ -1355,8 +1548,6 @@ export class WorldRenderer {
   renderTomb(ctx, tomb, camera, nearestInteractable, time, dreadIntensity, inputMode = "keyboard") {
     // Fully lit, high-readability backdrop (NO darkness mask!)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
-    ctx.fillStyle = PALETTE.tombBg;
-    ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
 
     const isStage2 = tomb.stratum === 2;
     const isStage3 = tomb.stratum === 3;
@@ -1379,10 +1570,10 @@ export class WorldRenderer {
       ctx.scale(pScale, pScale);
       ctx.fillStyle = bgPat;
       ctx.fillRect(
-        -offX / pScale - tw,
-        -offY / pScale - th,
-        camera.viewWidth / pScale + tw * 2,
-        camera.viewHeight / pScale + th * 2,
+        -offX / pScale,
+        -offY / pScale,
+        camera.viewWidth / pScale,
+        camera.viewHeight / pScale,
       );
       ctx.restore();
 
@@ -1392,6 +1583,9 @@ export class WorldRenderer {
         : isStage2
           ? "rgba(16, 20, 26, 0.50)"
           : "rgba(22, 24, 30, 0.56)";
+      ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+    } else {
+      ctx.fillStyle = PALETTE.tombBg;
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     }
 
@@ -1484,11 +1678,27 @@ export class WorldRenderer {
 
     // Puzzle room features (Obelisk & 3 Simon Says glyph tiles)
     for (const pr of tomb.puzzleRooms) {
+      if (
+        pr.obelisk.x < rect.left - 240 ||
+        pr.obelisk.x > rect.right + 240 ||
+        pr.obelisk.y < rect.top - 180 ||
+        pr.obelisk.y > rect.bottom + 180
+      ) {
+        continue;
+      }
       this._drawPuzzleRoom(ctx, pr, time, isStage2, isStage3);
     }
 
     // Locked Tomb quick-reaction trial rooms
     for (const lt of tomb.lockedTombs || []) {
+      if (
+        lt.sarcophagus.x < rect.left - 260 ||
+        lt.sarcophagus.x > rect.right + 260 ||
+        lt.sarcophagus.y < rect.top - 180 ||
+        lt.sarcophagus.y > rect.bottom + 180
+      ) {
+        continue;
+      }
       this._drawLockedTomb(ctx, lt, time);
     }
 
@@ -1503,132 +1713,89 @@ export class WorldRenderer {
     this._drawPendulums(ctx, tomb, rect, time);
 
     // Extraction Rope & Sunlight Beam
-    this._drawExtractionRope(ctx, tomb.extractionRope, time);
+    const rope = tomb.extractionRope;
+    if (
+      rope &&
+      rope.x >= rect.left - 120 &&
+      rope.x <= rect.right + 120 &&
+      rope.bottomY >= rect.top - 80 &&
+      rope.topY <= rect.bottom + 80
+    ) {
+      this._drawExtractionRope(ctx, rope, time);
+    }
 
-    // Tiles
+    // Static tiles via cached 16x16 offscreen chunks
+    if (this._tileChunkCache.tomb !== tomb || this._tileChunkCache.stratum !== tomb.stratum) {
+      this._tileChunkCache.tomb = tomb;
+      this._tileChunkCache.stratum = tomb.stratum;
+      this._tileChunkCache.chunks.clear();
+    }
+    const dirtyChunks = map.consumeDirtyChunks?.();
+    if (dirtyChunks) {
+      for (const key of dirtyChunks) {
+        this._tileChunkCache.chunks.delete(key);
+      }
+    }
+    const startCx = startTx >> 4;
+    const endCx = endTx >> 4;
+    const startCy = startTy >> 4;
+    const endCy = endTy >> 4;
+    for (let cy = startCy; cy <= endCy; cy++) {
+      for (let cx = startCx; cx <= endCx; cx++) {
+        const key = `${cx},${cy}`;
+        let chunkCanvas = this._tileChunkCache.chunks.get(key);
+        if (!chunkCanvas) {
+          chunkCanvas = this._renderTileChunk(tomb, cx, cy, isStage2, isStage3);
+          this._tileChunkCache.chunks.set(key, chunkCanvas);
+        }
+        ctx.drawImage(chunkCanvas, cx * CHUNK_PX, cy * CHUNK_PX);
+      }
+    }
+
+    // Dynamic DOOR_LOCKED tiles (portcullis image may load async and doors unlock at runtime)
+    const portImg = !isStage2 && !isStage3 ? this.atlas?.getImage("prop_portcullis") : null;
     for (let ty = startTy; ty <= endTy; ty++) {
       for (let tx = startTx; tx <= endTx; tx++) {
-        const t = map.get(tx, ty);
-        if (t === TILES.EMPTY) continue;
+        if (map.get(tx, ty) !== TILES.DOOR_LOCKED) continue;
         const wx = tx * TILE;
         const wy = ty * TILE;
-
-        if (t === TILES.SOLID || t === TILES.BEDROCK) {
-          const h = tileHash(tx, ty);
-          if (isStage3) {
-            ctx.fillStyle =
-              t === TILES.BEDROCK
-                ? "#221914"
-                : h > 0.65
-                  ? "#543e2d"
-                  : h > 0.28
-                    ? "#423023"
-                    : "#35261c";
-          } else if (isStage2) {
-            ctx.fillStyle =
-              t === TILES.BEDROCK
-                ? "#12242a"
-                : h > 0.65
-                  ? "#2d5a63"
-                  : h > 0.28
-                    ? "#21444c"
-                    : "#1a363d";
-          } else {
-            ctx.fillStyle =
-              t === TILES.BEDROCK
-                ? PALETTE.tombSlateDark
-                : h > 0.65
-                  ? PALETTE.tombOchre
-                  : h > 0.28
-                    ? PALETTE.tombSandstoneDark
-                    : "#8d7452";
-          }
+        if (isStage3) {
+          ctx.fillStyle = "#2b1a14";
           ctx.fillRect(wx, wy, TILE, TILE);
-
-          // Top highlight if air is above
-          if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            if (isStage3) {
-              ctx.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
-            } else if (isStage2) {
-              ctx.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
-            } else {
-              ctx.fillStyle =
-                t === TILES.BEDROCK ? PALETTE.tombSlate : PALETTE.tombSandstone;
-            }
-            ctx.fillRect(wx, wy, TILE, 5);
-          }
-
-          ctx.strokeStyle = "rgba(30, 22, 16, 0.55)";
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
-        } else if (t === TILES.PLATFORM) {
-          ctx.fillStyle = isStage3 ? "#5e2028" : isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
-          ctx.fillRect(wx, wy, TILE, 9);
-          ctx.fillStyle = isStage3 ? "#f2c94c" : isStage2 ? "#e5b84b" : PALETTE.tombAmber;
-          ctx.fillRect(wx + 2, wy + 2, TILE - 4, 2);
+          ctx.fillStyle = "#d9a94e";
+          ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+          ctx.fillStyle = "#8c1d2c";
+          ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
           ctx.strokeStyle = PALETTE.ink;
-          ctx.lineWidth = 1.8;
-          ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, 9);
-        } else if (t === TILES.SPIKE) {
-          ctx.fillStyle = "#2b3138";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+        } else if (isStage2) {
+          ctx.fillStyle = "#142c33";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.fillStyle = "#2d5a63";
+          ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+          ctx.fillStyle = "#00d2d3";
+          ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
           ctx.strokeStyle = PALETTE.ink;
-          ctx.lineWidth = 1.8;
-          for (let s = 0; s < 3; s++) {
-            const sx = wx + s * 10.5 + 1;
-            ctx.beginPath();
-            ctx.moveTo(sx, wy + TILE);
-            ctx.lineTo(sx + 5, wy + 8);
-            ctx.lineTo(sx + 10, wy + TILE);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-          }
-          ctx.fillStyle = "#c94a38";
-          ctx.fillRect(wx + 3, wy + 11, 2, 3);
-          ctx.fillRect(wx + 14, wy + 11, 2, 3);
-          ctx.fillRect(wx + 25, wy + 11, 2, 3);
-        } else if (t === TILES.DOOR_LOCKED) {
-          if (isStage3) {
-            ctx.fillStyle = "#2b1a14";
-            ctx.fillRect(wx, wy, TILE, TILE);
-            ctx.fillStyle = "#d9a94e";
-            ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
-            ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
-            ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
-            ctx.fillStyle = "#8c1d2c";
-            ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
-            ctx.strokeStyle = PALETTE.ink;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-          } else if (isStage2) {
-            ctx.fillStyle = "#142c33";
-            ctx.fillRect(wx, wy, TILE, TILE);
-            ctx.fillStyle = "#2d5a63";
-            ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
-            ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
-            ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
-            ctx.fillStyle = "#00d2d3";
-            ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
-            ctx.strokeStyle = PALETTE.ink;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-          } else {
-            const portImg = this.atlas?.getImage("prop_portcullis");
-            if (portImg) {
-              ctx.fillStyle = "rgba(20, 22, 28, 0.55)";
-              ctx.fillRect(wx, wy, TILE, TILE);
-              ctx.drawImage(portImg, wx, wy, TILE, TILE);
-            } else {
-              ctx.fillStyle = "#3c434d";
-              ctx.fillRect(wx, wy, TILE, TILE);
-              ctx.fillStyle = PALETTE.crimsonVelvet;
-              ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
-              ctx.strokeStyle = PALETTE.ink;
-              ctx.lineWidth = 2;
-              ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-              ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
-            }
-          }
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+        } else if (portImg) {
+          ctx.fillStyle = "rgba(20, 22, 28, 0.55)";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.drawImage(portImg, wx, wy, TILE, TILE);
+        } else {
+          ctx.fillStyle = "#3c434d";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.fillStyle = PALETTE.crimsonVelvet;
+          ctx.fillRect(wx + 11, wy + 2, 10, TILE - 4);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+          ctx.strokeRect(wx + 8, wy + 1, 16, TILE - 2);
         }
       }
     }
@@ -1671,13 +1838,22 @@ export class WorldRenderer {
       ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
       const vW = camera.viewWidth;
       const vH = camera.viewHeight;
-      const cx = vW * 0.5;
-      const cy = vH * 0.5;
-      const maxR = Math.hypot(cx, cy);
-      const vig = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
-      vig.addColorStop(0, "rgba(142, 68, 173, 0)");
-      vig.addColorStop(1, `rgba(142, 68, 173, ${(0.28 * dreadIntensity).toFixed(3)})`);
-      ctx.fillStyle = vig;
+      const bucket = Math.round(dreadIntensity * 50);
+      if (
+        this._dreadVigCache.vW !== vW ||
+        this._dreadVigCache.vH !== vH ||
+        this._dreadVigCache.bucket !== bucket ||
+        !this._dreadVigCache.grad
+      ) {
+        const cx = vW * 0.5;
+        const cy = vH * 0.5;
+        const maxR = Math.hypot(cx, cy);
+        const vig = ctx.createRadialGradient(cx, cy, maxR * 0.58, cx, cy, maxR);
+        vig.addColorStop(0, "rgba(142, 68, 173, 0)");
+        vig.addColorStop(1, `rgba(142, 68, 173, ${(0.28 * (bucket / 50)).toFixed(3)})`);
+        this._dreadVigCache = { vW, vH, bucket, grad: vig };
+      }
+      ctx.fillStyle = this._dreadVigCache.grad;
       ctx.fillRect(0, 0, vW, vH);
 
       const moteCount = Math.floor(8 + dreadIntensity * 14);
@@ -1812,7 +1988,11 @@ export class WorldRenderer {
 
   _drawRoomEntranceTrims(ctx, tomb, rect, time) {
     const rooms = tomb.rooms || [];
-    const roomById = new Map(rooms.map((r) => [r.id, r]));
+    if (this._roomByIdCache.tomb !== tomb) {
+      this._roomByIdCache.tomb = tomb;
+      this._roomByIdCache.map = new Map(rooms.map((r) => [r.id, r]));
+    }
+    const roomById = this._roomByIdCache.map;
     const trimImg = this.atlas?.getImage("room_trim") || null;
 
     // Vertical drop-shafts into upcoming rooms
@@ -2215,26 +2395,14 @@ export class WorldRenderer {
     if (this.atlas?.isSheetReady("elite_coffin")) {
       if (lt.state === "sealed" || lt.state === "active") {
         const pulse = 0.35 + 0.2 * Math.sin(time * 5);
-        const aura = ctx.createRadialGradient(sx, sy - 28, 6, sx, sy - 28, 52);
-        aura.addColorStop(
-          0,
-          lt.state === "active"
-            ? `rgba(210, 168, 255, ${pulse + 0.15})`
-            : `rgba(165, 105, 189, ${pulse})`,
-        );
-        aura.addColorStop(1, "rgba(165, 105, 189, 0)");
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(sx, sy - 28, 52, 0, Math.PI * 2);
-        ctx.fill();
+        const sprites = this._ensureGlowSprites();
+        const auraImg = lt.state === "active" ? sprites.tombActive : sprites.tombSealed;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, lt.state === "active" ? pulse + 0.15 : pulse);
+        ctx.drawImage(auraImg, sx - 52, sy - 28 - 52);
+        ctx.restore();
       } else if (lt.state === "opened") {
-        const glow = ctx.createRadialGradient(sx, sy - 28, 6, sx, sy - 28, 48);
-        glow.addColorStop(0, "rgba(242, 201, 76, 0.5)");
-        glow.addColorStop(1, "rgba(242, 201, 76, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(sx, sy - 28, 48, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(this._ensureGlowSprites().tombOpened, sx - 52, sy - 28 - 52);
       }
 
       const isOpeningOrOpen = lt.state === "opened" || lt.state === "failed";
@@ -2260,13 +2428,7 @@ export class WorldRenderer {
       if (lt.state === "opened") {
         ctx.fillStyle = "#1c1714";
         ctx.fillRect(sx - w * 0.44, sy - h + 8, w * 0.88, h - 22);
-        const glow = ctx.createRadialGradient(sx, sy - 24, 4, sx, sy - 24, 34);
-        glow.addColorStop(0, "rgba(242, 201, 76, 0.55)");
-        glow.addColorStop(1, "rgba(242, 201, 76, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(sx, sy - 24, 34, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(this._ensureGlowSprites().tombFallbackOpened, sx - 34, sy - 24 - 34);
       }
 
       // Sarcophagus body
@@ -2563,13 +2725,7 @@ export class WorldRenderer {
       }
 
       if (g.state === "active") {
-        const glow = ctx.createRadialGradient(g.x, g.floorY - 36, 8, g.x, g.floorY - 36, 56);
-        glow.addColorStop(0, "rgba(255, 150, 40, 0.42)");
-        glow.addColorStop(1, "rgba(255, 80, 10, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(g.x, g.floorY - 36, 56, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(this._ensureGlowSprites().flameGrate, g.x - 56, g.floorY - 36 - 56);
       } else if (g.state === "telegraph") {
         ctx.fillStyle = "rgba(255, 95, 35, 0.26)";
         ctx.fillRect(g.x - 18, g.floorY - 14, 36, 14);

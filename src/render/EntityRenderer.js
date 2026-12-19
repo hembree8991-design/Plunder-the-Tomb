@@ -3,11 +3,62 @@ import { PALETTE } from "../world/Constants.js";
 export class EntityRenderer {
   constructor(atlas = null) {
     this.atlas = atlas;
+    this._auraSprites = null;
   }
 
-  renderLootPickups(ctx, pickups, time) {
+  _ensureAuraSprites() {
+    if (this._auraSprites) return this._auraSprites;
+    const makeRadial = (size, stops) => {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      const r = size * 0.5;
+      const grad = g.createRadialGradient(r, r, stops[0].r, r, r, r);
+      for (const s of stops) {
+        grad.addColorStop(s.t, s.color);
+      }
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      return c;
+    };
+    this._auraSprites = {
+      elite: makeRadial(88, [
+        { t: 0, r: 6, color: "rgba(242, 201, 76, 0.38)" },
+        { t: 0.55, r: 44, color: "rgba(142, 68, 173, 0.35)" },
+        { t: 1, r: 44, color: "rgba(142, 68, 173, 0)" },
+      ]),
+      enhanced: makeRadial(84, [
+        { t: 0, r: 4, color: "rgba(231, 76, 60, 1)" },
+        { t: 0.6, r: 42, color: "rgba(242, 201, 76, 0.65)" },
+        { t: 1, r: 42, color: "rgba(231, 76, 60, 0)" },
+      ]),
+      stalker: makeRadial(72, [
+        { t: 0, r: 6, color: "rgba(46, 204, 113, 0.45)" },
+        { t: 0.55, r: 36, color: "rgba(142, 68, 173, 0.4)" },
+        { t: 1, r: 36, color: "rgba(142, 68, 173, 0)" },
+      ]),
+      stalkerStunned: makeRadial(72, [
+        { t: 0, r: 6, color: "rgba(243, 193, 105, 0.55)" },
+        { t: 0.55, r: 36, color: "rgba(142, 68, 173, 0.4)" },
+        { t: 1, r: 36, color: "rgba(142, 68, 173, 0)" },
+      ]),
+    };
+    return this._auraSprites;
+  }
+
+  renderLootPickups(ctx, pickups, time, rect = null) {
     for (const item of pickups) {
       if (item.collected) continue;
+      if (
+        rect &&
+        (item.x < rect.left - 64 ||
+          item.x > rect.right + 64 ||
+          item.y < rect.top - 64 ||
+          item.y > rect.bottom + 64)
+      ) {
+        continue;
+      }
       const r = item.relic.rarity;
       const isMythic = r === "mythic";
       const isRoyal = r === "royal";
@@ -67,38 +118,34 @@ export class EntityRenderer {
     }
   }
 
-  renderScarabs(ctx, scarabs, time) {
+  renderScarabs(ctx, scarabs, time, rect = null) {
     for (const s of scarabs) {
       if (s.dead) continue;
+      if (
+        rect &&
+        (s.x < rect.left - 96 ||
+          s.x > rect.right + 96 ||
+          s.y < rect.top - 128 ||
+          s.y > rect.bottom + 96)
+      ) {
+        continue;
+      }
       const sheet = s.sheet || "scarab";
       const drawH = s.drawH || 34;
 
       if (s.isElite && s.alive) {
-        const aura = ctx.createRadialGradient(s.cx, s.cy, 6, s.cx, s.cy, 44);
-        aura.addColorStop(0, "rgba(242, 201, 76, 0.38)");
-        aura.addColorStop(0.55, "rgba(142, 68, 173, 0.35)");
-        aura.addColorStop(1, "rgba(142, 68, 173, 0)");
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(s.cx, s.cy, 44, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(this._ensureAuraSprites().elite, s.cx - 44, s.cy - 44);
       } else if (s.isEnhanced && s.alive && !s.perched) {
         const pulse = 0.28 + 0.14 * Math.sin(time * 10);
-        const aura = ctx.createRadialGradient(s.cx, s.cy, 4, s.cx, s.cy, 42);
-        aura.addColorStop(0, `rgba(231, 76, 60, ${pulse.toFixed(2)})`);
-        aura.addColorStop(0.6, `rgba(242, 201, 76, ${(pulse * 0.65).toFixed(2)})`);
-        aura.addColorStop(1, "rgba(231, 76, 60, 0)");
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(s.cx, s.cy, 42, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.drawImage(this._ensureAuraSprites().enhanced, s.cx - 42, s.cy - 42);
+        ctx.restore();
       }
 
       if (this.atlas?.isSheetReady(sheet)) {
         if (s.hurtFlash > 0) {
-          ctx.save();
-          ctx.filter = "brightness(2.1)";
-          this.atlas.drawAnim(
+          this.atlas.drawAnimFlashed(
             ctx,
             sheet,
             s.animState,
@@ -107,8 +154,8 @@ export class EntityRenderer {
             s.y,
             drawH,
             s.facing === -1,
+            0.58,
           );
-          ctx.restore();
         } else {
           this.atlas.drawAnim(
             ctx,
@@ -214,8 +261,17 @@ export class EntityRenderer {
     }
   }
 
-  renderProjectiles(ctx, projectiles, time) {
+  renderProjectiles(ctx, projectiles, time, rect = null) {
     for (const p of projectiles) {
+      if (
+        rect &&
+        (p.x < rect.left - 80 ||
+          p.x > rect.right + 80 ||
+          p.y < rect.top - 80 ||
+          p.y > rect.bottom + 80)
+      ) {
+        continue;
+      }
       if (p.kind === "wave") {
         if (this.atlas?.isSheetReady("wave_trap")) {
           const clip = p.crashing ? "crash" : p.age < 0.28 ? "rise" : "surge";
@@ -425,25 +481,25 @@ export class EntityRenderer {
     }
   }
 
-  renderCurseStalkers(ctx, stalkers, time) {
+  renderCurseStalkers(ctx, stalkers, time, rect = null) {
     for (const st of stalkers) {
+      if (
+        rect &&
+        (st.x < rect.left - 80 ||
+          st.x > rect.right + 80 ||
+          st.y < rect.top - 96 ||
+          st.y > rect.bottom + 80)
+      ) {
+        continue;
+      }
       const hover = Math.sin(time * 4 + st.id) * 4;
       const x = st.x;
       const y = st.y - 26 + hover;
       const stunned = st.stunTimer > 0;
 
       // Dread aura (sickly violet / emerald)
-      const aura = ctx.createRadialGradient(x, y, 6, x, y, 36);
-      aura.addColorStop(
-        0,
-        stunned ? "rgba(243, 193, 105, 0.55)" : "rgba(46, 204, 113, 0.45)",
-      );
-      aura.addColorStop(0.55, "rgba(142, 68, 173, 0.4)");
-      aura.addColorStop(1, "rgba(142, 68, 173, 0)");
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(x, y, 36, 0, Math.PI * 2);
-      ctx.fill();
+      const sprites = this._ensureAuraSprites();
+      ctx.drawImage(stunned ? sprites.stalkerStunned : sprites.stalker, x - 36, y - 36);
 
       // Tattered Anubis-wraith silhouette
       ctx.fillStyle = stunned ? "#5c3d75" : "#3a1b4d";
@@ -482,9 +538,18 @@ export class EntityRenderer {
     }
   }
 
-  renderFlares(ctx, flares, time) {
+  renderFlares(ctx, flares, time, rect = null) {
     for (const f of flares) {
       if (f.dead) continue;
+      if (
+        rect &&
+        (f.x < rect.left - 128 ||
+          f.x > rect.right + 128 ||
+          f.y < rect.top - 128 ||
+          f.y > rect.bottom + 128)
+      ) {
+        continue;
+      }
       if (f.ringTimer > 0) {
         const progress = 1 - f.ringTimer / 0.42;
         const r = f.stunRadius * progress;
@@ -555,8 +620,17 @@ export class EntityRenderer {
     }
   }
 
-  renderGroundTrails(ctx, trails, time) {
+  renderGroundTrails(ctx, trails, time, rect = null) {
     for (const tr of trails) {
+      if (
+        rect &&
+        (tr.x < rect.left - 32 ||
+          tr.x > rect.right + 32 ||
+          tr.y < rect.top - 40 ||
+          tr.y > rect.bottom + 32)
+      ) {
+        continue;
+      }
       const alpha = Math.max(0, Math.min(1, tr.life / tr.maxLife));
       ctx.save();
       ctx.globalAlpha = alpha * 0.85;
@@ -1100,8 +1174,17 @@ export class EntityRenderer {
     ctx.restore();
   }
 
-  renderParticles(ctx, particles) {
+  renderParticles(ctx, particles, rect = null) {
     for (const p of particles.items) {
+      if (
+        rect &&
+        (p.x < rect.left - 32 ||
+          p.x > rect.right + 32 ||
+          p.y < rect.top - 32 ||
+          p.y > rect.bottom + 32)
+      ) {
+        continue;
+      }
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
@@ -1112,6 +1195,15 @@ export class EntityRenderer {
     ctx.font = "bold 13px system-ui, sans-serif";
     ctx.textAlign = "center";
     for (const t of particles.texts) {
+      if (
+        rect &&
+        (t.x < rect.left - 80 ||
+          t.x > rect.right + 80 ||
+          t.y < rect.top - 40 ||
+          t.y > rect.bottom + 40)
+      ) {
+        continue;
+      }
       const alpha = Math.max(0, t.life / t.maxLife);
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = "#1e1610";
