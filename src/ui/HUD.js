@@ -13,7 +13,11 @@ export class HUD {
     this.hudLayer = hudLayer;
     this.toastLayer = toastLayer;
     this.callbacks = callbacks;
-    this._lastSig = "";
+    this._lastStatusSig = "";
+    this._lastShellsSig = "";
+    this._lastGrapplesSig = "";
+    this._lastBuffsSig = "";
+    this._lastEquipSig = "";
 
     this.hudLayer.innerHTML = `
       <div class="hud-top-right">
@@ -60,91 +64,108 @@ export class HUD {
     killRarityChance = 0,
   }) {
     const reloadingFlag = player.reloadTimer > 0 ? 1 : 0;
-    const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
-    const eqKey = Object.values(inventory.equippedGear || {}).join(",");
-    const upgKey = Object.entries(inventory.ownedUpgrades || {})
-      .filter(([, tier]) => tier > 0)
-      .map(([id, tier]) => `${id}:${tier}`)
-      .join(",");
-    const showBuffsFlag = showBuffs ? 1 : 0;
     const dampStacks = player.dampStacks || 0;
     const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
     const submergedFlag = player.submerged ? 1 : 0;
     const killBonusPct = mode === "TOMB" && diveKills > 0 ? Math.round(killRarityChance * 100) : 0;
     const momentumPct = mode === "TOMB" ? Math.round((player.momentumPct || 0) * 100) : 0;
-    const sig = `${player.shells}/${player.maxShells}/${reloadingFlag}|${inventory.consumables.grapple}|${pedestalIds}|${showBuffsFlag}|${eqKey}|${upgKey}|${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}`;
 
-    if (sig === this._lastSig) return;
-    this._lastSig = sig;
+    const statusSig = `${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}`;
+    if (statusSig !== this._lastStatusSig) {
+      this._lastStatusSig = statusSig;
+      const statusPills = [];
+      if (mode === "TOMB" && momentumPct > 0) {
+        statusPills.push(
+          `<div class="hud-status-pill hud-status-speed" title="Built-up Run Speed (resets on damage)">⚡ +${momentumPct}% SPD</div>`,
+        );
+      }
+      if (mode === "TOMB" && diveKills > 0) {
+        statusPills.push(
+          `<div class="hud-status-pill hud-status-kills" title="Extraction Rarity Upgrade Chance">⚔ ${diveKills} (+${killBonusPct}%)</div>`,
+        );
+      }
+      if (dampStacks > 0) {
+        const slowPct = Math.round((player.getDampSlowPct?.() || dampStacks * 0.12) * 100);
+        const pctLeft = Math.max(
+          0,
+          Math.min(100, Math.round(((player.dampTimer || 0) / (player.dampDuration || 5.5)) * 100)),
+        );
+        statusPills.push(
+          `<div class="hud-status-pill hud-status-damp"><span>💧 DAMP ×${dampStacks} (-${slowPct}%)</span><div class="hud-status-bar"><div class="hud-status-fill" style="width:${pctLeft}%"></div></div></div>`,
+        );
+      }
+      if (submergedFlag) {
+        statusPills.push(`<div class="hud-status-pill hud-status-flood">🌊 FLOODED</div>`);
+      }
+      this.statusEl.innerHTML = statusPills.join("");
+    }
 
-    const statusPills = [];
-    if (mode === "TOMB" && momentumPct > 0) {
-      statusPills.push(
-        `<div class="hud-status-pill hud-status-speed" title="Built-up Run Speed (resets on damage)">⚡ +${momentumPct}% SPD</div>`,
-      );
+    const shellsSig = `${player.shells}/${player.maxShells}/${reloadingFlag}`;
+    if (shellsSig !== this._lastShellsSig) {
+      this._lastShellsSig = shellsSig;
+      let shellsHtml = "";
+      for (let i = 0; i < (player.maxShells || 2); i++) {
+        shellsHtml += `<span class="shell-pip ${i < player.shells ? "shell-full" : "shell-empty"} ${reloadingFlag ? "shell-reloading" : ""}"></span>`;
+      }
+      if (reloadingFlag) {
+        shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
+      }
+      this.shellsEl.innerHTML = shellsHtml;
     }
-    if (mode === "TOMB" && diveKills > 0) {
-      statusPills.push(
-        `<div class="hud-status-pill hud-status-kills" title="Extraction Rarity Upgrade Chance">⚔ ${diveKills} (+${killBonusPct}%)</div>`,
-      );
-    }
-    if (dampStacks > 0) {
-      const slowPct = Math.round((player.getDampSlowPct?.() || dampStacks * 0.12) * 100);
-      const pctLeft = Math.max(
-        0,
-        Math.min(100, Math.round(((player.dampTimer || 0) / (player.dampDuration || 5.5)) * 100)),
-      );
-      statusPills.push(
-        `<div class="hud-status-pill hud-status-damp"><span>💧 DAMP ×${dampStacks} (-${slowPct}%)</span><div class="hud-status-bar"><div class="hud-status-fill" style="width:${pctLeft}%"></div></div></div>`,
-      );
-    }
-    if (submergedFlag) {
-      statusPills.push(`<div class="hud-status-pill hud-status-flood">🌊 FLOODED</div>`);
-    }
-    this.statusEl.innerHTML = statusPills.join("");
 
-    let shellsHtml = "";
-    for (let i = 0; i < (player.maxShells || 2); i++) {
-      shellsHtml += `<span class="shell-pip ${i < player.shells ? "shell-full" : "shell-empty"} ${reloadingFlag ? "shell-reloading" : ""}"></span>`;
+    const grapplesSig = String(inventory.consumables.grapple);
+    if (grapplesSig !== this._lastGrapplesSig) {
+      this._lastGrapplesSig = grapplesSig;
+      this.grapplesEl.textContent = grapplesSig;
     }
-    if (reloadingFlag) {
-      shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
-    }
-    this.shellsEl.innerHTML = shellsHtml;
-    this.grapplesEl.textContent = String(inventory.consumables.grapple);
 
     // Active pedestal buffs (toggleable in Pause Menu, capped at 4)
-    const activeBuffs = inventory.pedestals.filter(Boolean);
-    if (showBuffs && activeBuffs.length > 0) {
-      const shown = activeBuffs.slice(0, 4);
-      const moreLine =
-        activeBuffs.length > 4
-          ? `<span class="buff-more">+${activeBuffs.length - 4} more [I]</span>`
-          : "";
-      this.buffsEl.innerHTML = `<div class="buffs-pill">${shown
-        .map((r) => `<span>✦ ${r.boostLabel}</span>`)
-        .join("")}${moreLine}</div>`;
-    } else {
-      this.buffsEl.innerHTML = "";
+    const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
+    const showBuffsFlag = showBuffs ? 1 : 0;
+    const buffsSig = `${pedestalIds}|${showBuffsFlag}`;
+    if (buffsSig !== this._lastBuffsSig) {
+      this._lastBuffsSig = buffsSig;
+      const activeBuffs = inventory.pedestals.filter(Boolean);
+      if (showBuffs && activeBuffs.length > 0) {
+        const shown = activeBuffs.slice(0, 4);
+        const moreLine =
+          activeBuffs.length > 4
+            ? `<span class="buff-more">+${activeBuffs.length - 4} more [I]</span>`
+            : "";
+        this.buffsEl.innerHTML = `<div class="buffs-pill">${shown
+          .map((r) => `<span>✦ ${r.boostLabel}</span>`)
+          .join("")}${moreLine}</div>`;
+      } else {
+        this.buffsEl.innerHTML = "";
+      }
     }
 
     // Equipped gear & core upgrades
-    const equipChips = [];
-    for (const [slot, gearId] of Object.entries(inventory.equippedGear || {})) {
-      if (!gearId) continue;
-      const def = inventory.getKineticGearDef?.(gearId);
-      if (!def) continue;
-      const icon = SLOT_ICONS[slot] || "⚙";
-      equipChips.push(`<span class="equip-chip">${icon} ${def.name}</span>`);
+    const eqKey = Object.values(inventory.equippedGear || {}).join(",");
+    const upgKey = Object.entries(inventory.ownedUpgrades || {})
+      .filter(([, tier]) => tier > 0)
+      .map(([id, tier]) => `${id}:${tier}`)
+      .join(",");
+    const equipSig = `${eqKey}|${upgKey}`;
+    if (equipSig !== this._lastEquipSig) {
+      this._lastEquipSig = equipSig;
+      const equipChips = [];
+      for (const [slot, gearId] of Object.entries(inventory.equippedGear || {})) {
+        if (!gearId) continue;
+        const def = inventory.getKineticGearDef?.(gearId);
+        if (!def) continue;
+        const icon = SLOT_ICONS[slot] || "⚙";
+        equipChips.push(`<span class="equip-chip">${icon} ${def.name}</span>`);
+      }
+      for (const upgradeDef of inventory.gearData?.upgrades || []) {
+        const tierNum = inventory.ownedUpgrades?.[upgradeDef.id] || 0;
+        if (tierNum <= 0) continue;
+        const icon = SLOT_ICONS[upgradeDef.slot] || (upgradeDef.slot === "tool" ? "⛏" : "🥾");
+        const roman = ROMAN_TIERS[tierNum] || tierNum;
+        equipChips.push(`<span class="equip-chip">${icon} ${upgradeDef.name} ${roman}</span>`);
+      }
+      this.equipEl.innerHTML =
+        equipChips.length > 0 ? `<div class="equip-strip">${equipChips.join("")}</div>` : "";
     }
-    for (const upgradeDef of inventory.gearData?.upgrades || []) {
-      const tierNum = inventory.ownedUpgrades?.[upgradeDef.id] || 0;
-      if (tierNum <= 0) continue;
-      const icon = SLOT_ICONS[upgradeDef.slot] || (upgradeDef.slot === "tool" ? "⛏" : "🥾");
-      const roman = ROMAN_TIERS[tierNum] || tierNum;
-      equipChips.push(`<span class="equip-chip">${icon} ${upgradeDef.name} ${roman}</span>`);
-    }
-    this.equipEl.innerHTML =
-      equipChips.length > 0 ? `<div class="equip-strip">${equipChips.join("")}</div>` : "";
   }
 }

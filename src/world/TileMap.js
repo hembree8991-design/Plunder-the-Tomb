@@ -8,6 +8,8 @@ export class TileMap {
     if (fillTile !== 0) {
       this.tiles.fill(fillTile);
     }
+    this.version = 0;
+    this._dirtyChunks = new Set();
   }
 
   inBounds(tx, ty) {
@@ -30,6 +32,20 @@ export class TileMap {
     // the cached tile layer re-bake just the chunks a runtime edit touches.
     if (this.changeLog && this.tiles[idx] !== tileId) this.changeLog.push(idx);
     this.tiles[idx] = tileId;
+    this.version++;
+    const cx = tx >> 4;
+    const cy = ty >> 4;
+    this._dirtyChunks.add(`${cx},${cy}`);
+    if ((ty & 15) === 15 && ty + 1 < this.height) {
+      this._dirtyChunks.add(`${cx},${(ty + 1) >> 4}`);
+    }
+  }
+
+  consumeDirtyChunks() {
+    if (this._dirtyChunks.size === 0) return null;
+    const dirty = Array.from(this._dirtyChunks);
+    this._dirtyChunks.clear();
+    return dirty;
   }
 
   isSolid(tx, ty) {

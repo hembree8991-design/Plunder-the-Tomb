@@ -100,6 +100,8 @@ export class SpriteAtlas {
     this._stage2BgPatternCtx = null;
     this._stage3BgPattern = null;
     this._stage3BgPatternCtx = null;
+    this._flashCanvas = null;
+    this._flashCtx = null;
   }
 
   loadAll() {
@@ -256,20 +258,22 @@ export class SpriteAtlas {
     const ax = m.anchorX * scale;
     const ay = m.anchorY * scale;
 
+    if (!flipX) {
+      ctx.drawImage(s.img, sx, sy, m.cellW, m.cellH, x - ax, y - ay, dw, dh);
+      return true;
+    }
+
     ctx.save();
     ctx.translate(x, y);
-    if (flipX) ctx.scale(-1, 1);
+    ctx.scale(-1, 1);
     ctx.drawImage(s.img, sx, sy, m.cellW, m.cellH, -ax, -ay, dw, dh);
     ctx.restore();
     return true;
   }
 
-  drawAnim(ctx, sheetName, animName, animTime, x, y, targetBodyH, flipX = false) {
-    const s = this.sheets[sheetName];
-    if (!s || !s.imgLoaded || !s.manifest) return false;
-    const m = s.manifest;
+  _resolveAnimFrame(m, animName, animTime) {
     const clip = m.clips[animName] || Object.values(m.clips)[0];
-    if (!clip) return false;
+    if (!clip) return null;
 
     const rawFrame = Math.floor(Math.max(0, animTime) * clip.fps);
     let localIdx = 0;
@@ -288,8 +292,15 @@ export class SpriteAtlas {
     const frameIdx = clip.start + localIdx;
     const col = frameIdx % m.cols;
     const row = Math.floor(frameIdx / m.cols);
-    const sx = col * m.cellW;
-    const sy = row * m.cellH;
+    return { sx: col * m.cellW, sy: row * m.cellH };
+  }
+
+  drawAnim(ctx, sheetName, animName, animTime, x, y, targetBodyH, flipX = false) {
+    const s = this.sheets[sheetName];
+    if (!s || !s.imgLoaded || !s.manifest) return false;
+    const m = s.manifest;
+    const frame = this._resolveAnimFrame(m, animName, animTime);
+    if (!frame) return false;
 
     const scale = targetBodyH / (m.bodyHeight || m.cellH);
     const dw = m.cellW * scale;
@@ -297,10 +308,71 @@ export class SpriteAtlas {
     const ax = m.anchorX * scale;
     const ay = m.anchorY * scale;
 
+    if (!flipX) {
+      ctx.drawImage(s.img, frame.sx, frame.sy, m.cellW, m.cellH, x - ax, y - ay, dw, dh);
+      return true;
+    }
+
     ctx.save();
     ctx.translate(x, y);
-    if (flipX) ctx.scale(-1, 1);
-    ctx.drawImage(s.img, sx, sy, m.cellW, m.cellH, -ax, -ay, dw, dh);
+    ctx.scale(-1, 1);
+    ctx.drawImage(s.img, frame.sx, frame.sy, m.cellW, m.cellH, -ax, -ay, dw, dh);
+    ctx.restore();
+    return true;
+  }
+
+  drawAnimFlashed(
+    ctx,
+    sheetName,
+    animName,
+    animTime,
+    x,
+    y,
+    targetBodyH,
+    flipX = false,
+    flashAlpha = 0.55,
+  ) {
+    const s = this.sheets[sheetName];
+    if (!s || !s.imgLoaded || !s.manifest) return false;
+    const m = s.manifest;
+    const frame = this._resolveAnimFrame(m, animName, animTime);
+    if (!frame) return false;
+
+    if (!this._flashCanvas) {
+      this._flashCanvas = document.createElement("canvas");
+      this._flashCtx = this._flashCanvas.getContext("2d");
+    }
+    const fc = this._flashCanvas;
+    const fctx = this._flashCtx;
+    if (fc.width < m.cellW) fc.width = m.cellW;
+    if (fc.height < m.cellH) fc.height = m.cellH;
+
+    fctx.globalCompositeOperation = "source-over";
+    fctx.globalAlpha = 1;
+    fctx.clearRect(0, 0, m.cellW, m.cellH);
+    fctx.drawImage(s.img, frame.sx, frame.sy, m.cellW, m.cellH, 0, 0, m.cellW, m.cellH);
+    fctx.globalCompositeOperation = "source-atop";
+    fctx.fillStyle = "#ffffff";
+    fctx.globalAlpha = flashAlpha;
+    fctx.fillRect(0, 0, m.cellW, m.cellH);
+    fctx.globalCompositeOperation = "source-over";
+    fctx.globalAlpha = 1;
+
+    const scale = targetBodyH / (m.bodyHeight || m.cellH);
+    const dw = m.cellW * scale;
+    const dh = m.cellH * scale;
+    const ax = m.anchorX * scale;
+    const ay = m.anchorY * scale;
+
+    if (!flipX) {
+      ctx.drawImage(fc, 0, 0, m.cellW, m.cellH, x - ax, y - ay, dw, dh);
+      return true;
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(fc, 0, 0, m.cellW, m.cellH, -ax, -ay, dw, dh);
     ctx.restore();
     return true;
   }

@@ -41,8 +41,10 @@ function rectsOverlap(a, b) {
 export class Game {
   constructor({ canvas, hudLayer, modalLayer, toastLayer, fadeLayer }) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    this.ctx = canvas.getContext("2d", { alpha: false });
     this.fadeLayer = fadeLayer;
+    this._needsInitialRender = true;
+    this._statsCache = { key: "", value: null };
 
     this.input = new Input(canvas, {
       onGamepadChange: (connected) => {
@@ -190,6 +192,7 @@ export class Game {
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.camera.resize(w, h, this.mode, dpr);
+    this._needsInitialRender = true;
   }
 
   _getWorldBounds() {
@@ -204,13 +207,32 @@ export class Game {
   }
 
   _getCurrentStats() {
-    return this.playerStats.compute({
-      ownedUpgrades: this.inventory.ownedUpgrades,
-      pedestals: this.inventory.pedestals,
-      equippedGear: this.inventory.equippedGear,
-      inTomb: this.mode === "TOMB",
-      satchelSlotsUsed: this.inventory.getSatchelUsedSlots(),
+    const ownedUpgrades = this.inventory.ownedUpgrades;
+    const pedestals = this.inventory.pedestals;
+    const equippedGear = this.inventory.equippedGear;
+    const inTomb = this.mode === "TOMB";
+    const satchelSlotsUsed = this.inventory.getSatchelUsedSlots();
+
+    const upg = Object.entries(ownedUpgrades)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(",");
+    const ped = pedestals.map((p) => (p ? p.uid : "-")).join(",");
+    const eq = Object.values(equippedGear).join(",");
+    const key = `${upg}|${ped}|${eq}|${inTomb ? 1 : 0}|${satchelSlotsUsed}`;
+    if (this._statsCache.key === key && this._statsCache.value) {
+      return this._statsCache.value;
+    }
+
+    const computed = this.playerStats.compute({
+      ownedUpgrades,
+      pedestals,
+      equippedGear,
+      inTomb,
+      satchelSlotsUsed,
     });
+    this._statsCache.key = key;
+    this._statsCache.value = computed;
+    return computed;
   }
 
   _loadSettings() {
@@ -1115,7 +1137,10 @@ export class Game {
       }
     }
 
-    this._render();
+    if (!this.modals.isTitleFlow() || this._needsInitialRender) {
+      this._render();
+      this._needsInitialRender = false;
+    }
     this.input.endFrame();
     requestAnimationFrame((next) => this._loop(next));
   }
@@ -3676,16 +3701,17 @@ export class Game {
 
       // Re-apply world transform after screen-space vignette inside renderTomb
       this.camera.applyTransform(ctx);
+      const visibleRect = this.camera.getVisibleWorldRect();
       const stats = this._getCurrentStats();
-      this.entityRenderer.renderGroundTrails(ctx, this.groundTrails, this.time);
+      this.entityRenderer.renderGroundTrails(ctx, this.groundTrails, this.time, visibleRect);
       this.entityRenderer.renderDecoys(ctx, this.decoys);
       this.entityRenderer.renderGhostHands(ctx, this.ghostHands, this.time);
-      this.entityRenderer.renderLootPickups(ctx, this.pickups, this.time);
-      this.entityRenderer.renderFlares(ctx, this.flares, this.time);
+      this.entityRenderer.renderLootPickups(ctx, this.pickups, this.time, visibleRect);
+      this.entityRenderer.renderFlares(ctx, this.flares, this.time, visibleRect);
       this.entityRenderer.renderGrapples(ctx, this.grapples, this.player);
-      this.entityRenderer.renderScarabs(ctx, this.scarabs, this.time);
-      this.entityRenderer.renderProjectiles(ctx, this.projectiles, this.time);
-      this.entityRenderer.renderCurseStalkers(ctx, this.stalkers, this.time);
+      this.entityRenderer.renderScarabs(ctx, this.scarabs, this.time, visibleRect);
+      this.entityRenderer.renderProjectiles(ctx, this.projectiles, this.time, visibleRect);
+      this.entityRenderer.renderCurseStalkers(ctx, this.stalkers, this.time, visibleRect);
       this.entityRenderer.renderPlayer(
         ctx,
         this.player,
@@ -3706,7 +3732,7 @@ export class Game {
       this.worldRenderer.renderTombForeground(ctx, this.tomb, this.camera, this.time);
       this.entityRenderer.renderShockwaves(ctx, this.shockwaves);
       this.entityRenderer.renderTetherFx(ctx, this.tetherFx);
-      this.entityRenderer.renderParticles(ctx, this.particles);
+      this.entityRenderer.renderParticles(ctx, this.particles, visibleRect);
     }
     ctx.restore();
   }

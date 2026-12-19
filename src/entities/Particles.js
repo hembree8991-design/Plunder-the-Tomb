@@ -39,7 +39,9 @@ export class Particles {
       const p = this.items[i];
       p.life -= dt;
       if (p.life <= 0) {
-        this.items.splice(i, 1);
+        const last = this.items.length - 1;
+        if (i !== last) this.items[i] = this.items[last];
+        this.items.pop();
         continue;
       }
       p.vy += p.gravity * dt;
@@ -51,7 +53,9 @@ export class Particles {
       const t = this.texts[i];
       t.life -= dt;
       if (t.life <= 0) {
-        this.texts.splice(i, 1);
+        const last = this.texts.length - 1;
+        if (i !== last) this.texts[i] = this.texts[last];
+        this.texts.pop();
         continue;
       }
       t.y += t.vy * dt;
