@@ -2,102 +2,92 @@ const RAW_BASE = import.meta.env?.BASE_URL || "./";
 const ASSET_BASE = RAW_BASE.endsWith("/") ? RAW_BASE : `${RAW_BASE}/`;
 const audioUrl = (file) => `${ASSET_BASE}assets/audio/${file}`;
 
-// Single-clip & multi-sample SFX manifest (auto-trimmed & sliced at runtime)
+// Single-clip & multi-sample SFX manifest (ordered so core player/UI sounds decode first).
+// Single-clip sounds keep ONLY the #1 largest/loudest portion (`maxSegments: 1`).
+// Multi-sample packs keep ONLY the strongest bursts and discard weak fragments.
 const SFX_DEFS = {
-  // Multi-sample packs
+  // Core player & UI sounds (first batches)
   ui_button: {
     file: "moodmode-button-198922.mp3",
-    threshold: 0.015,
     minSilenceSec: 0.12,
     minSegSec: 0.03,
     maxSegSec: 0.25,
-    maxSegments: 10,
+    maxSegments: 3,
   },
-  monster_roar: {
-    file: "voicebosch-monster-roars-177261.mp3",
-    threshold: 0.02,
-    minSilenceSec: 0.25,
-    minSegSec: 0.3,
-    maxSegSec: 1.45,
-    maxSegments: 8,
+  shotgun: { file: "dennish18-shotgun-146188.mp3", maxSegSec: 1.2, maxSegments: 1 },
+  shotgun_reload: {
+    file: "freesound_community-realistic-shotgun-cocking-sound-38640.mp3",
+    maxSegSec: 1.0,
+    maxSegments: 1,
   },
-  knife_stab: {
-    file: "freesound_community-knife-stab-sound-effect-36354.mp3",
-    threshold: 0.018,
-    minSilenceSec: 0.14,
+  evacuate_rope: { file: "evacuate_rope.mp3", maxSegSec: 1.5, maxSegments: 1 },
+  doublejump: { file: "doublejump.mp3", maxSegSec: 0.7, maxSegments: 1 },
+  item_pickup: { file: "item_pickup.mp3", maxSegSec: 0.8, maxSegments: 1 },
+  drop_coin: { file: "freesound_gamestudio-drop-coin-384921.mp3", maxSegSec: 1.0, maxSegments: 1 },
+  take_damage: { file: "take_damage.mp3", maxSegSec: 0.85, maxSegments: 1 },
+  item_swing: { file: "oxidvideos-item-swing-sfx-2-409076.mp3", maxSegSec: 0.75, maxSegments: 1 },
+  swing_whoosh: { file: "jofae-swing-whoosh-110410.mp3", maxSegSec: 0.6, maxSegments: 1 },
+  enter_door: { file: "enter_door.mp3", minSilenceSec: 0.3, maxSegSec: 1.8, maxSegments: 1 },
+  speed_boost: { file: "speed_boost.mp3", maxSegSec: 1.1, maxSegments: 1 },
+  running: {
+    file: "soumages-running-363346.mp3",
+    minSilenceSec: 0.05,
     minSegSec: 0.06,
-    maxSegSec: 0.45,
-    maxSegments: 8,
+    maxSegSec: 0.18,
+    maxSegments: 5,
   },
+
+  // World, hazards & single-clip enemy sounds
+  push_stone: { file: "floraphonic-push-stone-statue-4-204991.mp3", maxSegSec: 1.3, maxSegments: 1 },
+  water_splash: { file: "universfield-water-splash-229315.mp3", maxSegSec: 1.0, maxSegments: 1 },
+  burn_flesh: { file: "u_xjrmmgxfru-burn-flesh-01-266302.mp3", maxSegSec: 1.0, maxSegments: 1 },
   cinematic_hit: {
     file: "lordsonny-cinematic-hit-159487.mp3",
-    threshold: 0.018,
     minSilenceSec: 0.35,
     minSegSec: 0.4,
     maxSegSec: 2.2,
-    maxSegments: 4,
+    maxSegments: 1,
   },
-  enter_door: {
-    file: "enter_door.mp3",
-    threshold: 0.015,
-    minSilenceSec: 0.25,
-    minSegSec: 0.25,
+  croc_hiss: { file: "dragon-studio-crocodile-hissing-372480.mp3", maxSegSec: 1.2, maxSegments: 1 },
+  snake_hiss: { file: "freesound_community-snake-hiss-95241.mp3", maxSegSec: 1.1, maxSegments: 1 },
+  scorpion_attack: {
+    file: "yodguard-scorpion-claw-attack-1-482515.mp3",
+    maxSegSec: 1.0,
+    maxSegments: 1,
+  },
+  monster_bite: {
+    file: "freesound_community-monster-bite-44538.mp3",
+    maxSegSec: 0.9,
+    maxSegments: 1,
+  },
+
+  // Multi-sample enemy packs (keep top strongest bursts only)
+  monster_roar: {
+    file: "voicebosch-monster-roars-177261.mp3",
+    minSilenceSec: 0.28,
+    minSegSec: 0.3,
     maxSegSec: 1.5,
+    maxSegments: 5,
+  },
+  knife_stab: {
+    file: "freesound_community-knife-stab-sound-effect-36354.mp3",
+    minSilenceSec: 0.16,
+    minSegSec: 0.08,
+    maxSegSec: 0.45,
     maxSegments: 4,
   },
   monster_growl: {
     file: "dragon-studio-monster-growl-376892.mp3",
-    threshold: 0.018,
-    minSilenceSec: 0.2,
+    minSilenceSec: 0.22,
     minSegSec: 0.25,
-    maxSegSec: 1.2,
-    maxSegments: 5,
+    maxSegSec: 1.3,
+    maxSegments: 3,
   },
   bug_crawl: {
     file: "u_xu8o84gxds-medium-bug-crawling-quickly-sound-effect-449530.mp3",
-    threshold: 0.012,
-    minSilenceSec: 0.2,
+    minSilenceSec: 0.22,
     minSegSec: 0.25,
-    maxSegSec: 0.55,
-    maxSegments: 6,
-  },
-  running: {
-    file: "soumages-running-363346.mp3",
-    threshold: 0.015,
-    minSilenceSec: 0.05,
-    minSegSec: 0.06,
-    maxSegSec: 0.18,
-    maxSegments: 8,
-  },
-
-  // Single-clip sounds (auto-trimmed of leading silence)
-  shotgun: { file: "dennish18-shotgun-146188.mp3", maxSegSec: 1.05, maxSegments: 3 },
-  shotgun_reload: {
-    file: "freesound_community-realistic-shotgun-cocking-sound-38640.mp3",
-    maxSegSec: 0.9,
-    maxSegments: 3,
-  },
-  doublejump: { file: "doublejump.mp3", maxSegSec: 0.55, maxSegments: 3 },
-  speed_boost: { file: "speed_boost.mp3", maxSegSec: 0.95, maxSegments: 3 },
-  item_pickup: { file: "item_pickup.mp3", maxSegSec: 0.65, maxSegments: 3 },
-  drop_coin: { file: "freesound_gamestudio-drop-coin-384921.mp3", maxSegSec: 0.85, maxSegments: 3 },
-  take_damage: { file: "take_damage.mp3", maxSegSec: 0.7, maxSegments: 3 },
-  evacuate_rope: { file: "evacuate_rope.mp3", maxSegSec: 1.1, maxSegments: 3 },
-  swing_whoosh: { file: "jofae-swing-whoosh-110410.mp3", maxSegSec: 0.5, maxSegments: 3 },
-  item_swing: { file: "oxidvideos-item-swing-sfx-2-409076.mp3", maxSegSec: 0.65, maxSegments: 3 },
-  push_stone: { file: "floraphonic-push-stone-statue-4-204991.mp3", maxSegSec: 1.15, maxSegments: 3 },
-  water_splash: { file: "universfield-water-splash-229315.mp3", maxSegSec: 0.95, maxSegments: 3 },
-  burn_flesh: { file: "u_xjrmmgxfru-burn-flesh-01-266302.mp3", maxSegSec: 0.95, maxSegments: 3 },
-  croc_hiss: { file: "dragon-studio-crocodile-hissing-372480.mp3", maxSegSec: 1.1, maxSegments: 3 },
-  snake_hiss: { file: "freesound_community-snake-hiss-95241.mp3", maxSegSec: 1.05, maxSegments: 3 },
-  scorpion_attack: {
-    file: "yodguard-scorpion-claw-attack-1-482515.mp3",
-    maxSegSec: 0.95,
-    maxSegments: 3,
-  },
-  monster_bite: {
-    file: "freesound_community-monster-bite-44538.mp3",
-    maxSegSec: 0.85,
+    maxSegSec: 0.6,
     maxSegments: 3,
   },
 };
@@ -122,6 +112,9 @@ export class SoundFX {
     this._marketAmbient = null;
 
     if (typeof window !== "undefined") {
+      if (import.meta.env?.DEV) {
+        window.__pttAudioDebug = this;
+      }
       this._initStreams();
       const onUnlock = () => {
         this.unlock();
@@ -280,72 +273,133 @@ export class SoundFX {
     })();
   }
 
+  getSfxDiagnostics() {
+    const out = {};
+    for (const [key, buf] of this._buffers.entries()) {
+      const segs = this._segments.get(key) || [];
+      out[key] = {
+        duration: Number(buf.duration.toFixed(3)),
+        keptCount: segs.length,
+        segments: segs.map((s) => ({
+          start: Number(s.start.toFixed(3)),
+          end: Number(s.end.toFixed(3)),
+          dur: Number((s.end - s.start).toFixed(3)),
+          peak: Number((s.peak || 0).toFixed(3)),
+          energy: Number((s.energy || 0).toFixed(3)),
+        })),
+      };
+    }
+    return out;
+  }
+
   _detectSegments(audioBuffer, opts = {}) {
-    const threshold = opts.threshold ?? 0.015;
+    const relThreshold = opts.relThreshold ?? 0.14;
     const minSilenceSec = opts.minSilenceSec ?? 0.16;
     const minSegSec = opts.minSegSec ?? 0.04;
     const maxSegSec = opts.maxSegSec ?? 1.2;
-    const maxSegments = opts.maxSegments ?? 3;
+    const maxSegments = opts.maxSegments ?? 1;
 
     const sr = audioBuffer.sampleRate;
-    const data = audioBuffer.getChannelData(0);
-    const len = data.length;
+    const numCh = audioBuffer.numberOfChannels || 1;
+    const channels = [];
+    for (let c = 0; c < numCh; c++) {
+      channels.push(audioBuffer.getChannelData(c));
+    }
+    const len = audioBuffer.length;
     const winSize = Math.max(1, Math.floor(sr * 0.01));
     const winCount = Math.floor(len / winSize);
     if (winCount === 0) {
-      return [{ start: 0, end: Math.min(audioBuffer.duration, maxSegSec) }];
+      return [{ start: 0, end: Math.min(audioBuffer.duration, maxSegSec), peak: 0.5, energy: 1 }];
     }
 
-    const active = new Uint8Array(winCount);
+    const winRms = new Float32Array(winCount);
+    const winPeak = new Float32Array(winCount);
+    let maxRms = 0;
+    let maxPeak = 0;
+
     for (let w = 0; w < winCount; w++) {
-      let sum = 0;
       const off = w * winSize;
+      let sumSq = 0;
+      let pk = 0;
       for (let j = 0; j < winSize; j++) {
-        const s = data[off + j];
-        sum += s * s;
+        let s = 0;
+        for (let c = 0; c < numCh; c++) {
+          const val = Math.abs(channels[c][off + j]);
+          if (val > s) s = val;
+        }
+        sumSq += s * s;
+        if (s > pk) pk = s;
       }
-      if (Math.sqrt(sum / winSize) > threshold) active[w] = 1;
+      const rms = Math.sqrt(sumSq / winSize);
+      winRms[w] = rms;
+      winPeak[w] = pk;
+      if (rms > maxRms) maxRms = rms;
+      if (pk > maxPeak) maxPeak = pk;
     }
 
-    // Bridge tiny silent gaps shorter than minSilenceSec
+    const effThreshold = Math.max(0.003, maxRms * relThreshold);
     const bridgeWins = Math.max(1, Math.round(minSilenceSec / 0.01));
+    const candidates = [];
     let segStart = -1;
     let silentRun = 0;
-    const segs = [];
+
+    const pushCandidate = (startW, endW) => {
+      const start = Math.max(0, startW * 0.01 - 0.008);
+      const rawEnd = Math.min(audioBuffer.duration, endW * 0.01 + 0.03);
+      const end = Math.min(rawEnd, start + maxSegSec);
+      if (end - start < minSegSec) return;
+      const capEndW = Math.min(endW, Math.ceil(end / 0.01));
+      let energy = 0;
+      let peak = 0;
+      for (let i = startW; i < capEndW; i++) {
+        energy += winRms[i] * winRms[i];
+        if (winPeak[i] > peak) peak = winPeak[i];
+      }
+      if (peak > 0.001) {
+        candidates.push({ start, end, peak, energy });
+      }
+    };
 
     for (let w = 0; w < winCount; w++) {
-      if (active[w]) {
+      if (winRms[w] >= effThreshold) {
         if (segStart === -1) segStart = w;
         silentRun = 0;
       } else if (segStart !== -1) {
         silentRun++;
         if (silentRun >= bridgeWins) {
-          const endW = w - silentRun + 1;
-          const start = Math.max(0, segStart * 0.01 - 0.006);
-          const rawEnd = Math.min(audioBuffer.duration, endW * 0.01 + 0.02);
-          const end = Math.min(rawEnd, start + maxSegSec);
-          if (end - start >= minSegSec) {
-            segs.push({ start, end });
-            if (segs.length >= maxSegments) break;
-          }
+          pushCandidate(segStart, w - silentRun + 1);
           segStart = -1;
           silentRun = 0;
         }
       }
     }
 
-    if (segStart !== -1 && segs.length < maxSegments) {
-      const start = Math.max(0, segStart * 0.01 - 0.006);
-      const end = Math.min(audioBuffer.duration, start + maxSegSec);
-      if (end - start >= minSegSec) {
-        segs.push({ start, end });
-      }
+    if (segStart !== -1) {
+      pushCandidate(segStart, winCount - silentRun);
     }
 
-    if (segs.length === 0) {
-      return [{ start: 0, end: Math.min(audioBuffer.duration, maxSegSec) }];
+    if (candidates.length === 0) {
+      return [
+        {
+          start: 0,
+          end: Math.min(audioBuffer.duration, maxSegSec),
+          peak: maxPeak || 0.5,
+          energy: maxRms * maxRms || 1,
+        },
+      ];
     }
-    return segs;
+
+    // Sort strongest / largest portions first and discard weak secondary fragments
+    candidates.sort((a, b) => b.energy - a.energy);
+    const best = candidates[0];
+    if (maxSegments <= 1) {
+      return [best];
+    }
+
+    const filtered = candidates.filter(
+      (s) => s.peak >= best.peak * 0.45 && s.energy >= best.energy * 0.25,
+    );
+    return filtered.slice(0, maxSegments);
   }
 
   _playSample(
@@ -397,7 +451,8 @@ export class SoundFX {
 
     const gNode = ctx.createGain();
     const now = ctx.currentTime;
-    const peak = Math.max(0.0001, gain * this.volume);
+    const norm = Math.min(3.5, 0.85 / Math.max(0.05, seg.peak || 0.5));
+    const peak = Math.max(0.0001, Math.min(1.8, gain * norm) * this.volume);
     const playDur = dur / playbackRate;
     const fadeIn = Math.min(0.008, playDur * 0.25);
     const fadeOut = Math.min(0.04, playDur * 0.35);
@@ -623,7 +678,7 @@ export class SoundFX {
   }
 
   grappleLatch() {
-    if (this._playSample("evacuate_rope", { gain: 0.48, rate: 1.32, maxDuration: 0.35 })) return;
+    if (this._playSample("evacuate_rope", { gain: 0.58, rate: 1.25, maxDuration: 0.45 })) return;
     this._tone(840, 0.08, "square", 0.08, 420);
   }
 
@@ -771,7 +826,7 @@ export class SoundFX {
   }
 
   extract() {
-    this._playSample("evacuate_rope", { gain: 0.68 });
+    if (this._playSample("evacuate_rope", { gain: 0.82 })) return;
     this._tone(440, 0.14, "triangle", 0.1);
     this._tone(554.37, 0.14, "triangle", 0.1, null, 0.1);
     this._tone(659.25, 0.14, "triangle", 0.1, null, 0.2);
