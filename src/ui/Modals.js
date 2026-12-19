@@ -1,9 +1,29 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
 import {
   SHOP_RARITY_WEIGHTS,
-  STAFF_DEFS,
   isPassiveRarity,
 } from "../systems/Inventory.js";
+
+const RAW_BASE = import.meta.env?.BASE_URL || "./";
+const ASSET_BASE = RAW_BASE.endsWith("/") ? RAW_BASE : `${RAW_BASE}/`;
+const uiUrl = (file) => `${ASSET_BASE}assets/ui/${file}`;
+const texUrl = (file) => `${ASSET_BASE}assets/textures/${file}`;
+
+const SLOT_LABELS = {
+  boots: "Boots",
+  grapple: "Grapple",
+  pickaxe: "Pickaxe",
+  flares: "Flares",
+  satchel: "Satchel",
+};
+
+const SLOT_ICONS = {
+  boots: "🥾",
+  grapple: "⚓",
+  pickaxe: "⛏",
+  flares: "🔥",
+  satchel: "🎒",
+};
 
 function rarityLabel(rarity) {
   if (rarity === "cursed") return "☠ FORBIDDEN";
@@ -13,11 +33,35 @@ function rarityLabel(rarity) {
   return "COMMON";
 }
 
-function rarityClass(rarity, prefix = "rarity") {
-  if (rarity === "mythic" || rarity === "royal" || rarity === "gilded") {
-    return `${prefix}-${rarity}`;
-  }
-  return `${prefix}-common`;
+function escapeAttr(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function scrollBtnHtml({ id, img, label = null, focusKey = null, extraClass = "" }) {
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  const labelHtml = label ? `<span class="scroll-btn-label">${label}</span>` : "";
+  const aria = escapeAttr(label || id || "button");
+  return `
+    <button class="scroll-btn ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" aria-label="${aria}">
+      <img src="${uiUrl(img)}" alt="" draggable="false" />
+      ${labelHtml}
+    </button>
+  `;
+}
+
+function iconBtnHtml({ id, img, title, focusKey = null, muted = false, extraClass = "" }) {
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  const mutedTag = muted ? `<span class="icon-btn-strike" aria-hidden="true"></span>` : "";
+  return `
+    <button class="icon-btn ${muted ? "is-muted" : ""} ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">
+      <img src="${uiUrl(img)}" alt="" draggable="false" />
+      ${mutedTag}
+    </button>
+  `;
 }
 
 export class Modals {
@@ -35,6 +79,9 @@ export class Modals {
       onAbandonDive,
       onResetExpedition,
       onOpenMainMenu,
+      onStartNewGame,
+      onContinueGame,
+      onReturnToTitle,
       getSettings,
       onUpdateSettings,
     },
@@ -51,116 +98,301 @@ export class Modals {
     this.onAbandonDive = onAbandonDive;
     this.onResetExpedition = onResetExpedition;
     this.onOpenMainMenu = onOpenMainMenu;
+    this.onStartNewGame = onStartNewGame;
+    this.onContinueGame = onContinueGame;
+    this.onReturnToTitle = onReturnToTitle;
     this.getSettings = getSettings;
     this.onUpdateSettings = onUpdateSettings;
 
     this.activeType = null;
-    this.locked = false; // summary/death modals require explicit button click
+    this.locked = false;
     this._openedFromMenu = false;
+    this._returnTo = null; // "title" | "menu" | null
+    this._titleHasSession = false;
     this._confirmAction = null;
+
     this._marketTab = "sell";
     this._sellSubTab = "identified";
     this._suppliesSubTab = "upgrades";
-    this._buyPage = 0;
-    this._sellPage = 0;
-    this._invTab = "items";
-    this._statsSubTab = "upgrades";
-    this._invItemFilter = "vault";
-    this._invPage = 0;
+    this._invTab = "bag";
     this._invMode = "SURFACE";
-    this._pedPage = 0;
     this._pedStoreFilter = "vault";
-    this._pedStorePage = 0;
-    this._summaryPage = 0;
     this._summaryData = null;
-    this._lostPage = 0;
     this._lostData = null;
-    this._gamepadFocusActive = false;
-    this._focusIndex = 0;
-    this._lastFocusedModalType = null;
-    this._menuSettingsTab = "audio";
     this._menuContext = null;
 
+    this._focusActive = true;
+    this._gamepadFocusActive = true;
+    this._focusIndex = 0;
+    this._focusedEl = null;
+    this._focusedKey = null;
+    this._lastFocusedModalType = null;
+    this._onFocusChanged = null;
+
+    this._smokeAsset = null;
+    this._smokePromise = null;
+    this._smokeRaf = null;
+    this._smokeStartTs = 0;
+
     this.modalLayer.addEventListener("click", (e) => {
-      if (e.target === this.modalLayer && !this.locked) {
-        this.close();
+      if (e.target === this.modalLayer && !this.locked && this.activeType !== "title") {
+        if (this._returnTo === "title") {
+          this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+        } else if (this._returnTo === "menu" || this._openedFromMenu) {
+          this.onOpenMainMenu?.();
+        } else {
+          this.close();
+        }
       }
     });
-    this.modalLayer.addEventListener("mousemove", () => {
-      if (this._gamepadFocusActive) {
-        this._gamepadFocusActive = false;
-        this._applyFocusClass();
+
+    this.modalLayer.addEventListener("mouseover", (e) => {
+      if (!this.isOpen()) return;
+      const btn = e.target.closest?.("button:not(:disabled), [data-focusable='true']");
+      if (!btn || !this.modalLayer.contains(btn)) return;
+      if (btn.offsetParent === null) return;
+      if (btn !== this._focusedEl) {
+        this._setFocusedElement(btn, { scroll: false, sound: false });
       }
     });
   }
 
-  _getFocusableButtons() {
-    return Array.from(this.modalLayer.querySelectorAll("button:not(:disabled)")).filter(
-      (el) => el.offsetParent !== null,
-    );
+  _getFocusableElements() {
+    return Array.from(
+      this.modalLayer.querySelectorAll("button:not(:disabled), [data-focusable='true']"),
+    ).filter((el) => {
+      if (el.getAttribute("aria-disabled") === "true") return false;
+      if (el.offsetParent === null) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
   }
 
-  _applyFocusClass() {
-    this.modalLayer.querySelectorAll(".gp-focus").forEach((el) => {
-      el.classList.remove("gp-focus");
+  _getFocusKey(el) {
+    if (!el) return null;
+    return el.getAttribute("data-focus-key") || el.id || null;
+  }
+
+  _getCurrentFocusedElement(els = this._getFocusableElements()) {
+    if (els.length === 0) return null;
+    if (this._focusedEl && els.includes(this._focusedEl)) {
+      return this._focusedEl;
+    }
+    if (this._focusedKey) {
+      const byKey = els.find((el) => this._getFocusKey(el) === this._focusedKey);
+      if (byKey) return byKey;
+    }
+    const idx = Math.max(0, Math.min(this._focusIndex, els.length - 1));
+    return els[idx];
+  }
+
+  _setFocusedElement(el, { scroll = true, sound = false } = {}) {
+    const els = this._getFocusableElements();
+    this.modalLayer.querySelectorAll(".gp-focus").forEach((node) => {
+      node.classList.remove("gp-focus");
     });
-    if (!this._gamepadFocusActive) return;
-    const btns = this._getFocusableButtons();
-    if (btns.length === 0) return;
-    if (this._focusIndex < 0) this._focusIndex = 0;
-    if (this._focusIndex >= btns.length) this._focusIndex = btns.length - 1;
-    const target = btns[this._focusIndex];
-    target.classList.add("gp-focus");
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!el || !els.includes(el)) {
+      this._focusedEl = null;
+      return;
+    }
+    this._focusedEl = el;
+    this._focusedKey = this._getFocusKey(el);
+    this._focusIndex = els.indexOf(el);
+    el.classList.add("gp-focus");
+    if (scroll) {
+      el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    }
+    if (sound) {
+      this.sound?.uiMove?.();
+    }
+    this._onFocusChanged?.(el);
+  }
+
+  _applyFocusClass({ scroll = false } = {}) {
+    const els = this._getFocusableElements();
+    if (els.length === 0) {
+      this.modalLayer.querySelectorAll(".gp-focus").forEach((n) => n.classList.remove("gp-focus"));
+      this._focusedEl = null;
+      return;
+    }
+    if (!this._focusActive) {
+      this.modalLayer.querySelectorAll(".gp-focus").forEach((n) => n.classList.remove("gp-focus"));
+      return;
+    }
+    const target = this._getCurrentFocusedElement(els);
+    this._setFocusedElement(target, { scroll, sound: false });
   }
 
   setGamepadFocus(enabled) {
+    // Keep the gold border cursor always visible in menus/title so keyboard and controller share it
     this._gamepadFocusActive = Boolean(enabled);
-    if (this._gamepadFocusActive && this.isOpen() && this._lastFocusedModalType !== this.activeType) {
+    this._focusActive = true;
+    if (this.isOpen() && this._lastFocusedModalType !== this.activeType) {
       this._lastFocusedModalType = this.activeType;
       this._selectDefaultFocus();
     }
-    this._applyFocusClass();
+    this._applyFocusClass({ scroll: false });
   }
 
   _selectDefaultFocus() {
-    const btns = this._getFocusableButtons();
-    if (btns.length === 0) {
+    const els = this._getFocusableElements();
+    if (els.length === 0) {
       this._focusIndex = 0;
+      this._focusedEl = null;
+      this._focusedKey = null;
       return;
     }
     const preferredIds = [
+      "title-continue-btn",
+      "title-start-btn",
       "menu-resume-btn",
       "guide-unlock-btn",
       "summary-ok-btn",
       "lost-ok-btn",
     ];
     for (const id of preferredIds) {
-      const idx = btns.findIndex((b) => b.id === id);
+      const idx = els.findIndex((b) => b.id === id);
       if (idx !== -1) {
         this._focusIndex = idx;
+        this._focusedEl = els[idx];
+        this._focusedKey = this._getFocusKey(els[idx]);
         return;
       }
     }
-    const goldIdx = btns.findIndex((b) => b.classList.contains("btn-gold"));
+    const firstSlot = els.find((b) => b.classList.contains("inv-slot-btn"));
+    if (firstSlot && this.activeType === "inventory" && this._invTab === "bag") {
+      this._focusIndex = els.indexOf(firstSlot);
+      this._focusedEl = firstSlot;
+      this._focusedKey = this._getFocusKey(firstSlot);
+      return;
+    }
+    const bagTab = els.find((b) => b.getAttribute("data-inv-tab") === "bag");
+    if (bagTab && this.activeType === "inventory") {
+      this._focusIndex = els.indexOf(bagTab);
+      this._focusedEl = bagTab;
+      this._focusedKey = this._getFocusKey(bagTab);
+      return;
+    }
+    const goldIdx = els.findIndex((b) => b.classList.contains("btn-gold"));
     this._focusIndex = goldIdx !== -1 ? goldIdx : 0;
+    this._focusedEl = els[this._focusIndex];
+    this._focusedKey = this._getFocusKey(this._focusedEl);
   }
 
   navigate(dir) {
-    this._gamepadFocusActive = true;
-    const btns = this._getFocusableButtons();
-    if (btns.length === 0) return;
-    const delta = dir === "left" || dir === "up" ? -1 : 1;
-    this._focusIndex = (this._focusIndex + delta + btns.length) % btns.length;
-    this._applyFocusClass();
+    this._focusActive = true;
+    const els = this._getFocusableElements();
+    if (els.length === 0) return;
+
+    const cur = this._getCurrentFocusedElement(els);
+    if (!cur) {
+      this._setFocusedElement(els[0], { scroll: true, sound: true });
+      return;
+    }
+
+    const curRect = cur.getBoundingClientRect();
+    const cx = curRect.left + curRect.width / 2;
+    const cy = curRect.top + curRect.height / 2;
+    const eps = 4;
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const el of els) {
+      if (el === cur) continue;
+      const r = el.getBoundingClientRect();
+      const tx = r.left + r.width / 2;
+      const ty = r.top + r.height / 2;
+      const dx = tx - cx;
+      const dy = ty - cy;
+
+      let score = Infinity;
+      if (dir === "down") {
+        if (dy > eps && r.top >= curRect.top + 2) {
+          const primary = Math.max(0, r.top - curRect.bottom) + Math.abs(dy) * 0.5;
+          const horizGap =
+            r.right < curRect.left
+              ? curRect.left - r.right
+              : r.left > curRect.right
+                ? r.left - curRect.right
+                : 0;
+          score = primary + horizGap * 2.6 + Math.abs(dx) * 0.35;
+        }
+      } else if (dir === "up") {
+        if (dy < -eps && r.bottom <= curRect.bottom - 2) {
+          const primary = Math.max(0, curRect.top - r.bottom) + Math.abs(dy) * 0.5;
+          const horizGap =
+            r.right < curRect.left
+              ? curRect.left - r.right
+              : r.left > curRect.right
+                ? r.left - curRect.right
+                : 0;
+          score = primary + horizGap * 2.6 + Math.abs(dx) * 0.35;
+        }
+      } else if (dir === "right") {
+        if (dx > eps && r.left >= curRect.left + 2) {
+          const primary = Math.max(0, r.left - curRect.right) + Math.abs(dx) * 0.5;
+          const vertGap =
+            r.bottom < curRect.top
+              ? curRect.top - r.bottom
+              : r.top > curRect.bottom
+                ? r.top - curRect.bottom
+                : 0;
+          score = primary + vertGap * 3.2 + Math.abs(dy) * 0.45;
+        }
+      } else if (dir === "left") {
+        if (dx < -eps && r.right <= curRect.right - 2) {
+          const primary = Math.max(0, curRect.left - r.right) + Math.abs(dx) * 0.5;
+          const vertGap =
+            r.bottom < curRect.top
+              ? curRect.top - r.bottom
+              : r.top > curRect.bottom
+                ? r.top - curRect.bottom
+                : 0;
+          score = primary + vertGap * 3.2 + Math.abs(dy) * 0.45;
+        }
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+
+    if (best) {
+      this._setFocusedElement(best, { scroll: true, sound: true });
+      return;
+    }
+
+    // Edge behavior: wrap vertically on compact non-scrolling Title / Pause menus
+    if ((this.activeType === "title" || this.activeType === "menu") && (dir === "up" || dir === "down")) {
+      const sorted = [...els].sort(
+        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+      );
+      const wrapTarget = dir === "down" ? sorted[0] : sorted[sorted.length - 1];
+      if (wrapTarget && wrapTarget !== cur) {
+        this._setFocusedElement(wrapTarget, { scroll: true, sound: true });
+      }
+      return;
+    }
+
+    // Otherwise nudge the nearest scrollable container if there is remaining padding/content
+    if (dir === "down" || dir === "up") {
+      const scroller = cur.closest(".modal-body, .pedestal-pane-scroll, .inv-scroll-body");
+      if (scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
+        scroller.scrollBy({ top: dir === "down" ? 90 : -90, behavior: "smooth" });
+      }
+    }
   }
 
   activateFocused() {
-    const btns = this._getFocusableButtons();
-    if (btns.length === 0) return;
-    if (this._focusIndex < 0) this._focusIndex = 0;
-    if (this._focusIndex >= btns.length) this._focusIndex = btns.length - 1;
-    btns[this._focusIndex].click();
+    const els = this._getFocusableElements();
+    if (els.length === 0) return;
+    const target = this._getCurrentFocusedElement(els);
+    if (target) {
+      this.sound?.uiConfirm?.();
+      target.click();
+    }
   }
 
   clickBySelector(selector) {
@@ -174,6 +406,8 @@ export class Modals {
     if (this.activeType !== "market" || this._marketTab === tab) return;
     this._marketTab = tab;
     this._focusIndex = 0;
+    this._focusedEl = null;
+    this._focusedKey = `market-tab-${tab}`;
     this._renderMarket();
   }
 
@@ -189,63 +423,685 @@ export class Modals {
     if (this.activeType !== "inventory" || this._invTab === tab) return;
     this._invTab = tab;
     this._focusIndex = 0;
+    this._focusedEl = null;
+    this._focusedKey = `inv-tab-${tab}`;
     this._renderInventory();
   }
 
   cycleInventoryTab(delta) {
     if (this.activeType !== "inventory") return;
-    const tabs = ["items", "gear", "stats"];
+    const tabs = ["bag", "gear"];
     const idx = tabs.indexOf(this._invTab);
     const next = tabs[(idx + delta + tabs.length) % tabs.length];
     this.setInventoryTab(next);
   }
 
-  _paginate(list, page, perPage) {
-    const totalPages = Math.max(1, Math.ceil(list.length / perPage));
-    const clamped = Math.max(0, Math.min(page, totalPages - 1));
-    const start = clamped * perPage;
-    return {
-      items: list.slice(start, start + perPage),
-      page: clamped,
-      totalPages,
-    };
-  }
-
-  _pagerHtml(page, totalPages, attrName) {
-    if (totalPages <= 1) return "";
-    return `
-      <div class="pager-row">
-        <button class="btn btn-sm" data-${attrName}="${page - 1}" ${page <= 0 ? "disabled" : ""} type="button">◀ Prev</button>
-        <span>Page ${page + 1} / ${totalPages}</span>
-        <button class="btn btn-sm" data-${attrName}="${page + 1}" ${page >= totalPages - 1 ? "disabled" : ""} type="button">Next ▶</button>
-      </div>
-    `;
+  refreshCurrentView() {
+    if (!this.isOpen()) return;
+    const savedKey = this._focusedKey;
+    const savedIdx = this._focusIndex;
+    if (this.activeType === "title") {
+      this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+    } else if (this.activeType === "menu" && this._menuContext) {
+      this.openMainMenu(this._menuContext);
+    } else if (this.activeType === "options") {
+      this.openOptions({ returnTo: this._returnTo || "menu" });
+    } else if (this.activeType === "credits") {
+      this.openCredits();
+    } else {
+      return;
+    }
+    this._focusedKey = savedKey;
+    this._focusIndex = savedIdx;
+    this._applyFocusClass({ scroll: false });
   }
 
   isOpen() {
     return this.activeType !== null;
   }
 
+  isTitleFlow() {
+    return (
+      this.activeType === "title" ||
+      this.activeType === "credits" ||
+      ((this.activeType === "options" || this.activeType === "help") && this._returnTo === "title")
+    );
+  }
+
   close() {
+    this._stopTitleSmoke();
     this.activeType = null;
     this.locked = false;
     this._openedFromMenu = false;
+    this._returnTo = null;
     this._confirmAction = null;
-    this.modalLayer.classList.remove("open");
-    this.modalLayer.innerHTML = "";
+    this._onFocusChanged = null;
+    this._focusedEl = null;
+    this._focusedKey = null;
     this._focusIndex = 0;
     this._lastFocusedModalType = null;
+    this.modalLayer.classList.remove("open", "title-screen-mode");
+    this.modalLayer.innerHTML = "";
     this.onStateChange?.();
   }
 
+  // ==================== Title Screen & Smoke Animation ====================
+
+  _stopTitleSmoke() {
+    if (this._smokeRaf !== null) {
+      cancelAnimationFrame(this._smokeRaf);
+      this._smokeRaf = null;
+    }
+  }
+
+  _loadSmokeAsset() {
+    if (this._smokeAsset) return Promise.resolve(this._smokeAsset);
+    if (this._smokePromise) return this._smokePromise;
+    this._smokePromise = (async () => {
+      const metaRes = await fetch(uiUrl("title_smoke.json"));
+      const meta = await metaRes.json();
+      const img = new Image();
+      img.decoding = "async";
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = uiUrl("title_smoke.webp");
+      });
+      this._smokeAsset = { img, meta };
+      return this._smokeAsset;
+    })().catch((err) => {
+      this._smokePromise = null;
+      throw err;
+    });
+    return this._smokePromise;
+  }
+
+  _startTitleSmoke(canvas) {
+    this._stopTitleSmoke();
+    if (!canvas) return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    this._loadSmokeAsset()
+      .then(({ img, meta }) => {
+        if (!canvas.isConnected || this.activeType !== "title") return;
+        const ctx = canvas.getContext("2d");
+        const { cellW, cellH, cols, frameCount, fps } = meta;
+        const fadeFrames = Math.min(16, Math.floor(frameCount / 4));
+        const loopLen = Math.max(1, frameCount - fadeFrames);
+        this._smokeStartTs = performance.now();
+
+        const drawFrame = (idx, alpha = 1) => {
+          const i = ((idx % frameCount) + frameCount) % frameCount;
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(
+            img,
+            col * cellW,
+            row * cellH,
+            cellW,
+            cellH,
+            0,
+            0,
+            canvas.width,
+            canvas.height,
+          );
+        };
+
+        const render = (now) => {
+          if (!canvas.isConnected || this.activeType !== "title") {
+            this._stopTitleSmoke();
+            return;
+          }
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const cw = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+          const ch = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+          if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+          }
+
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          if (reducedMotion) {
+            drawFrame(Math.floor(frameCount * 0.5), 0.92);
+            ctx.globalAlpha = 1;
+            return;
+          }
+
+          const elapsedSec = (now - this._smokeStartTs) / 1000;
+          const f = (elapsedSec * fps) % loopLen;
+          const frameA = Math.floor(f);
+
+          if (frameA >= loopLen - fadeFrames) {
+            const t = (f - (loopLen - fadeFrames)) / fadeFrames;
+            const headIdx = frameA - (loopLen - fadeFrames);
+            drawFrame(frameA, 1 - t);
+            drawFrame(headIdx, t);
+          } else {
+            drawFrame(frameA, 0.96);
+          }
+          ctx.globalAlpha = 1;
+          this._smokeRaf = requestAnimationFrame(render);
+        };
+
+        this._smokeRaf = requestAnimationFrame(render);
+      })
+      .catch(() => {
+        // Silently ignore if smoke animation fails to load
+      });
+  }
+
+  openTitleScreen({ hasActiveSession = false } = {}) {
+    this._stopTitleSmoke();
+    this.activeType = "title";
+    this.locked = true;
+    this._openedFromMenu = false;
+    this._returnTo = null;
+    this._confirmAction = null;
+    this._onFocusChanged = null;
+    this._titleHasSession = Boolean(hasActiveSession);
+
+    const settings = this.getSettings?.() || { muted: this.sound.muted };
+
+    const continueBtn = this._titleHasSession
+      ? scrollBtnHtml({
+          id: "title-continue-btn",
+          img: "btn_continue.webp",
+          focusKey: "title-continue",
+        })
+      : "";
+
+    this.modalLayer.classList.add("open", "title-screen-mode");
+    this.modalLayer.innerHTML = `
+      <div class="title-screen" role="dialog" aria-modal="true" aria-label="Plunder the Tomb Title Menu">
+        <div class="title-bg" style="background-image:url('${texUrl("title_bg.webp")}')"></div>
+        <div class="title-vignette"></div>
+
+        <div class="title-content">
+          <div class="title-header">
+            <h1 class="title-logo">PLUNDER THE TOMB</h1>
+            <p class="title-subtitle">CAIRO RELIC EXPEDITION</p>
+          </div>
+
+          <div class="title-menu-stack">
+            ${continueBtn}
+            ${scrollBtnHtml({
+              id: "title-start-btn",
+              img: "btn_start.webp",
+              focusKey: "title-start",
+            })}
+            ${scrollBtnHtml({
+              id: "title-options-btn",
+              img: "btn_options.webp",
+              focusKey: "title-options",
+            })}
+            ${scrollBtnHtml({
+              id: "title-credits-btn",
+              img: "btn_credits.webp",
+              focusKey: "title-credits",
+            })}
+          </div>
+
+          <div class="title-icon-row">
+            ${iconBtnHtml({
+              id: "title-sound-btn",
+              img: "icon_sound.webp",
+              title: settings.muted ? "Unmute Audio" : "Mute Audio",
+              focusKey: "title-sound",
+              muted: Boolean(settings.muted),
+            })}
+            ${iconBtnHtml({
+              id: "title-help-btn",
+              img: "icon_help.webp",
+              title: "Controls & Field Manual",
+              focusKey: "title-help",
+            })}
+          </div>
+        </div>
+
+        <canvas id="title-smoke-canvas" class="title-smoke-canvas" aria-hidden="true"></canvas>
+      </div>
+    `;
+
+    if (this._lastFocusedModalType !== "title") {
+      this._lastFocusedModalType = "title";
+      this._selectDefaultFocus();
+    }
+    this._applyFocusClass({ scroll: false });
+
+    const smokeCanvas = this.modalLayer.querySelector("#title-smoke-canvas");
+    this._startTitleSmoke(smokeCanvas);
+
+    this.modalLayer.querySelector("#title-continue-btn")?.addEventListener("click", () => {
+      this.onContinueGame?.();
+    });
+    this.modalLayer.querySelector("#title-start-btn")?.addEventListener("click", () => {
+      this.onStartNewGame?.();
+    });
+    this.modalLayer.querySelector("#title-options-btn")?.addEventListener("click", () => {
+      this.openOptions({ returnTo: "title" });
+    });
+    this.modalLayer.querySelector("#title-credits-btn")?.addEventListener("click", () => {
+      this.openCredits();
+    });
+    this.modalLayer.querySelector("#title-sound-btn")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ muted: !settings.muted });
+      this.refreshCurrentView();
+    });
+    this.modalLayer.querySelector("#title-help-btn")?.addEventListener("click", () => {
+      this._returnTo = "title";
+      this._openedFromMenu = false;
+      this.openHelp({ divesCompleted: 0, mode: "SURFACE" });
+    });
+
+    this.onStateChange?.();
+  }
+
+  // ==================== Shared Options & Credits ====================
+
+  openOptions({ returnTo = "menu" } = {}) {
+    this._stopTitleSmoke();
+    this.activeType = "options";
+    this.locked = false;
+    this._returnTo = returnTo;
+    this._openedFromMenu = returnTo === "menu";
+    this._onFocusChanged = null;
+
+    const settings = this.getSettings?.() || {
+      muted: this.sound.muted,
+      volume: this.sound.volume ?? 1,
+      showBuffs: true,
+      screenShake: true,
+    };
+    const volPct = Math.round((settings.volume ?? 1) * 100);
+    const isFs = Boolean(
+      document.fullscreenElement || document.webkitFullscreenElement,
+    );
+
+    const resetRow =
+      returnTo === "menu"
+        ? `
+          <div class="options-row options-row-danger">
+            <span class="options-label">Reset Expedition</span>
+            <button class="btn btn-sm ${this._confirmAction === "reset" ? "btn-danger-outline" : ""}" id="opt-reset-btn" data-focus-key="opt-reset" type="button">
+              ${this._confirmAction === "reset" ? "Confirm Reset?" : "Reset"}
+            </button>
+          </div>
+        `
+        : "";
+
+    const body = `
+      <div class="options-list">
+        <div class="options-row">
+          <span class="options-label">Sound Effects</span>
+          <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="opt-toggle-mute" data-focus-key="opt-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
+        </div>
+        <div class="options-row">
+          <span class="options-label">SFX Volume</span>
+          <div class="menu-vol-controls">
+            <button class="btn btn-sm" id="opt-vol-down" data-focus-key="opt-vol-down" type="button">−</button>
+            <span class="menu-vol-label">${volPct}%</span>
+            <button class="btn btn-sm" id="opt-vol-up" data-focus-key="opt-vol-up" type="button">+</button>
+          </div>
+        </div>
+        <div class="options-row">
+          <span class="options-label">Fullscreen</span>
+          <button class="btn btn-sm ${isFs ? "btn-gold" : ""}" id="opt-toggle-fs" data-focus-key="opt-fs" type="button">${isFs ? "ON" : "OFF"}</button>
+        </div>
+        <div class="options-row">
+          <span class="options-label">Show Relic Buffs on HUD</span>
+          <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="opt-toggle-buffs" data-focus-key="opt-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
+        </div>
+        <div class="options-row">
+          <span class="options-label">Screen Shake</span>
+          <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="opt-toggle-shake" data-focus-key="opt-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
+        </div>
+        ${resetRow}
+      </div>
+    `;
+
+    this._showFrame(
+      "OPTIONS",
+      returnTo === "title" ? "Audio & Display Settings" : "Paused • Audio & Display",
+      body,
+      `${iconBtnHtml({
+        id: "opt-back-btn",
+        img: "icon_back.webp",
+        title: "Back",
+        focusKey: "opt-back",
+      })}`,
+      { cardClass: "compact-menu-card parchment-card", keepTitleBackdrop: returnTo === "title" },
+    );
+
+    const refresh = () => {
+      const key = this._focusedKey;
+      const idx = this._focusIndex;
+      this.openOptions({ returnTo });
+      this._focusedKey = key;
+      this._focusIndex = idx;
+      this._applyFocusClass({ scroll: false });
+    };
+
+    const goBack = () => {
+      this._confirmAction = null;
+      if (returnTo === "title") {
+        this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+      } else {
+        this.onOpenMainMenu?.();
+      }
+    };
+
+    this.modalLayer.querySelector("#opt-back-btn")?.addEventListener("click", goBack);
+    this.modalLayer.querySelector("#opt-toggle-mute")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ muted: !settings.muted });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-vol-down")?.addEventListener("click", () => {
+      const nextVol = Math.max(0, Math.round(((settings.volume ?? 1) - 0.2) * 10) / 10);
+      this.onUpdateSettings?.({ volume: nextVol });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-vol-up")?.addEventListener("click", () => {
+      const nextVol = Math.min(1, Math.round(((settings.volume ?? 1) + 0.2) * 10) / 10);
+      this.onUpdateSettings?.({ volume: nextVol });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-toggle-buffs")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ showBuffs: !settings.showBuffs });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-toggle-shake")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ screenShake: !settings.screenShake });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-toggle-fs")?.addEventListener("click", async () => {
+      try {
+        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          const root = document.documentElement;
+          if (root.requestFullscreen) await root.requestFullscreen();
+          else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+        }
+      } catch {
+        this.hud?.toast?.(
+          "Fullscreen was blocked by the browser. Try pressing F11.",
+          "warn",
+          2600,
+        );
+      }
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-reset-btn")?.addEventListener("click", () => {
+      if (this._confirmAction !== "reset") {
+        this._confirmAction = "reset";
+        refresh();
+        return;
+      }
+      this.close();
+      this.onResetExpedition?.();
+    });
+  }
+
+  openCredits() {
+    this._stopTitleSmoke();
+    this.activeType = "credits";
+    this.locked = false;
+    this._returnTo = "title";
+    this._openedFromMenu = false;
+    this._onFocusChanged = null;
+
+    const body = `
+      <div class="credits-body">
+        <p class="credits-lead">A fast-paced Cairo tomb-delving &amp; relic restoration expedition.</p>
+        <div class="credits-grid">
+          <div class="credits-item"><b>Design &amp; Direction</b><span>Plunder the Tomb Team</span></div>
+          <div class="credits-item"><b>Engine</b><span>HTML5 Canvas 2D • Vite • Web Audio</span></div>
+          <div class="credits-item"><b>Controls</b><span>Keyboard / Mouse &amp; Full Controller</span></div>
+          <div class="credits-item"><b>Art &amp; Motion</b><span>Custom Egyptian Sprites, Scrolls &amp; Smoke FX</span></div>
+        </div>
+      </div>
+    `;
+
+    this._showFrame(
+      "CREDITS",
+      "Plunder the Tomb",
+      body,
+      `${iconBtnHtml({
+        id: "credits-back-btn",
+        img: "icon_back.webp",
+        title: "Back to Title",
+        focusKey: "credits-back",
+      })}`,
+      { cardClass: "compact-menu-card parchment-card", keepTitleBackdrop: true },
+    );
+
+    this.modalLayer.querySelector("#credits-back-btn")?.addEventListener("click", () => {
+      this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+    });
+  }
+
+  // ==================== Consolidated In-Game Pause Menu ====================
+
+  openMainMenu({ mode, player, divesCompleted }) {
+    this._stopTitleSmoke();
+    this.activeType = "menu";
+    this.locked = false;
+    this._openedFromMenu = false;
+    this._returnTo = null;
+    this._onFocusChanged = null;
+    this._menuContext = { mode, player, divesCompleted };
+
+    const settings = this.getSettings?.() || { muted: this.sound.muted };
+    const selectedStratum = this.inventory.getSelectedStratumDef?.();
+    const locationLabel =
+      mode === "TOMB"
+        ? selectedStratum?.name || "Stratum 1: Outer Sand"
+        : "Cairo Hub";
+
+    const tombScrollBtns =
+      mode === "TOMB"
+        ? `
+          ${scrollBtnHtml({
+            id: "menu-restart-dive-btn",
+            img: "btn_scroll_blank.webp",
+            label: "RESTART DIVE",
+            focusKey: "menu-restart",
+          })}
+          ${scrollBtnHtml({
+            id: "menu-abandon-btn",
+            img: this._confirmAction === "abandon" ? "btn_scroll_dark.webp" : "btn_scroll_blank.webp",
+            label: this._confirmAction === "abandon" ? "CONFIRM ABANDON?" : "ABANDON RUN",
+            focusKey: "menu-abandon",
+            extraClass: this._confirmAction === "abandon" ? "scroll-btn-danger" : "",
+          })}
+        `
+        : "";
+
+    const body = `
+      <div class="pause-scroll-stack">
+        ${scrollBtnHtml({
+          id: "menu-resume-btn",
+          img: "btn_continue.webp",
+          focusKey: "menu-resume",
+        })}
+        ${scrollBtnHtml({
+          id: "menu-inv-btn",
+          img: "btn_scroll_blank.webp",
+          label: "INVENTORY",
+          focusKey: "menu-inv",
+        })}
+        ${scrollBtnHtml({
+          id: "menu-options-btn",
+          img: "btn_options.webp",
+          focusKey: "menu-options",
+        })}
+        ${tombScrollBtns}
+        ${scrollBtnHtml({
+          id: "menu-exit-btn",
+          img: "btn_exit.webp",
+          focusKey: "menu-exit",
+        })}
+      </div>
+      <div class="pause-icon-row">
+        ${iconBtnHtml({
+          id: "menu-sound-btn",
+          img: "icon_sound.webp",
+          title: settings.muted ? "Unmute Audio" : "Mute Audio",
+          focusKey: "menu-sound",
+          muted: Boolean(settings.muted),
+        })}
+        ${iconBtnHtml({
+          id: "menu-help-btn",
+          img: "icon_help.webp",
+          title: "Controls & Field Manual",
+          focusKey: "menu-help",
+        })}
+      </div>
+    `;
+
+    this._showFrame(
+      "PAUSED",
+      `${locationLabel} &bull; HP ${player.hp}/${player.maxHp} &bull; ${this.economy.gold}g`,
+      body,
+      `<span class="muted" style="font-size:11.5px;">D-Pad / Arrows &bull; A / Enter Select &bull; B / Esc Resume</span>`,
+      { cardClass: "pause-menu-card" },
+    );
+
+    const refreshMenu = () => {
+      const key = this._focusedKey;
+      const idx = this._focusIndex;
+      this.openMainMenu({ mode, player, divesCompleted });
+      this._focusedKey = key;
+      this._focusIndex = idx;
+      this._applyFocusClass({ scroll: false });
+    };
+
+    this.modalLayer.querySelector("#menu-resume-btn")?.addEventListener("click", () => {
+      this.close();
+    });
+    this.modalLayer.querySelector("#menu-inv-btn")?.addEventListener("click", () => {
+      this._openedFromMenu = true;
+      this._returnTo = "menu";
+      this.openInventory({ mode });
+      this._openedFromMenu = true;
+      this._returnTo = "menu";
+    });
+    this.modalLayer.querySelector("#menu-options-btn")?.addEventListener("click", () => {
+      this.openOptions({ returnTo: "menu" });
+    });
+    this.modalLayer.querySelector("#menu-restart-dive-btn")?.addEventListener("click", () => {
+      this.close();
+      this.onRestartDive?.();
+    });
+    this.modalLayer.querySelector("#menu-abandon-btn")?.addEventListener("click", () => {
+      if (this._confirmAction !== "abandon") {
+        this._confirmAction = "abandon";
+        refreshMenu();
+        return;
+      }
+      this.close();
+      this.onAbandonDive?.();
+    });
+    this.modalLayer.querySelector("#menu-exit-btn")?.addEventListener("click", () => {
+      this._confirmAction = null;
+      this.onReturnToTitle?.();
+    });
+    this.modalLayer.querySelector("#menu-sound-btn")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ muted: !settings.muted });
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-help-btn")?.addEventListener("click", () => {
+      this._openedFromMenu = true;
+      this._returnTo = "menu";
+      this.openHelp({ divesCompleted, mode });
+    });
+  }
+
+  // ==================== Simplified Parchment Inventory ====================
+
   openInventory({ mode = "SURFACE" } = {}) {
+    this._stopTitleSmoke();
     this.activeType = "inventory";
     this.locked = false;
     this._invMode = mode;
-    this._invTab = "items";
-    this._invItemFilter = mode === "TOMB" ? "satchel" : "vault";
-    this._invPage = 0;
+    this._invTab = "bag";
     this._renderInventory();
+  }
+
+  _buildRelicSlotBtn(r, { section, key, iconState }) {
+    const rarityCls = `inv-rarity-${r.rarity || "common"}`;
+    const isUnid = iconState === "unknown";
+    const isDirty = iconState === "dirty";
+    const name = isUnid
+      ? "Unidentified Relic"
+      : isDirty
+        ? `${rarityLabel(r.rarity)} Relic`
+        : r.name;
+    const rarityTxt = isUnid ? "CLEANED • SEALED" : rarityLabel(r.rarity);
+    const valTxt = isUnid
+      ? `${this.inventory.getUnidentifiedSellValue(r)}g quick-sell`
+      : isDirty
+        ? "Unappraised Dive Loot"
+        : `${r.value}g • ${r.conditionLabel}`;
+    const metaTxt = isUnid
+      ? "Identify at Compound for full value"
+      : isDirty
+        ? r.cursed
+          ? "☠ Cursed find — extract safely!"
+          : "Reach Extraction Rope to bank"
+        : r.boostLabel || r.setTag || "";
+    const curseTxt = !isDirty && r.cursed ? `☠ ${r.curseName}` : "";
+
+    return `
+      <button
+        class="inv-slot-btn ${rarityCls}"
+        type="button"
+        data-focus-key="${escapeAttr(key)}"
+        data-inv-name="${escapeAttr(name)}"
+        data-inv-rarity="${escapeAttr(rarityTxt)}"
+        data-inv-val="${escapeAttr(valTxt)}"
+        data-inv-meta="${escapeAttr(metaTxt)}"
+        data-inv-curse="${escapeAttr(curseTxt)}"
+        data-inv-section="${escapeAttr(section)}"
+        aria-label="${escapeAttr(name)}"
+      >
+        <img class="inv-slot-frame" src="${uiUrl("inv_slot_normal.webp")}" alt="" draggable="false" />
+        <span class="inv-slot-icon">${getRelicIconSvg(r.defId, { state: iconState, size: 42 })}</span>
+        ${section === "Cabinet" ? `<span class="inv-slot-tag" title="Protected">🔒</span>` : ""}
+        ${r.cursed ? `<span class="inv-slot-tag inv-slot-tag-curse" title="Cursed">☠</span>` : ""}
+      </button>
+    `;
+  }
+
+  _updateInventoryInspector(el) {
+    const box = this.modalLayer.querySelector("#inv-inspector");
+    if (!box) return;
+    if (!el || !el.classList.contains("inv-slot-btn")) return;
+    const name = el.getAttribute("data-inv-name") || "";
+    const rarity = el.getAttribute("data-inv-rarity") || "";
+    const val = el.getAttribute("data-inv-val") || "";
+    const meta = el.getAttribute("data-inv-meta") || "";
+    const curse = el.getAttribute("data-inv-curse") || "";
+    const section = el.getAttribute("data-inv-section") || "";
+
+    box.innerHTML = `
+      <div class="inv-insp-top">
+        <span class="inv-insp-name">${name}</span>
+        <span class="inv-insp-pill">${section}</span>
+        <span class="inv-insp-pill">${rarity}</span>
+      </div>
+      <div class="inv-insp-sub">
+        <span>${val}</span>
+        ${meta ? `<span>&bull; ${meta}</span>` : ""}
+        ${curse ? `<span class="inv-insp-curse">&bull; ${curse}</span>` : ""}
+      </div>
+    `;
   }
 
   _renderInventory() {
@@ -260,391 +1116,288 @@ export class Modals {
     const cabCap = inv.getCabinetCapacity();
 
     const tabsHtml = `
-      <div class="market-tabs">
-        <span class="pad-hint">LB</span>
-        <button class="tab-btn ${this._invTab === "items" ? "active" : ""}" data-inv-tab="items" type="button">
-          Relics (${inv.revealedVault.length + inv.unknownChest.length + inv.cabinet.length + inv.satchel.length})
+      <div class="inv-tabs-bar">
+        <span class="pad-hint inv-pad-hint">LB</span>
+        <button class="inv-tab-btn ${this._invTab === "bag" ? "active" : ""}" data-inv-tab="bag" data-focus-key="inv-tab-bag" type="button">
+          <img src="${uiUrl("inv_tab_rect.webp")}" alt="" draggable="false" />
+          <span>BAG</span>
         </button>
-        <button class="tab-btn ${this._invTab === "gear" ? "active" : ""}" data-inv-tab="gear" type="button">
-          Gear (${inv.ownedGear.size})
+        <button class="inv-tab-btn ${this._invTab === "gear" ? "active" : ""}" data-inv-tab="gear" data-focus-key="inv-tab-gear" type="button">
+          <img src="${uiUrl("inv_tab_rect.webp")}" alt="" draggable="false" />
+          <span>GEAR</span>
         </button>
-        <button class="tab-btn ${this._invTab === "stats" ? "active" : ""}" data-inv-tab="stats" type="button">
-          Upgrades (${inv.getOwnedUpgradeTierCount()})
-        </button>
-        <span class="pad-hint">RB</span>
-        <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
+        <span class="pad-hint inv-pad-hint">RB</span>
       </div>
     `;
 
     let tabBody = "";
-    if (this._invTab === "items") {
-      const sourceList =
-        this._invItemFilter === "unidentified"
-          ? inv.unknownChest
-          : this._invItemFilter === "cabinet"
-            ? inv.cabinet
-            : this._invItemFilter === "satchel"
-              ? inv.satchel
-              : inv.revealedVault;
-      const paged = this._paginate(sourceList, this._invPage, 6);
-      this._invPage = paged.page;
+    if (this._invTab === "bag") {
+      const sections =
+        this._invMode === "TOMB"
+          ? [
+              { title: `Satchel (${inv.satchel.length})`, label: "Satchel", list: inv.satchel, state: "dirty" },
+              { title: `Vault (${inv.revealedVault.length})`, label: "Vault", list: inv.revealedVault, state: "revealed" },
+              { title: `Unidentified (${inv.unknownChest.length})`, label: "Unidentified", list: inv.unknownChest, state: "unknown" },
+              { title: `Cabinets (${inv.cabinet.length}/${cabCap})`, label: "Cabinet", list: inv.cabinet, state: "revealed" },
+            ]
+          : [
+              { title: `Vault (${inv.revealedVault.length})`, label: "Vault", list: inv.revealedVault, state: "revealed" },
+              { title: `Unidentified (${inv.unknownChest.length})`, label: "Unidentified", list: inv.unknownChest, state: "unknown" },
+              { title: `Cabinets (${inv.cabinet.length}/${cabCap})`, label: "Cabinet", list: inv.cabinet, state: "revealed" },
+              { title: `Satchel (${inv.satchel.length})`, label: "Satchel", list: inv.satchel, state: "dirty" },
+            ];
 
-      const filterBar = `
-        <div class="sub-filter-bar">
-          <div class="modal-footer-row">
-            <button class="tab-btn btn-sm ${this._invItemFilter === "vault" ? "active" : ""}" data-inv-filter="vault" type="button">
-              Vault (${inv.revealedVault.length})
-            </button>
-            <button class="tab-btn btn-sm ${this._invItemFilter === "unidentified" ? "active" : ""}" data-inv-filter="unidentified" type="button">
-              Unidentified (${inv.unknownChest.length})
-            </button>
-            <button class="tab-btn btn-sm ${this._invItemFilter === "cabinet" ? "active" : ""}" data-inv-filter="cabinet" type="button">
-              Cabinets (${inv.cabinet.length}/${cabCap})
-            </button>
-            <button class="tab-btn btn-sm ${this._invItemFilter === "satchel" ? "active" : ""}" data-inv-filter="satchel" type="button">
-              Satchel (${inv.satchel.length})
-            </button>
-          </div>
-          ${this._pagerHtml(paged.page, paged.totalPages, "inv-page")}
-        </div>
-      `;
+      const nonEmpty = sections.filter((s) => s.list.length > 0);
+      let sectionsHtml = "";
 
-      let cardsHtml = "";
-      if (paged.items.length === 0) {
-        const emptyMsg =
-          this._invItemFilter === "unidentified"
-            ? "No cleaned unidentified relics waiting."
-            : this._invItemFilter === "cabinet"
-              ? `No relics stored in Under-Case Cabinets (${inv.cabinet.length}/${cabCap}).`
-              : this._invItemFilter === "satchel"
-                ? "Your dive satchel is currently empty."
-                : "No identified relics in your vault yet.";
-        cardsHtml = `<div class="empty-state"><p class="muted">${emptyMsg}</p></div>`;
-      } else if (this._invItemFilter === "unidentified") {
-        cardsHtml = `<div class="console-grid-2">${paged.items
+      if (nonEmpty.length === 0) {
+        const emptySlots = Array.from({ length: 12 })
           .map(
-            (r) => `
-              <div class="vault-row compact-row">
-                ${getRelicIconSvg(r.defId, { state: "unknown", size: 36 })}
-                <div class="vault-info">
-                  <div><b>Unidentified Relic</b> <span class="badge">Cleaned</span></div>
-                  <div class="muted">Quick-sell at Market for ${inv.getUnidentifiedSellValue(r)}g (40%) or identify for full value</div>
+            () => `
+              <div class="inv-slot-empty" aria-hidden="true">
+                <img src="${uiUrl("inv_slot_empty.webp")}" alt="" draggable="false" />
+              </div>
+            `,
+          )
+          .join("");
+        sectionsHtml = `
+          <div class="inv-empty-note">Your bag is empty — dive the Pyramid to find relics.</div>
+          <div class="inv-slot-grid">${emptySlots}</div>
+        `;
+      } else {
+        sectionsHtml = nonEmpty
+          .map(
+            (s) => `
+              <div class="inv-section">
+                <h4 class="inv-section-title">${s.title}</h4>
+                <div class="inv-slot-grid">
+                  ${s.list
+                    .map((r, i) =>
+                      this._buildRelicSlotBtn(r, {
+                        section: s.label,
+                        key: `inv-slot-${s.label}-${r.uid || i}`,
+                        iconState: s.state,
+                      }),
+                    )
+                    .join("")}
                 </div>
               </div>
             `,
           )
-          .join("")}</div>`;
-      } else if (this._invItemFilter === "satchel") {
-        cardsHtml = `<div class="console-grid-2">${paged.items
-          .map((r) => {
-            const rowCls =
-              r.rarity === "mythic"
-                ? "mythic-row"
-                : r.rarity === "royal"
-                  ? "royal-row"
-                  : r.rarity === "gilded"
-                    ? "gilded-row"
-                    : "";
-            return `
-              <div class="vault-row compact-row ${rowCls}">
-                ${getRelicIconSvg(r.defId, { state: "dirty", size: 36 })}
-                <div class="vault-info">
-                  <div><b>${rarityLabel(r.rarity)}</b></div>
-                  <div class="muted">Unappraised Dive Loot${r.cursed ? " • ☠ Cursed" : ""}</div>
-                </div>
-              </div>
-            `;
-          })
-          .join("")}</div>`;
-      } else {
-        const isCab = this._invItemFilter === "cabinet";
-        cardsHtml = `<div class="console-grid-2">${paged.items
-          .map((r) => {
-            const rowCls =
-              r.rarity === "mythic"
-                ? "mythic-row"
-                : r.rarity === "royal"
-                  ? "royal-row"
-                  : r.rarity === "gilded"
-                    ? "gilded-row"
-                    : "";
-            const curseTag = r.cursed
-              ? `<div class="badge-curse">☠ ${r.curseName}</div>`
-              : "";
-            return `
-              <div class="vault-row compact-row ${rowCls}">
-                ${getRelicIconSvg(r.defId, { state: "revealed", size: 36 })}
-                <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                  <div class="${r.boostLabel ? "reveal-boost" : "muted"}">
-                    ${r.boostLabel ? r.boostLabel : r.setTag} • ${r.value}g
-                  </div>
-                  ${curseTag}
-                </div>
-                ${isCab ? `<span class="badge-gold">Protected</span>` : ""}
-              </div>
-            `;
-          })
-          .join("")}</div>`;
+          .join("");
       }
 
-      const cleaningCount =
-        inv.dirtyVault.length + inv.getActiveCleaningCount() + inv.cleanedReady.length;
-      const idCount = inv.getTotalIdentifyCount();
-      const curseCount = inv.getTotalExorciseCount();
-      const staffChips = STAFF_DEFS.map((s) => {
-        const hired = inv.hasStaff(s.id);
-        return `<span class="inv-pipe-pill ${hired ? "hired" : ""}">${s.label}: ${hired ? "✓" : "Manual"}</span>`;
-      }).join("");
-
       tabBody = `
-        ${filterBar}
-        <div style="flex:1;min-height:0;">${cardsHtml}</div>
-        <div class="inv-pipeline-strip" style="margin-top:8px;margin-bottom:0;">
-          <span class="inv-pipe-pill">Dirty/Wash: <b>${cleaningCount}</b></span>
-          <span class="inv-pipe-pill">Sealed/ID: <b>${idCount}</b></span>
-          <span class="inv-pipe-pill">Cursed/Purify: <b>${curseCount}</b></span>
-          ${staffChips}
+        <div class="inv-inspector" id="inv-inspector">
+          <div class="inv-insp-sub">Move cursor over any relic slot to inspect it.</div>
         </div>
+        <div class="inv-scroll-body">${sectionsHtml}</div>
       `;
-    } else if (this._invTab === "gear") {
-      const kineticSlots = [
-        { key: "boots", label: "Boots" },
-        { key: "grapple", label: "Grapple" },
-        { key: "pickaxe", label: "Pickaxe" },
-        { key: "flares", label: "Flares" },
-        { key: "satchel", label: "Satchel" },
-      ];
+    } else {
       const canSwap = this._invMode === "SURFACE";
-
+      const slots = ["boots", "grapple", "pickaxe", "flares", "satchel"];
       const coreSlotMap = {
         boots: ["speed_shoes", "jump_boots"],
         pickaxe: ["pickaxe"],
       };
-      const getCoreForSlot = (slotKey) => {
-        const ids = coreSlotMap[slotKey] || [];
-        return ids
-          .map((uid) => {
-            const def = inv.gearData.upgrades.find((u) => u.id === uid);
-            const tNum = inv.ownedUpgrades[uid] || 0;
-            const tier = def?.tiers.find((t) => t.tier === tNum);
-            return tier ? `${tier.name} (T${tNum}/${def.tiers.length})` : null;
-          })
-          .filter(Boolean);
-      };
 
-      const slotCards = kineticSlots
-        .map((slot) => {
-          const equippedId = inv.equippedGear[slot.key];
+      const slotCards = slots
+        .map((slotKey) => {
+          const equippedId = inv.equippedGear[slotKey];
           const equippedDef = equippedId ? inv.getKineticGearDef(equippedId) : null;
           const ownedInSlot = inv
             .getKineticGearList()
-            .filter((g) => g.slot === slot.key && inv.ownedGear.has(g.id));
-          const coreNames = getCoreForSlot(slot.key);
-          const coreTagHtml =
-            coreNames.length > 0
-              ? `<div class="reveal-boost" style="font-size:11px;">Core: <b>${coreNames.join(" • ")}</b></div>`
-              : "";
+            .filter((g) => g.slot === slotKey && inv.ownedGear.has(g.id));
+          const coreNames = (coreSlotMap[slotKey] || [])
+            .map((uid) => {
+              const def = inv.gearData.upgrades.find((u) => u.id === uid);
+              const tNum = inv.ownedUpgrades[uid] || 0;
+              const tier = def?.tiers.find((t) => t.tier === tNum);
+              return tier ? `${tier.name} (T${tNum})` : null;
+            })
+            .filter(Boolean);
 
-          let swapHtml = "";
-          if (ownedInSlot.length > 0 && canSwap) {
-            const opts = ownedInSlot
-              .map(
-                (g) =>
-                  `<option value="${g.id}" ${g.id === equippedId ? "selected" : ""}>${g.name} (${g.tier})</option>`,
-              )
-              .join("");
-            swapHtml = `
-              <select class="console-select" data-inv-equip-select="${slot.key}" aria-label="Equip ${slot.label}">
-                <option value="" ${!equippedId ? "selected" : ""}>-- Unequipped --</option>
-                ${opts}
-              </select>
-            `;
-          } else if (ownedInSlot.length > 0 && !canSwap) {
-            swapHtml = `<div class="muted" style="font-size:11px;">Swap gear on Surface (${ownedInSlot.length} owned)</div>`;
-          }
+          const hasSwap = canSwap && ownedInSlot.length > 0;
+          const mainName = equippedDef
+            ? equippedDef.name
+            : coreNames.length > 0
+              ? coreNames[0]
+              : "Empty";
+          const desc = equippedDef
+            ? equippedDef.description
+            : coreNames.length > 0
+              ? "Core upgrade active"
+              : "Buy at Cairo Market";
+          const swapLabel = hasSwap
+            ? `Swap (${ownedInSlot.length} owned)`
+            : !canSwap && ownedInSlot.length > 0
+              ? "Swap on Surface"
+              : "No gear owned";
 
           return `
-            <div class="inv-slot-card compact-card ${equippedDef || coreNames.length > 0 ? "gilded-row" : ""}">
-              <div class="shop-title">
-                <span>${slot.label}</span>
-                ${
-                  equippedDef
-                    ? `<span class="badge badge-tier-${equippedDef.tier.toLowerCase()}">${equippedDef.tier}</span>`
-                    : coreNames.length > 0
-                      ? `<span class="badge-gold">CORE</span>`
-                      : `<span class="badge">Empty</span>`
-                }
+            <button
+              class="inv-gear-btn ${equippedDef || coreNames.length > 0 ? "is-equipped" : ""}"
+              type="button"
+              data-inv-cycle-slot="${slotKey}"
+              data-focus-key="inv-gear-${slotKey}"
+              ${hasSwap ? "" : "aria-disabled='true'"}
+            >
+              <div class="inv-gear-top">
+                <span class="inv-gear-slot">${SLOT_ICONS[slotKey] || "⚙"} ${SLOT_LABELS[slotKey]}</span>
+                <span class="inv-gear-badge">${equippedDef ? equippedDef.tier : coreNames.length > 0 ? "CORE" : "EMPTY"}</span>
               </div>
-              <div class="muted" style="font-size:11px;line-height:1.25;">
-                ${equippedDef ? `<b>${equippedDef.name}</b> — ${equippedDef.description}` : coreNames.length > 0 ? "Core upgrade active" : "Empty — buy at Market"}
-              </div>
-              ${coreTagHtml}
-              ${swapHtml}
-            </div>
+              <div class="inv-gear-name">${mainName}</div>
+              <div class="inv-gear-desc">${desc}</div>
+              <div class="inv-gear-foot">${swapLabel}</div>
+            </button>
           `;
         })
         .join("");
 
-      const ownedCorePills = inv.gearData.upgrades
+      const corePills = inv.gearData.upgrades
         .map((u) => {
           const tNum = inv.ownedUpgrades[u.id] || 0;
           if (tNum <= 0) return "";
           const tier = u.tiers.find((t) => t.tier === tNum);
-          return `<span class="inv-pipe-pill hired">${u.name}: <b>${tier?.name || `T${tNum}`} (${tNum}/${u.tiers.length})</b></span>`;
+          return `<span class="inv-core-chip">${u.name}: <b>${tier?.name || `T${tNum}`} (${tNum}/${u.tiers.length})</b></span>`;
         })
         .filter(Boolean)
         .join("");
 
-      tabBody = `
-        <h4 class="section-sub">Kinetic Expedition Gear (5 Slots)</h4>
-        <div class="console-grid-3">${slotCards}</div>
-        <h4 class="section-sub" style="margin-top:6px;">Core Upgrades Owned</h4>
-        <div class="inv-stat-bar">
-          ${ownedCorePills || `<span class="muted" style="font-size:11px;">No Core Upgrades purchased yet — visit the Outfitter at Cairo Market.</span>`}
-        </div>
-      `;
-    } else {
-      const statsSubBar = `
-        <div class="sub-filter-bar">
-          <div class="modal-footer-row">
-            <button class="tab-btn btn-sm ${this._statsSubTab === "upgrades" ? "active" : ""}" data-stats-subtab="upgrades" type="button">
-              Core Upgrades (${inv.getOwnedUpgradeTierCount()})
-            </button>
-            <button class="tab-btn btn-sm ${this._statsSubTab === "buffs" ? "active" : ""}" data-stats-subtab="buffs" type="button">
-              Mounted Relics &amp; Supplies (${inv.getMountedPedestalCount()}/${inv.maxPedestals})
-            </button>
-          </div>
-        </div>
-      `;
-
-      if (this._statsSubTab === "buffs") {
-        const mountedRelics = inv.pedestals.filter(Boolean);
-        const shownMounted = mountedRelics.slice(0, 6);
-        const mountedExtra =
-          mountedRelics.length > 6
-            ? `<span class="muted" style="font-size:11px;">+${mountedRelics.length - 6} more mounted</span>`
-            : "";
-        const mountedHtml =
-          mountedRelics.length === 0
-            ? `<div class="empty-state"><p class="muted">No passive relics mounted on Display Cases yet.</p></div>`
-            : `<div class="console-grid-2">${shownMounted
-                .map(
-                  (r) => `
-                  <div class="vault-row compact-row gilded-row">
-                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 30 })}
-                    <div class="vault-info">
-                      <div><b>${r.name}</b> <span class="badge-gold">${rarityLabel(r.rarity)}</span></div>
-                      <div class="reveal-boost">${r.boostLabel}</div>
-                    </div>
-                  </div>
-                `,
-                )
-                .join("")}</div>`;
-
-        tabBody = `
-          ${statsSubBar}
-          <div class="inv-stat-bar">
-            <span class="inv-pipe-pill">🔥 Flares: <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
-            <span class="inv-pipe-pill">⚓ Grapple: <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
-            <span class="inv-pipe-pill">Air Jumps: <b>${stats.extraJumps}</b></span>
-            <span class="inv-pipe-pill">Extra Rolls: <b>${stats.extraRolls}</b></span>
-            <span class="inv-pipe-pill">Clean Speed: <b>${Math.round(stats.cleanSpeedMult * 100)}%</b></span>
-          </div>
-          <h4 class="section-sub">Mounted Display Relics (${mountedRelics.length}/${inv.maxPedestals}) ${mountedExtra}</h4>
-          ${mountedHtml}
-        `;
-      } else {
-        const upgCards = inv.gearData.upgrades
-          .map((u) => {
-            const curTierNum = inv.ownedUpgrades[u.id] || 0;
-            const curTier = u.tiers.find((t) => t.tier === curTierNum);
-            return `
-              <div class="shop-card compact-card ${curTierNum >= u.tiers.length ? "shop-maxed" : ""}">
-                <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
-                <div class="muted" style="font-size:11px;">${curTier ? `${curTier.name} — ${curTier.description}` : "Not yet purchased"}</div>
+      const mountedRelics = inv.pedestals.filter(Boolean);
+      const mountedHtml =
+        mountedRelics.length > 0
+          ? `
+            <div class="inv-section">
+              <h4 class="inv-section-title">Mounted Pedestal Relics (${mountedRelics.length}/${inv.maxPedestals})</h4>
+              <div class="inv-mounted-grid">
+                ${mountedRelics
+                  .map(
+                    (r) => `
+                      <div class="inv-mounted-chip">
+                        ${getRelicIconSvg(r.defId, { state: "revealed", size: 28 })}
+                        <div>
+                          <b>${r.name}</b>
+                          <div class="inv-mounted-boost">${r.boostLabel}</div>
+                        </div>
+                      </div>
+                    `,
+                  )
+                  .join("")}
               </div>
-            `;
-          })
-          .join("");
+            </div>
+          `
+          : "";
 
-        tabBody = `
-          ${statsSubBar}
-          <div class="console-grid-3">${upgCards}</div>
-          <div class="inv-stat-bar" style="margin-top:8px;">
-            <span class="inv-pipe-pill">❤ Max HP: <b>${stats.maxHp}</b></span>
-            <span class="inv-pipe-pill">⛏ Pickaxe: <b>${stats.pickaxeDamage} dmg</b></span>
-            <span class="inv-pipe-pill">🔫 Shotgun: <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
-            <span class="inv-pipe-pill">Move: <b>+${Math.round((stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100)}%</b></span>
-            <span class="inv-pipe-pill">Jump: <b>+${Math.round(stats.jumpVelocityPct * 100)}%</b></span>
-          </div>
-        `;
-      }
+      const movePct = Math.round(
+        (stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100,
+      );
+
+      tabBody = `
+        <div class="inv-stat-strip">
+          <span>❤ <b>${stats.maxHp}</b> HP</span>
+          <span>⛏ <b>${stats.pickaxeDamage}</b> DMG</span>
+          <span>🔫 <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
+          <span>⚡ <b>+${movePct}%</b> SPD</span>
+          <span>🔥 <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
+          <span>⚓ <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
+        </div>
+        <div class="inv-scroll-body">
+          <div class="inv-gear-grid-simple">${slotCards}</div>
+          ${
+            corePills
+              ? `<div class="inv-section"><h4 class="inv-section-title">Core Upgrades</h4><div class="inv-core-row">${corePills}</div></div>`
+              : ""
+          }
+          ${mountedHtml}
+        </div>
+      `;
     }
 
-    const locLabel =
-      this._invMode === "TOMB"
-        ? this.inventory.getSelectedStratumDef?.()?.name || "Stratum 1: Outer Sand"
-        : "Cairo Surface Hub";
     const backBtn = this._openedFromMenu
-      ? `<button class="btn" id="inv-back-btn" type="button">← Back to Menu</button>`
+      ? iconBtnHtml({
+          id: "inv-back-btn",
+          img: "icon_back.webp",
+          title: "Back to Menu",
+          focusKey: "inv-back",
+        })
       : "";
-    this._showFrame(
-      "Expedition Inventory",
-      `${locLabel} &bull; Gold: ${this.economy.gold}g`,
-      `${tabsHtml}${tabBody}`,
-      `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / I]</button>`,
-    );
+
+    this.modalLayer.classList.remove("title-screen-mode");
+    this.modalLayer.classList.add("open");
+    const wasSame = this._lastFocusedModalType === "inventory";
+    this.modalLayer.innerHTML = `
+      <div class="modal-card inv-parchment-modal ${wasSame ? "" : "modal-enter"}" role="dialog" aria-modal="true" aria-label="Inventory">
+        <div class="inv-header">
+          <div class="inv-header-left">
+            ${backBtn}
+            <div class="inv-gold-tag">Gold: <b>${this.economy.gold}g</b></div>
+          </div>
+          <div class="inv-ribbon">
+            <img src="${uiUrl("inv_banner_ribbon.webp")}" alt="" draggable="false" />
+            <h2>INVENTORY</h2>
+          </div>
+          <div class="inv-header-right">
+            ${iconBtnHtml({
+              id: "modal-close-btn",
+              img: "icon_close.webp",
+              title: "Close [Esc / I]",
+              focusKey: "inv-close",
+            })}
+          </div>
+        </div>
+        <div class="inv-body">
+          ${tabsHtml}
+          ${tabBody}
+        </div>
+      </div>
+    `;
+
+    this._onFocusChanged = (el) => this._updateInventoryInspector(el);
+
+    if (this._lastFocusedModalType !== "inventory") {
+      this._lastFocusedModalType = "inventory";
+      this._selectDefaultFocus();
+    }
+    this._applyFocusClass({ scroll: false });
+
+    const curFocused = this._getCurrentFocusedElement();
+    if (curFocused && curFocused.classList.contains("inv-slot-btn")) {
+      this._updateInventoryInspector(curFocused);
+    }
 
     this.modalLayer.querySelector("#inv-back-btn")?.addEventListener("click", () => {
       this.onOpenMainMenu?.();
     });
-    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => {
+      this.close();
+    });
     this.modalLayer.querySelectorAll("[data-inv-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this._invTab = btn.getAttribute("data-inv-tab");
+        const nextTab = btn.getAttribute("data-inv-tab");
+        if (nextTab === this._invTab) return;
+        this._invTab = nextTab;
+        this._focusedEl = null;
+        this._focusedKey = `inv-tab-${nextTab}`;
         this._focusIndex = 0;
         this._renderInventory();
       });
     });
-    this.modalLayer.querySelectorAll("[data-inv-filter]").forEach((btn) => {
+    this.modalLayer.querySelectorAll("[data-inv-cycle-slot]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this._invItemFilter = btn.getAttribute("data-inv-filter");
-        this._invPage = 0;
-        this._focusIndex = 0;
-        this._renderInventory();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-inv-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._invPage = Number(btn.getAttribute("data-inv-page"));
-        this._renderInventory();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-stats-subtab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._statsSubTab = btn.getAttribute("data-stats-subtab");
-        this._focusIndex = 0;
-        this._renderInventory();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-inv-equip-select]").forEach((sel) => {
-      sel.addEventListener("change", () => {
-        const slot = sel.getAttribute("data-inv-equip-select");
-        const id = sel.value || null;
-        if (this.inventory.equipKineticGear(slot, id)) {
-          this.sound.pickup();
-          this._renderInventory();
-          this.onStateChange?.();
-        }
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-inv-equip-kgear]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const raw = btn.getAttribute("data-inv-equip-kgear") || "";
-        const [slot, id] = raw.split(":");
-        if (this.inventory.equipKineticGear(slot, id || null)) {
-          this.sound.pickup();
+        if (this._invMode !== "SURFACE") return;
+        const slot = btn.getAttribute("data-inv-cycle-slot");
+        const ownedInSlot = inv
+          .getKineticGearList()
+          .filter((g) => g.slot === slot && inv.ownedGear.has(g.id));
+        if (ownedInSlot.length === 0) return;
+        const curId = inv.equippedGear[slot] || null;
+        const options = [...ownedInSlot.map((g) => g.id), null];
+        const curIdx = options.indexOf(curId);
+        const nextId = options[(curIdx + 1) % options.length];
+        if (inv.equipKineticGear(slot, nextId)) {
+          this.sound.pickup?.();
+          this._focusedKey = `inv-gear-${slot}`;
           this._renderInventory();
           this.onStateChange?.();
         }
@@ -652,11 +1405,13 @@ export class Modals {
     });
   }
 
+  // ==================== Pedestals & Cabinets (Scrollbar-Free Scrolling) ====================
+
   openPedestals() {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "pedestals";
     this.locked = false;
-    this._pedPage = 0;
-    this._pedStorePage = 0;
     this._renderPedestals();
   }
 
@@ -685,8 +1440,8 @@ export class Modals {
               </div>
             </div>
             <div class="vault-actions">
-              <button class="btn btn-sm" data-unmount="${idx}" type="button">To Vault</button>
-              <button class="btn btn-sm" data-unmount-cabinet="${idx}" ${cabinetFull ? "disabled" : ""} type="button">To Cabinet</button>
+              <button class="btn btn-sm" data-unmount="${idx}" data-focus-key="unmount-${idx}" type="button">To Vault</button>
+              <button class="btn btn-sm" data-unmount-cabinet="${idx}" data-focus-key="unmount-cab-${idx}" ${cabinetFull ? "disabled" : ""} type="button">To Cabinet</button>
             </div>
           </div>
         `);
@@ -701,25 +1456,20 @@ export class Modals {
       }
     }
 
-    const pedPaged = this._paginate(allSlots, this._pedPage, 3);
-    this._pedPage = pedPaged.page;
-
     const sortedVault = [...this.inventory.revealedVault].sort(
       (a, b) => (isPassiveRarity(b.rarity) ? 1 : 0) - (isPassiveRarity(a.rarity) ? 1 : 0),
     );
     const storeList =
       this._pedStoreFilter === "cabinet" ? this.inventory.cabinet : sortedVault;
-    const storePaged = this._paginate(storeList, this._pedStorePage, 4);
-    this._pedStorePage = storePaged.page;
 
     const storeRowsHtml =
-      storePaged.items.length === 0
+      storeList.length === 0
         ? `<div class="empty-state"><p class="muted">${
             this._pedStoreFilter === "cabinet"
               ? "No relics stored in under-case cabinets."
               : "No identified relics in your vault."
           }</p></div>`
-        : `<div class="vault-list">${storePaged.items
+        : `<div class="vault-list">${storeList
             .map((r) => {
               const rowCls =
                 r.rarity === "mythic"
@@ -788,8 +1538,7 @@ export class Modals {
               + Slot &amp; 2 Cabinet (${nextCost}g)
             </button>
           </div>
-          <div class="vault-list" style="flex:1;">${pedPaged.items.join("")}</div>
-          ${this._pagerHtml(pedPaged.page, pedPaged.totalPages, "ped-page")}
+          <div class="pedestal-pane-scroll"><div class="vault-list">${allSlots.join("")}</div></div>
         </div>
         <div class="pedestal-pane">
           <div class="pane-head">
@@ -801,9 +1550,8 @@ export class Modals {
                 Cabinets (${this.inventory.cabinet.length}/${cabCap})
               </button>
             </div>
-            ${this._pagerHtml(storePaged.page, storePaged.totalPages, "ped-store-page")}
           </div>
-          <div style="flex:1;min-height:0;">${storeRowsHtml}</div>
+          <div class="pedestal-pane-scroll">${storeRowsHtml}</div>
         </div>
       </div>
     `;
@@ -827,23 +1575,11 @@ export class Modals {
         this.sound.error();
       }
     });
-    this.modalLayer.querySelectorAll("[data-ped-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._pedPage = Number(btn.getAttribute("data-ped-page"));
-        this._renderPedestals();
-      });
-    });
     this.modalLayer.querySelectorAll("[data-ped-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._pedStoreFilter = btn.getAttribute("data-ped-filter");
-        this._pedStorePage = 0;
+        this._focusedEl = null;
         this._focusIndex = 0;
-        this._renderPedestals();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-ped-store-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._pedStorePage = Number(btn.getAttribute("data-ped-store-page"));
         this._renderPedestals();
       });
     });
@@ -908,12 +1644,14 @@ export class Modals {
     });
   }
 
+  // ==================== Cairo Market (Scrollbar-Free Scrolling) ====================
+
   openMarket(initialTab = "sell") {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "market";
     this.locked = false;
     this.inventory.shopJustRefreshed = false;
-    this._sellPage = 0;
-    this._buyPage = 0;
     this._marketTab = initialTab;
     if (this.inventory.revealedVault.length === 0 && this.inventory.unknownChest.length > 0) {
       this._sellSubTab = "unidentified";
@@ -935,13 +1673,13 @@ export class Modals {
     const tabsHtml = `
       <div class="market-tabs">
         <span class="pad-hint">LB</span>
-        <button class="tab-btn ${this._marketTab === "sell" ? "active" : ""}" data-tab="sell" type="button">
+        <button class="tab-btn ${this._marketTab === "sell" ? "active" : ""}" data-tab="sell" data-focus-key="market-tab-sell" type="button">
           Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})
         </button>
-        <button class="tab-btn ${this._marketTab === "buy" ? "active" : ""}" data-tab="buy" type="button">
+        <button class="tab-btn ${this._marketTab === "buy" ? "active" : ""}" data-tab="buy" data-focus-key="market-tab-buy" type="button">
           Rotating Gear (${stockDefs.length})
         </button>
-        <button class="tab-btn ${this._marketTab === "supplies" ? "active" : ""}" data-tab="supplies" type="button">
+        <button class="tab-btn ${this._marketTab === "supplies" ? "active" : ""}" data-tab="supplies" data-focus-key="market-tab-supplies" type="button">
           Supplies &amp; Upgrades
         </button>
         <span class="pad-hint">RB</span>
@@ -980,9 +1718,6 @@ export class Modals {
       }
 
       const activeList = this._sellSubTab === "unidentified" ? unidItems : items;
-      const paged = this._paginate(activeList, this._sellPage, 6);
-      this._sellPage = paged.page;
-
       const bulkBtn =
         this._sellSubTab === "unidentified"
           ? unidItems.length > 0
@@ -1003,19 +1738,18 @@ export class Modals {
             </button>
             ${bulkBtn}
           </div>
-          ${this._pagerHtml(paged.page, paged.totalPages, "sell-page")}
         </div>
       `;
 
       let gridHtml = "";
-      if (paged.items.length === 0) {
+      if (activeList.length === 0) {
         gridHtml = `<div class="empty-state"><p>${
           this._sellSubTab === "unidentified"
             ? "No cleaned unidentified relics waiting."
             : "No identified relics ready to sell."
         }</p><p class="muted">Clean your plunder at the Cleaning Shop first — quick-sell unidentified finds (40%) or identify for full value.</p></div>`;
       } else if (this._sellSubTab === "unidentified") {
-        gridHtml = `<div class="console-grid-2">${paged.items
+        gridHtml = `<div class="console-grid-2">${activeList
           .map((r) => {
             const val = this.inventory.getUnidentifiedSellValue(r);
             return `
@@ -1031,7 +1765,7 @@ export class Modals {
           })
           .join("")}</div>`;
       } else {
-        gridHtml = `<div class="console-grid-2">${paged.items
+        gridHtml = `<div class="console-grid-2">${activeList
           .map((r) => {
             const rowCls =
               r.rarity === "cursed"
@@ -1070,9 +1804,6 @@ export class Modals {
           ? `Restocks after next run <span class="muted">(2–5 runs)</span>`
           : `Restocks in <b>${runs}</b> runs <span class="muted">(2–5 runs)</span>`;
 
-      const pagedBuy = this._paginate(stockDefs, this._buyPage, 4);
-      this._buyPage = pagedBuy.page;
-
       const metaBar = `
         <div class="shop-meta-bar">
           <div>${refreshText}</div>
@@ -1080,7 +1811,6 @@ export class Modals {
             <span class="badge badge-tier-fine">Fine ${SHOP_RARITY_WEIGHTS.Fine}%</span>
             <span class="badge badge-tier-masterwork">Masterwork ${SHOP_RARITY_WEIGHTS.Masterwork}%</span>
             <span class="badge badge-tier-legendary">Legendary ${SHOP_RARITY_WEIGHTS.Legendary}%</span>
-            ${this._pagerHtml(pagedBuy.page, pagedBuy.totalPages, "buy-page")}
           </div>
         </div>
       `;
@@ -1089,7 +1819,7 @@ export class Modals {
       if (stockDefs.length === 0) {
         showcase = `<div class="empty-state"><p>All 75 Kinetic Gear pieces owned!</p><p class="muted">Swap your equipped gear anytime in Inventory [I].</p></div>`;
       } else {
-        const cards = pagedBuy.items
+        const cards = stockDefs
           .map((g) => {
             const owned = this.inventory.ownedGear.has(g.id);
             const equipped = this.inventory.equippedGear[g.slot] === g.id;
@@ -1195,6 +1925,7 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._marketTab = btn.getAttribute("data-tab");
+        this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
       });
@@ -1202,7 +1933,7 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-sell-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._sellSubTab = btn.getAttribute("data-sell-subtab");
-        this._sellPage = 0;
+        this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
       });
@@ -1210,23 +1941,11 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-supplies-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._suppliesSubTab = btn.getAttribute("data-supplies-subtab");
+        this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
       });
     });
-    this.modalLayer.querySelectorAll("[data-buy-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._buyPage = Number(btn.getAttribute("data-buy-page"));
-        this._renderMarket();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-sell-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._sellPage = Number(btn.getAttribute("data-sell-page"));
-        this._renderMarket();
-      });
-    });
-
     this.modalLayer.querySelectorAll("[data-sell-unid]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const uid = btn.getAttribute("data-sell-unid");
@@ -1239,7 +1958,6 @@ export class Modals {
         }
       });
     });
-
     this.modalLayer.querySelector("#sell-all-unid")?.addEventListener("click", () => {
       const res = this.inventory.sellAllUnidentified(this.economy);
       if (res.count > 0) {
@@ -1252,7 +1970,6 @@ export class Modals {
         this.onStateChange?.();
       }
     });
-
     this.modalLayer.querySelectorAll("[data-sell-uid]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const uid = btn.getAttribute("data-sell-uid");
@@ -1272,7 +1989,6 @@ export class Modals {
         }
       });
     });
-
     this.modalLayer.querySelector("#sell-all-common")?.addEventListener("click", () => {
       const commons = this.inventory.revealedVault.filter((r) => r.rarity === "common");
       let totalEarned = 0;
@@ -1296,7 +2012,6 @@ export class Modals {
       this._renderMarket();
       this.onStateChange?.();
     });
-
     this.modalLayer.querySelectorAll("[data-buy-cons]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-cons");
@@ -1310,7 +2025,6 @@ export class Modals {
         }
       });
     });
-
     this.modalLayer.querySelectorAll("[data-buy-upg]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-upg");
@@ -1325,7 +2039,6 @@ export class Modals {
         }
       });
     });
-
     this.modalLayer.querySelectorAll("[data-buy-kgear]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-kgear");
@@ -1340,7 +2053,6 @@ export class Modals {
         }
       });
     });
-
     this.modalLayer.querySelectorAll("[data-equip-kgear]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const raw = btn.getAttribute("data-equip-kgear") || "";
@@ -1354,15 +2066,18 @@ export class Modals {
     });
   }
 
+  // ==================== Summary / Lost / Guide / Help ====================
+
   openExtractionSummary(
     bankedList,
     divesCompleted,
     shopRefreshed = false,
     killBonus = null,
   ) {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "summary";
     this.locked = true;
-    this._summaryPage = 0;
     this._summaryData = { bankedList, divesCompleted, shopRefreshed, killBonus };
     this._renderExtractionSummary();
   }
@@ -1377,9 +2092,7 @@ export class Modals {
     if (bankedList.length === 0) {
       body = `${killBanner}<p class="muted">You escaped empty-handed, but alive to dive again.</p>`;
     } else {
-      const paged = this._paginate(bankedList, this._summaryPage, 12);
-      this._summaryPage = paged.page;
-      const chips = paged.items
+      const chips = bankedList
         .map((r) => {
           const chipCls =
             r.rarity === "mythic"
@@ -1408,7 +2121,7 @@ export class Modals {
           `;
         })
         .join("");
-      body = `${killBanner}<div class="console-grid-4">${chips}</div>${this._pagerHtml(paged.page, paged.totalPages, "summary-page")}`;
+      body = `${killBanner}<div class="console-grid-4">${chips}</div>`;
     }
 
     const restockNote = shopRefreshed
@@ -1423,18 +2136,13 @@ export class Modals {
     );
 
     this.modalLayer.querySelector("#summary-ok-btn")?.addEventListener("click", () => this.close());
-    this.modalLayer.querySelectorAll("[data-summary-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._summaryPage = Number(btn.getAttribute("data-summary-page"));
-        this._renderExtractionSummary();
-      });
-    });
   }
 
   openExpeditionLost(lostList, shopRefreshed = false) {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "lost";
     this.locked = true;
-    this._lostPage = 0;
     this._lostData = { lostList, shopRefreshed };
     this._renderExpeditionLost();
   }
@@ -1445,9 +2153,7 @@ export class Modals {
     if (lostList.length === 0) {
       body = `<p class="muted">Your satchel was empty, and your compound gear remains intact.</p>`;
     } else {
-      const paged = this._paginate(lostList, this._lostPage, 12);
-      this._lostPage = paged.page;
-      const chips = paged.items
+      const chips = lostList
         .map(
           (r) => `
             <div class="summary-chip chip-lost">
@@ -1457,7 +2163,7 @@ export class Modals {
           `,
         )
         .join("");
-      body = `<p class="warn-keep" style="margin-bottom:8px;">Lost ${lostList.length} unbanked relic${lostList.length === 1 ? "" : "s"} in the collapse:</p><div class="console-grid-4">${chips}</div>${this._pagerHtml(paged.page, paged.totalPages, "lost-page")}`;
+      body = `<p class="warn-keep" style="margin-bottom:8px;">Lost ${lostList.length} unbanked relic${lostList.length === 1 ? "" : "s"} in the collapse:</p><div class="console-grid-4">${chips}</div>`;
     }
 
     const restockNote = shopRefreshed
@@ -1466,21 +2172,17 @@ export class Modals {
 
     this._showFrame(
       "Expedition Lost!",
-      "You collapsed inside Stratum 1. 100% of unbanked satchel loot was lost — Gold, gear upgrades, and Compound vaults are safe.",
+      "You collapsed inside the tomb. 100% of unbanked satchel loot was lost — Gold, gear upgrades, and Compound vaults are safe.",
       body,
       `${restockNote}<button class="btn btn-gold btn-large" id="lost-ok-btn" type="button">Wake at Surface Hub</button>`,
     );
 
     this.modalLayer.querySelector("#lost-ok-btn")?.addEventListener("click", () => this.close());
-    this.modalLayer.querySelectorAll("[data-lost-page]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._lostPage = Number(btn.getAttribute("data-lost-page"));
-        this._renderExpeditionLost();
-      });
-    });
   }
 
   openPyramidGuide() {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "guide";
     this.locked = false;
 
@@ -1619,231 +2321,9 @@ export class Modals {
     });
   }
 
-  openMainMenu({ mode, player, divesCompleted }) {
-    this.activeType = "menu";
-    this.locked = false;
-    this._openedFromMenu = false;
-    this._menuContext = { mode, player, divesCompleted };
-
-    const settings = this.getSettings?.() || {
-      muted: this.sound.muted,
-      volume: this.sound.volume ?? 1,
-      showBuffs: true,
-      screenShake: true,
-    };
-    const selectedStratum = this.inventory.getSelectedStratumDef?.();
-    const locationLabel =
-      mode === "TOMB"
-        ? selectedStratum?.name || "Stratum 1: Outer Sand"
-        : "Cairo Surface Hub";
-
-    const statusHtml = `
-      <div class="menu-status-strip">
-        <span>Location: <b>${locationLabel}</b></span>
-        <span>&bull; HP: <b>${player.hp}/${player.maxHp}</b></span>
-        <span>&bull; Gold: <b>${this.economy.gold}g</b></span>
-        <span>&bull; Flares: <b>${this.inventory.consumables.flare}</b></span>
-        <span>&bull; Grapples: <b>${this.inventory.consumables.grapple}</b></span>
-        <span>&bull; Dives: <b>${divesCompleted}</b></span>
-      </div>
-    `;
-
-    const tombButtons =
-      mode === "TOMB"
-        ? `
-          <button class="btn" id="menu-restart-dive-btn" type="button">Restart Dive</button>
-          <button class="btn ${this._confirmAction === "abandon" ? "btn-danger-outline" : ""}" id="menu-abandon-btn" type="button">
-            ${this._confirmAction === "abandon" ? "Confirm Abandon Run? (Lose Satchel)" : "Abandon Run (Lose Satchel)"}
-          </button>
-        `
-        : "";
-
-    const volPct = Math.round((settings.volume ?? 1) * 100);
-    const isFs = Boolean(
-      document.fullscreenElement || document.webkitFullscreenElement,
-    );
-    const fsLabel = isFs ? "ON (EXIT)" : "OFF (ENTER)";
-    const activeTab = this._menuSettingsTab === "display" ? "display" : "audio";
-
-    const settingsTabHtml =
-      activeTab === "audio"
-        ? `
-          <div class="menu-setting-row">
-            <span>Sound Effects</span>
-            <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="menu-toggle-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
-          </div>
-          <div class="menu-setting-row">
-            <span>SFX Volume</span>
-            <div class="menu-vol-controls">
-              <button class="btn btn-sm" id="menu-vol-down" type="button">−</button>
-              <span class="menu-vol-label">${volPct}%</span>
-              <button class="btn btn-sm" id="menu-vol-up" type="button">+</button>
-            </div>
-          </div>
-        `
-        : `
-          <div class="menu-setting-row">
-            <span>Fullscreen</span>
-            <button class="btn btn-sm ${isFs ? "btn-gold" : ""}" id="menu-toggle-fs" type="button">${fsLabel}</button>
-          </div>
-          <div class="menu-setting-row">
-            <span>Show Relic Buffs on HUD</span>
-            <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="menu-toggle-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
-          </div>
-          <div class="menu-setting-row">
-            <span>Screen Shake</span>
-            <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="menu-toggle-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
-          </div>
-        `;
-
-    const body = `
-      ${statusHtml}
-      <div class="menu-grid">
-        <div class="menu-actions">
-          <h4>Expedition</h4>
-          <button class="btn btn-gold" id="menu-resume-btn" type="button">Resume Game</button>
-          <button class="btn" id="menu-inv-btn" type="button">Inventory &amp; Gear [I]</button>
-          <button class="btn" id="menu-help-btn" type="button">Controls &amp; Field Manual</button>
-          ${tombButtons}
-          <button class="btn ${this._confirmAction === "reset" ? "btn-danger-outline" : ""}" id="menu-reset-btn" type="button">
-            ${this._confirmAction === "reset" ? "Confirm Reset Expedition?" : "Reset Expedition"}
-          </button>
-        </div>
-        <div class="menu-settings">
-          <h4>Options</h4>
-          <div class="market-tabs">
-            <span class="pad-hint">LB</span>
-            <button class="tab-btn ${activeTab === "audio" ? "active" : ""}" data-menu-tab="audio" type="button">Audio</button>
-            <button class="tab-btn ${activeTab === "display" ? "active" : ""}" data-menu-tab="display" type="button">Display</button>
-            <span class="pad-hint">RB</span>
-          </div>
-          ${settingsTabHtml}
-        </div>
-      </div>
-    `;
-
-    this._showFrame(
-      "Plunder the Tomb — Main Menu",
-      "Paused &bull; Stats, Gear &amp; Settings",
-      body,
-      `<span class="muted" style="font-size:12px;">D-Pad / Arrows to navigate &bull; Esc / Start / B to resume</span>`,
-    );
-
-    const refreshMenu = () => {
-      const savedIdx = this._focusIndex;
-      this.openMainMenu({ mode, player, divesCompleted });
-      this._focusIndex = savedIdx;
-      this._applyFocusClass();
-    };
-
-    const clickSfx = () => {
-      if (!this.sound.muted) this.sound.pickup?.();
-    };
-
-    this.modalLayer.querySelector("#menu-resume-btn")?.addEventListener("click", () => {
-      this.close();
-    });
-    this.modalLayer.querySelector("#menu-inv-btn")?.addEventListener("click", () => {
-      this._openedFromMenu = true;
-      this.openInventory({ mode });
-      this._openedFromMenu = true;
-    });
-    this.modalLayer.querySelector("#menu-help-btn")?.addEventListener("click", () => {
-      this._openedFromMenu = true;
-      this.openHelp({ divesCompleted, mode });
-    });
-    this.modalLayer.querySelector("#menu-restart-dive-btn")?.addEventListener("click", () => {
-      this.close();
-      this.onRestartDive?.();
-    });
-    this.modalLayer.querySelector("#menu-abandon-btn")?.addEventListener("click", () => {
-      if (this._confirmAction !== "abandon") {
-        this._confirmAction = "abandon";
-        refreshMenu();
-        return;
-      }
-      this.close();
-      this.onAbandonDive?.();
-    });
-    this.modalLayer.querySelector("#menu-reset-btn")?.addEventListener("click", () => {
-      if (this._confirmAction !== "reset") {
-        this._confirmAction = "reset";
-        refreshMenu();
-        return;
-      }
-      this.close();
-      this.onResetExpedition?.();
-    });
-    this.modalLayer.querySelector("#menu-toggle-mute")?.addEventListener("click", () => {
-      this.onUpdateSettings?.({ muted: !settings.muted });
-      clickSfx();
-      refreshMenu();
-    });
-    this.modalLayer.querySelector("#menu-vol-down")?.addEventListener("click", () => {
-      const nextVol = Math.max(0, Math.round(((settings.volume ?? 1) - 0.2) * 10) / 10);
-      this.onUpdateSettings?.({ volume: nextVol });
-      clickSfx();
-      refreshMenu();
-    });
-    this.modalLayer.querySelector("#menu-vol-up")?.addEventListener("click", () => {
-      const nextVol = Math.min(1, Math.round(((settings.volume ?? 1) + 0.2) * 10) / 10);
-      this.onUpdateSettings?.({ volume: nextVol });
-      clickSfx();
-      refreshMenu();
-    });
-    this.modalLayer.querySelector("#menu-toggle-buffs")?.addEventListener("click", () => {
-      this.onUpdateSettings?.({ showBuffs: !settings.showBuffs });
-      clickSfx();
-      refreshMenu();
-    });
-    this.modalLayer.querySelector("#menu-toggle-shake")?.addEventListener("click", () => {
-      this.onUpdateSettings?.({ screenShake: !settings.screenShake });
-      clickSfx();
-      refreshMenu();
-    });
-    this.modalLayer.querySelectorAll("[data-menu-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextTab = btn.getAttribute("data-menu-tab");
-        if (nextTab === "audio" || nextTab === "display") {
-          this._menuSettingsTab = nextTab;
-          clickSfx();
-          refreshMenu();
-        }
-      });
-    });
-    this.modalLayer.querySelector("#menu-toggle-fs")?.addEventListener("click", async () => {
-      try {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-        if (fsEl) {
-          if (document.exitFullscreen) await document.exitFullscreen();
-          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } else {
-          const root = document.documentElement;
-          if (root.requestFullscreen) await root.requestFullscreen();
-          else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
-        }
-      } catch {
-        this.hud?.toast?.(
-          "Fullscreen was blocked by the browser. Try pressing F11.",
-          "warn",
-          2600,
-        );
-      }
-      refreshMenu();
-    });
-  }
-
-  cycleMenuTab(dir = 1) {
-    if (this.activeType !== "menu" || !this._menuContext) return;
-    const tabs = ["audio", "display"];
-    const idx = tabs.indexOf(this._menuSettingsTab);
-    this._menuSettingsTab = tabs[(idx + dir + tabs.length) % tabs.length];
-    this._focusIndex = 0;
-    this.openMainMenu(this._menuContext);
-    this._applyFocusClass();
-  }
-
   openHelp({ divesCompleted, mode }) {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
     this.activeType = "help";
     this.locked = false;
     const stratumName =
@@ -1863,7 +2343,7 @@ export class Modals {
             <li><b>Q</b> — Toss Flare • <b>G / MMB</b> — Grapple</li>
             <li><b>E</b> — Interact / Start station batch</li>
             <li><b>H</b> — Hire / Switch stage (Entrance)</li>
-            <li><b>I / Tab</b> — Inventory &amp; <b>Esc</b> — Main Menu</li>
+            <li><b>I / Tab</b> — Inventory &amp; <b>Esc</b> — Pause</li>
           </ul>
         </div>
         <div class="shop-card compact-card">
@@ -1879,7 +2359,7 @@ export class Modals {
             <li><b>Y / △</b> — Interact / Start station batch</li>
             <li><b>LB / RB</b> — Switch menu tabs</li>
             <li><b>LT / RT</b> — Flare / Grapple</li>
-            <li><b>View</b> — Inventory • <b>Menu</b> — Main Menu • <b>R3</b> — Mute</li>
+            <li><b>View</b> — Inventory • <b>Menu</b> — Pause • <b>R3</b> — Mute</li>
           </ul>
         </div>
         <div class="shop-card compact-card">
@@ -1888,32 +2368,54 @@ export class Modals {
           <p class="muted">Extractions: <b>${divesCompleted}</b> &bull; Gold: <b>${this.economy.gold}g</b> (Earned: <b>${this.economy.totalGoldEarned}g</b>)</p>
           <h4 style="margin-top:6px;">Core Loop</h4>
           <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
-          <p class="muted" style="font-size:12px;">2. Left to Compound: Tap Interact at Cleaning, Identifier &amp; Exorcist to run background timers (or hire staff with [H]/[X] to automate at 3.5× speed!), and store favorites in Display Cabinets.</p>
+          <p class="muted" style="font-size:12px;">2. Left to Compound: Tap Interact at Cleaning, Identifier &amp; Exorcist to run background timers (or hire staff with [H]/[X]), and store favorites in Display Cabinets.</p>
           <p class="muted" style="font-size:12px;">3. Right to Market: Sell relics &amp; check rotating Kinetic Gear (restocks every 2–5 runs).</p>
         </div>
       </div>
     `;
 
-    const backBtn = this._openedFromMenu
-      ? `<button class="btn" id="help-back-btn" type="button">← Back to Menu</button>`
-      : "";
+    const backFromTitle = this._returnTo === "title";
+    const backBtn =
+      backFromTitle || this._openedFromMenu
+        ? iconBtnHtml({
+            id: "help-back-btn",
+            img: "icon_back.webp",
+            title: "Back",
+            focusKey: "help-back",
+          })
+        : "";
+    const footer = backFromTitle
+      ? backBtn
+      : `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / B]</button>`;
+
     this._showFrame(
       "Antiquarian Field Manual",
       "Plunder the Tomb — Controls & Expedition Loop",
       body,
-      `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Resume [Esc / B]</button>`,
+      footer,
+      { keepTitleBackdrop: backFromTitle },
     );
 
     this.modalLayer.querySelector("#help-back-btn")?.addEventListener("click", () => {
-      this.onOpenMainMenu?.();
+      if (backFromTitle) {
+        this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+      } else {
+        this.onOpenMainMenu?.();
+      }
     });
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
   }
 
-  _showFrame(title, subtitle, bodyHtml, footerHtml) {
+  _showFrame(title, subtitle, bodyHtml, footerHtml, { cardClass = "", keepTitleBackdrop = false } = {}) {
+    this._stopTitleSmoke();
     const wasOpen = this.modalLayer.classList.contains("open");
+    this.modalLayer.classList.remove("title-screen-mode");
+    const bgHtml = keepTitleBackdrop
+      ? `<div class="title-bg title-bg-dim" style="background-image:url('${texUrl("title_bg.webp")}')"></div>`
+      : "";
     this.modalLayer.innerHTML = `
-      <div class="modal-card ${wasOpen ? "" : "modal-enter"}" role="dialog" aria-modal="true">
+      ${bgHtml}
+      <div class="modal-card ${cardClass} ${wasOpen ? "" : "modal-enter"}" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
             <h2>${title}</h2>
@@ -1929,6 +2431,6 @@ export class Modals {
       this._lastFocusedModalType = this.activeType;
       this._selectDefaultFocus();
     }
-    this._applyFocusClass();
+    this._applyFocusClass({ scroll: false });
   }
 }

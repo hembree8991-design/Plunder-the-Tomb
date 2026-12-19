@@ -136,18 +136,20 @@ export class Input {
   }
 
   poll(dt = 0.016) {
-    if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
-      return;
-    }
-    const pads = navigator.getGamepads();
+    let lx = 0;
+    let ly = 0;
     let gp = null;
-    if (this._activeGamepadIndex !== null && pads[this._activeGamepadIndex]?.connected) {
-      gp = pads[this._activeGamepadIndex];
-    } else {
-      for (const p of pads) {
-        if (p && p.connected) {
-          gp = p;
-          if (p.mapping === "standard") break;
+
+    if (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function") {
+      const pads = navigator.getGamepads();
+      if (this._activeGamepadIndex !== null && pads[this._activeGamepadIndex]?.connected) {
+        gp = pads[this._activeGamepadIndex];
+      } else {
+        for (const p of pads) {
+          if (p && p.connected) {
+            gp = p;
+            if (p.mapping === "standard") break;
+          }
         }
       }
     }
@@ -155,98 +157,106 @@ export class Input {
     if (!gp) {
       this._gpDown.clear();
       this._aimStick = null;
-      this._navHeldDir = null;
       this._prevGpActions.clear();
       this._suppressedGpActions.clear();
-      return;
-    }
-
-    if (!this.gamepadConnected || this._activeGamepadIndex !== gp.index) {
-      this.gamepadConnected = true;
-      this._activeGamepadIndex = gp.index;
-    }
-
-    const isBtn = (idx) => {
-      const b = gp.buttons?.[idx];
-      return Boolean(b && (b.pressed || b.value > GAMEPAD_TRIGGER_THRESHOLD));
-    };
-
-    const lx = gp.axes?.[0] || 0;
-    const ly = gp.axes?.[1] || 0;
-    const rx = gp.axes?.[2] || 0;
-    const ry = gp.axes?.[3] || 0;
-    const rmag = Math.hypot(rx, ry);
-    this._aimStick =
-      rmag >= GAMEPAD_AIM_DEADZONE ? { x: rx / rmag, y: ry / rmag } : null;
-
-    const current = new Set();
-    if (lx < -GAMEPAD_STICK_DEADZONE || isBtn(14)) current.add("left");
-    if (lx > GAMEPAD_STICK_DEADZONE || isBtn(15)) current.add("right");
-    if (ly < -GAMEPAD_STICK_DEADZONE || isBtn(12)) current.add("up");
-    if (ly > GAMEPAD_STICK_DEADZONE || isBtn(13)) current.add("down");
-    if (isBtn(0)) {
-      current.add("jump");
-      current.add("confirm");
-    }
-    if (isBtn(1)) current.add("roll");
-    if (isBtn(5)) current.add("shoot");
-    if (isBtn(10)) current.add("reload");
-    if (isBtn(1)) current.add("back");
-    if (isBtn(2)) current.add("attack");
-    if (isBtn(3)) current.add("interact");
-    if (isBtn(4) || isBtn(6)) {
-      current.add("flare");
-      current.add("tabPrev");
-    }
-    if (isBtn(7)) current.add("grapple");
-    if (isBtn(5) || isBtn(7)) current.add("tabNext");
-    if (isBtn(8)) current.add("inventory");
-    if (isBtn(9)) current.add("menu");
-    if (isBtn(11)) current.add("mute");
-
-    if (current.size > 0 || this._aimStick !== null) {
-      this.inputMode = "gamepad";
-      this.pointerMoved = false;
-    }
-
-    for (const act of [...this._suppressedGpActions]) {
-      if (!current.has(act)) {
-        this._suppressedGpActions.delete(act);
+    } else {
+      if (!this.gamepadConnected || this._activeGamepadIndex !== gp.index) {
+        this.gamepadConnected = true;
+        this._activeGamepadIndex = gp.index;
       }
-    }
 
-    this._gpDown.clear();
-    for (const act of current) {
-      if (this._suppressedGpActions.has(act)) continue;
-      this._gpDown.add(act);
-      if (!this._prevGpActions.has(act)) {
-        this._gpPressed.add(act);
+      const isBtn = (idx) => {
+        const b = gp.buttons?.[idx];
+        return Boolean(b && (b.pressed || b.value > GAMEPAD_TRIGGER_THRESHOLD));
+      };
+
+      lx = gp.axes?.[0] || 0;
+      ly = gp.axes?.[1] || 0;
+      const rx = gp.axes?.[2] || 0;
+      const ry = gp.axes?.[3] || 0;
+      const rmag = Math.hypot(rx, ry);
+      this._aimStick =
+        rmag >= GAMEPAD_AIM_DEADZONE ? { x: rx / rmag, y: ry / rmag } : null;
+
+      const current = new Set();
+      if (lx < -GAMEPAD_STICK_DEADZONE || isBtn(14)) current.add("left");
+      if (lx > GAMEPAD_STICK_DEADZONE || isBtn(15)) current.add("right");
+      if (ly < -GAMEPAD_STICK_DEADZONE || isBtn(12)) current.add("up");
+      if (ly > GAMEPAD_STICK_DEADZONE || isBtn(13)) current.add("down");
+      if (isBtn(0)) {
+        current.add("jump");
+        current.add("confirm");
       }
-    }
-
-    for (const act of this._prevGpActions) {
-      if (!current.has(act) && !this._suppressedGpActions.has(act)) {
-        this._gpReleased.add(act);
+      if (isBtn(1)) current.add("roll");
+      if (isBtn(5)) current.add("shoot");
+      if (isBtn(10)) current.add("reload");
+      if (isBtn(1)) current.add("back");
+      if (isBtn(2)) current.add("attack");
+      if (isBtn(3)) current.add("interact");
+      if (isBtn(4) || isBtn(6)) {
+        current.add("flare");
+        current.add("tabPrev");
       }
+      if (isBtn(7)) current.add("grapple");
+      if (isBtn(5) || isBtn(7)) current.add("tabNext");
+      if (isBtn(8)) current.add("inventory");
+      if (isBtn(9)) current.add("menu");
+      if (isBtn(11)) current.add("mute");
+
+      if (current.size > 0 || this._aimStick !== null) {
+        this.inputMode = "gamepad";
+        this.pointerMoved = false;
+      }
+
+      for (const act of [...this._suppressedGpActions]) {
+        if (!current.has(act)) {
+          this._suppressedGpActions.delete(act);
+        }
+      }
+
+      this._gpDown.clear();
+      for (const act of current) {
+        if (this._suppressedGpActions.has(act)) continue;
+        this._gpDown.add(act);
+        if (!this._prevGpActions.has(act)) {
+          this._gpPressed.add(act);
+        }
+      }
+
+      for (const act of this._prevGpActions) {
+        if (!current.has(act) && !this._suppressedGpActions.has(act)) {
+          this._gpReleased.add(act);
+        }
+      }
+
+      this._prevGpActions = current;
     }
 
-    this._prevGpActions = current;
+    // Menu navigation hold-to-repeat (supports both Gamepad and Keyboard arrows/WASD, including single-frame taps)
+    const leftDown =
+      this._gpDown.has("left") || this.keysDown.has("ArrowLeft") || this.keysDown.has("KeyA");
+    const rightDown =
+      this._gpDown.has("right") || this.keysDown.has("ArrowRight") || this.keysDown.has("KeyD");
+    const upDown =
+      this._gpDown.has("up") || this.keysDown.has("ArrowUp") || this.keysDown.has("KeyW");
+    const downDown =
+      this._gpDown.has("down") || this.keysDown.has("ArrowDown") || this.keysDown.has("KeyS");
 
-    // Menu navigation hold-to-repeat
-    const hDir = this._gpDown.has("left") && !this._gpDown.has("right")
-      ? "left"
-      : this._gpDown.has("right") && !this._gpDown.has("left")
-        ? "right"
-        : null;
-    const vDir = this._gpDown.has("up") && !this._gpDown.has("down")
-      ? "up"
-      : this._gpDown.has("down") && !this._gpDown.has("up")
-        ? "down"
-        : null;
+    if (this.keysPressed.has("ArrowLeft") || this.keysPressed.has("KeyA")) this._navPressed.add("left");
+    if (this.keysPressed.has("ArrowRight") || this.keysPressed.has("KeyD")) this._navPressed.add("right");
+    if (this.keysPressed.has("ArrowUp") || this.keysPressed.has("KeyW")) this._navPressed.add("up");
+    if (this.keysPressed.has("ArrowDown") || this.keysPressed.has("KeyS")) this._navPressed.add("down");
+
+    const hDir = leftDown && !rightDown ? "left" : rightDown && !leftDown ? "right" : null;
+    const vDir = upDown && !downDown ? "up" : downDown && !upDown ? "down" : null;
 
     let navDir = null;
     if (hDir && vDir) {
-      navDir = Math.abs(ly) > Math.abs(lx) ? vDir : hDir;
+      if (gp && (Math.abs(lx) > GAMEPAD_STICK_DEADZONE || Math.abs(ly) > GAMEPAD_STICK_DEADZONE)) {
+        navDir = Math.abs(ly) > Math.abs(lx) ? vDir : hDir;
+      } else {
+        navDir = vDir;
+      }
     } else {
       navDir = hDir || vDir;
     }

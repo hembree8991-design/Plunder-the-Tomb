@@ -104,7 +104,9 @@ export class Game {
     this.worldRenderer = new WorldRenderer(this.atlas);
     this.entityRenderer = new EntityRenderer(this.atlas);
 
+    this.hudLayer = hudLayer;
     this.hud = new HUD(hudLayer, toastLayer, {});
+    this._hasStartedExpedition = false;
 
     this.modals = new Modals(modalLayer, {
       economy: this.economy,
@@ -112,15 +114,28 @@ export class Game {
       playerStats: this.playerStats,
       sound: this.sound,
       hud: this.hud,
-      onStateChange: () => this._syncHud(),
+      onStateChange: () => {
+        this._syncHudVisibility();
+        this._syncHud();
+      },
       onDiveNow: () => this._enterTomb(),
       onRestartDive: () => {
         this.diveTimer.stop();
         this._enterTomb();
       },
       onAbandonDive: () => this._failTombRun(),
-      onResetExpedition: () => window.location.reload(),
+      onResetExpedition: () => {
+        try {
+          window.sessionStorage?.setItem("ptt_autostart", "1");
+        } catch {
+          // ignore
+        }
+        window.location.reload();
+      },
       onOpenMainMenu: () => this._openMainMenu(),
+      onStartNewGame: () => this._startNewGame(),
+      onContinueGame: () => this._continueGame(),
+      onReturnToTitle: () => this._returnToTitle(),
       getSettings: () => ({ ...this.settings }),
       onUpdateSettings: (patch) => this._updateSettings(patch),
     });
@@ -136,11 +151,27 @@ export class Game {
     this.camera.snap(this.player.x, this.player.y - 60, this._getWorldBounds());
     this._syncHud();
 
-    this.hud.toast(
-      "Welcome to Cairo! Walk Left to your Compound, Right to Market, or press [E] at the center Tomb to dive.",
-      "info",
-      4800,
-    );
+    let autostart = false;
+    try {
+      autostart = window.sessionStorage?.getItem("ptt_autostart") === "1";
+      if (autostart) window.sessionStorage?.removeItem("ptt_autostart");
+    } catch {
+      autostart = false;
+    }
+
+    if (autostart) {
+      this._hasStartedExpedition = true;
+      this._syncHudVisibility();
+      this.hud.toast(
+        "Welcome to Cairo! Walk Left to your Compound, Right to Market, or press [E] at the center Tomb to dive.",
+        "info",
+        4800,
+      );
+    } else {
+      this._hasStartedExpedition = false;
+      this.modals.openTitleScreen({ hasActiveSession: false });
+      this._syncHudVisibility();
+    }
 
     requestAnimationFrame((ts) => this._loop(ts));
   }
@@ -212,16 +243,57 @@ export class Game {
     this._syncHud();
   }
 
+  _syncHudVisibility() {
+    if (!this.hudLayer) return;
+    const hide = this.modals?.isTitleFlow?.() || !this._hasStartedExpedition;
+    this.hudLayer.style.display = hide ? "none" : "";
+  }
+
+  _startNewGame() {
+    if (this._hasStartedExpedition) {
+      try {
+        window.sessionStorage?.setItem("ptt_autostart", "1");
+      } catch {
+        // ignore
+      }
+      window.location.reload();
+      return;
+    }
+    this._hasStartedExpedition = true;
+    this.input.clearAll();
+    this.modals.close();
+    this._syncHudVisibility();
+    this.hud.toast(
+      "Welcome to Cairo! Walk Left to your Compound, Right to Market, or press [E] at the center Tomb to dive.",
+      "info",
+      4800,
+    );
+  }
+
+  _continueGame() {
+    this._hasStartedExpedition = true;
+    this.input.clearAll();
+    this.modals.close();
+    this._syncHudVisibility();
+  }
+
+  _returnToTitle() {
+    if (this._transitioning) return;
+    this.input.clearAll();
+    this.modals.openTitleScreen({ hasActiveSession: this._hasStartedExpedition });
+    this._syncHudVisibility();
+  }
+
   _openMainMenu() {
     if (this._transitioning) return;
-    const gpMode = this.input.inputMode === "gamepad";
     this.input.clearAll();
     this.modals.openMainMenu({
       mode: this.mode,
       player: this.player,
       divesCompleted: this.divesCompleted,
     });
-    this.modals.setGamepadFocus(gpMode);
+    this.modals.setGamepadFocus(true);
+    this._syncHudVisibility();
   }
 
   _syncHud() {
@@ -877,15 +949,21 @@ export class Game {
   }
 
   _handleModalInput() {
-    const isGamepad = this.input.inputMode === "gamepad";
     const closePressed =
       this.input.justPressed("Escape") ||
       this.input.gpJustPressed("back") ||
       this.input.gpJustPressed("menu");
 
     if (closePressed) {
+      if (this.modals.activeType === "title") {
+        // Stay on the Title Screen; pressing Esc/B does not dismiss it
+        return;
+      }
       if (!this.modals.locked) {
-        if (this.modals._openedFromMenu) {
+        if (this.modals._returnTo === "title") {
+          this.modals.openTitleScreen({ hasActiveSession: this._hasStartedExpedition });
+          this._syncHudVisibility();
+        } else if (this.modals._returnTo === "menu" || this.modals._openedFromMenu) {
           this._openMainMenu();
         } else {
           this.modals.close();
@@ -905,24 +983,17 @@ export class Game {
     else if (this.input.navJustPressed("up")) this.modals.navigate("up");
     else if (this.input.navJustPressed("down")) this.modals.navigate("down");
 
-    if (this.modals.activeType === "menu") {
-      if (this.input.gpJustPressed("tabPrev")) {
-        this.modals.cycleMenuTab(-1);
-        return;
-      }
-      if (this.input.gpJustPressed("tabNext")) {
-        this.modals.cycleMenuTab(1);
-        return;
-      }
-    }
-
     if (this.modals.activeType === "inventory") {
       if (
         this.input.justPressed("KeyI") ||
         this.input.justPressed("Tab") ||
         this.input.gpJustPressed("inventory")
       ) {
-        this.modals.close();
+        if (this.modals._returnTo === "menu" || this.modals._openedFromMenu) {
+          this._openMainMenu();
+        } else {
+          this.modals.close();
+        }
         this.input.clearAll();
         return;
       }
@@ -953,7 +1024,8 @@ export class Game {
 
     if (
       this.input.gpJustPressed("confirm") ||
-      (isGamepad && this.input.justPressed("Enter"))
+      this.input.justPressed("Enter") ||
+      this.input.justPressed("Space")
     ) {
       const wasOpen = this.modals.isOpen();
       this.modals.activateFocused();
@@ -968,7 +1040,8 @@ export class Game {
     this._lastTs = ts;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     this.time += dt;
-    if (!(this.modals.isOpen() && this.modals.activeType === "menu")) {
+    const pausedTypes = ["title", "menu", "options", "credits"];
+    if (!(this.modals.isOpen() && pausedTypes.includes(this.modals.activeType))) {
       this._updateCompoundLine(dt);
     }
 
@@ -976,9 +1049,6 @@ export class Game {
     if (this.input.inputMode !== this._lastInputMode) {
       this._lastInputMode = this.input.inputMode;
       this._syncHud();
-      if (this.modals.isOpen()) {
-        this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
-      }
     }
 
     if (!this._transitioning) {
@@ -987,8 +1057,8 @@ export class Game {
         this.input.gpJustPressed("mute")
       ) {
         this._updateSettings({ muted: !this.sound.muted });
-        if (this.modals.activeType === "menu") {
-          this._openMainMenu();
+        if (this.modals.isOpen()) {
+          this.modals.refreshCurrentView();
         }
       }
 

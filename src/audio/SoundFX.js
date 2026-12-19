@@ -292,4 +292,12 @@ export class SoundFX {
   error() {
     this._tone(170, 0.12, "square", 0.06, 130);
   }
+
+  uiMove() {
+    this._tone(420, 0.045, "triangle", 0.045, 520);
+  }
+
+  uiConfirm() {
+    this._tone(540, 0.06, "triangle", 0.06, 720);
+  }
 }

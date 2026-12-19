@@ -8,9 +8,11 @@ const sharp = require("sharp");
 const ROOT = process.cwd();
 const OUT_SPRITES = path.join(ROOT, "public/assets/sprites");
 const OUT_TEXTURES = path.join(ROOT, "public/assets/textures");
+const OUT_UI = path.join(ROOT, "public/assets/ui");
 
 fs.mkdirSync(OUT_SPRITES, { recursive: true });
 fs.mkdirSync(OUT_TEXTURES, { recursive: true });
+fs.mkdirSync(OUT_UI, { recursive: true });
 
 function pad4(n) {
   return String(n).padStart(4, "0");
@@ -3159,6 +3161,157 @@ async function main() {
         info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
         bytes: res.bytes,
       });
+    }
+  }
+
+  // UI Textures: Title Background, Title Buttons, and Parchment Inventory Kit
+  const extractUiWhiteBg = async (srcRel, rect, outName, { maxW = 420, maxH = 420, glow = false } = {}) => {
+    const srcPath = path.join(ROOT, srcRel);
+    const { data, info } = await sharp(srcPath)
+      .extract(rect)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    const w = info.width;
+    const h = info.height;
+    const total = w * h;
+    const cleared = new Uint8Array(total);
+    const visited = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let qHead = 0;
+    let qTail = 0;
+
+    const isBg = (idx) => {
+      const o = idx * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      if (glow) {
+        return r >= 210 && g >= 225 && b >= 230 && r >= b - 35;
+      }
+      return r >= 232 && g >= 232 && b >= 232 && Math.max(r, g, b) - Math.min(r, g, b) <= 22;
+    };
+
+    const tryPush = (idx) => {
+      if (visited[idx]) return;
+      visited[idx] = 1;
+      if (isBg(idx)) queue[qTail++] = idx;
+    };
+
+    for (let x = 0; x < w; x++) {
+      tryPush(x);
+      tryPush((h - 1) * w + x);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      tryPush(y * w);
+      tryPush(y * w + (w - 1));
+    }
+
+    while (qHead < qTail) {
+      const idx = queue[qHead++];
+      cleared[idx] = 1;
+      const o = idx * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      if (glow) {
+        const whiteness = Math.max(255 - r, 255 - g, 255 - b);
+        data[o + 3] = r >= 245 && g >= 245 && b >= 245 ? 0 : Math.min(255, Math.round(whiteness * 3.2));
+      } else {
+        data[o + 3] = 0;
+      }
+      const x = idx % w;
+      const y = (idx - x) / w;
+      if (x > 0) tryPush(idx - 1);
+      if (x < w - 1) tryPush(idx + 1);
+      if (y > 0) tryPush(idx - w);
+      if (y < h - 1) tryPush(idx + w);
+    }
+
+    if (!glow) {
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const idx = y * w + x;
+          if (cleared[idx]) continue;
+          if (cleared[idx - 1] || cleared[idx + 1] || cleared[idx - w] || cleared[idx + w]) {
+            const o = idx * 4;
+            const minC = Math.min(data[o], data[o + 1], data[o + 2]);
+            if (minC >= 200) {
+              data[o + 3] = Math.round(data[o + 3] * Math.max(0.12, (255 - minC) / 55));
+            }
+          }
+        }
+      }
+    }
+
+    const outPath = path.join(OUT_UI, outName);
+    const res = await sharp(data, { raw: { width: w, height: h, channels: 4 } })
+      .trim({ threshold: 8 })
+      .resize(maxW, maxH, { fit: "inside" })
+      .webp({ quality: 90, alphaQuality: 96, effort: 5 })
+      .toFile(outPath);
+    outputs.push({
+      rel: `public/assets/ui/${outName}`,
+      info: `${res.width}x${res.height}`,
+      bytes: fs.statSync(outPath).size,
+    });
+  };
+
+  const titleBgSrc = path.join(ROOT, "sliced vireo output/Textures/title_menuebk.jpeg");
+  if (fs.existsSync(titleBgSrc)) {
+    const outPath = path.join(OUT_TEXTURES, "title_bg.webp");
+    const res = await sharp(titleBgSrc).webp({ quality: 86, effort: 5 }).toFile(outPath);
+    outputs.push({
+      rel: "public/assets/textures/title_bg.webp",
+      info: `${res.width}x${res.height}`,
+      bytes: fs.statSync(outPath).size,
+    });
+  }
+
+  const titleBtnsRel = "sliced vireo output/Textures/title_buttons.png";
+  if (fs.existsSync(path.join(ROOT, titleBtnsRel))) {
+    const titleCutouts = [
+      [{ left: 56, top: 78, width: 726, height: 390 }, "btn_start.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 804, top: 78, width: 726, height: 390 }, "btn_continue.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 1552, top: 78, width: 700, height: 390 }, "btn_load_game.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 56, top: 496, width: 726, height: 390 }, "btn_options.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 804, top: 496, width: 726, height: 390 }, "btn_credits.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 1552, top: 496, width: 726, height: 390 }, "btn_exit.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 56, top: 914, width: 726, height: 390 }, "btn_scroll_blank.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 786, top: 904, width: 746, height: 416 }, "btn_scroll_glow.webp", { maxW: 420, maxH: 260, glow: true }],
+      [{ left: 1552, top: 914, width: 726, height: 390 }, "btn_scroll_dark.webp", { maxW: 420, maxH: 260 }],
+      [{ left: 256, top: 1348, width: 240, height: 330 }, "icon_settings.webp", { maxW: 128, maxH: 128 }],
+      [{ left: 566, top: 1386, width: 240, height: 238 }, "icon_sound.webp", { maxW: 128, maxH: 128 }],
+      [{ left: 876, top: 1386, width: 240, height: 240 }, "icon_music.webp", { maxW: 128, maxH: 128 }],
+      [{ left: 1188, top: 1386, width: 238, height: 240 }, "icon_help.webp", { maxW: 128, maxH: 128 }],
+      [{ left: 1498, top: 1386, width: 240, height: 238 }, "icon_close.webp", { maxW: 128, maxH: 128 }],
+      [{ left: 1808, top: 1348, width: 240, height: 330 }, "icon_back.webp", { maxW: 128, maxH: 128 }],
+    ];
+    for (const [rect, outName, opts] of titleCutouts) {
+      await extractUiWhiteBg(titleBtnsRel, rect, outName, opts);
+    }
+  }
+
+  const invBtnsRel = "sliced vireo output/Textures/inventory_buttons.png";
+  if (fs.existsSync(path.join(ROOT, invBtnsRel))) {
+    const invCutouts = [
+      [{ left: 56, top: 58, width: 728, height: 512 }, "inv_panel_scroll.webp", { maxW: 640, maxH: 640 }],
+      [{ left: 1526, top: 58, width: 720, height: 522 }, "inv_panel_parchment.webp", { maxW: 680, maxH: 680 }],
+      [{ left: 60, top: 1384, width: 508, height: 306 }, "inv_panel_ornate.webp", { maxW: 520, maxH: 520 }],
+      [{ left: 60, top: 624, width: 574, height: 198 }, "inv_banner_ribbon.webp", { maxW: 480, maxH: 480 }],
+      [{ left: 1220, top: 654, width: 380, height: 142 }, "inv_banner_small.webp", { maxW: 340, maxH: 340 }],
+      [{ left: 60, top: 850, width: 516, height: 320 }, "inv_card_rect.webp", { maxW: 420, maxH: 420 }],
+      [{ left: 1514, top: 1468, width: 170, height: 168 }, "inv_slot_normal.webp", { maxW: 144, maxH: 144 }],
+      [{ left: 1682, top: 1456, width: 190, height: 194 }, "inv_slot_glow.webp", { maxW: 156, maxH: 156, glow: true }],
+      [{ left: 1870, top: 1470, width: 166, height: 164 }, "inv_slot_empty.webp", { maxW: 144, maxH: 144 }],
+      [{ left: 2054, top: 1434, width: 190, height: 124 }, "inv_tab_rect.webp", { maxW: 180, maxH: 180 }],
+      [{ left: 2054, top: 1558, width: 190, height: 112 }, "inv_tab_small.webp", { maxW: 170, maxH: 170 }],
+      [{ left: 58, top: 1204, width: 524, height: 76 }, "inv_rod.webp", { maxW: 420, maxH: 420 }],
+      [{ left: 2034, top: 900, width: 194, height: 274 }, "inv_seal.webp", { maxW: 160, maxH: 160 }],
+    ];
+    for (const [rect, outName, opts] of invCutouts) {
+      await extractUiWhiteBg(invBtnsRel, rect, outName, opts);
     }
   }
 
