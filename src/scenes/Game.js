@@ -1100,9 +1100,12 @@ export class Game {
     let marketProximity = 0;
     if (this.mode === "SURFACE" && !this.modals.isTitleFlow()) {
       if (this.modals.activeType === "market") {
-        marketProximity = 0.75;
+        marketProximity = 1;
       } else {
-        marketProximity = Math.max(0, Math.min(1, 1 - Math.abs(this.player.x - 3260) / 560));
+        // Full crowd ambience across the market footprint, fading gently outside it
+        const dist = Math.abs(this.player.x - 3260);
+        const outside = Math.max(0, dist - 320);
+        marketProximity = Math.max(0, Math.min(1, 1 - outside / 620));
       }
     }
     const audioPaused =
@@ -1890,10 +1893,10 @@ export class Game {
         this.modals.openPedestals();
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_sell") {
-        this.modals.openMarket("sell");
+        this.modals.openMarket("sell", "buyer");
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_buy") {
-        this.modals.openMarket("buy");
+        this.modals.openMarket("buy", "outfitter");
         this.modals.setGamepadFocus(gpMode);
       } else if (this._nearestInteractable.comingSoon) {
         this.sound.pickup();

@@ -21,7 +21,6 @@ const SFX_DEFS = {
     maxSegments: 1,
   },
   evacuate_rope: { file: "evacuate_rope.mp3", maxSegSec: 1.5, maxSegments: 1 },
-  doublejump: { file: "doublejump.mp3", maxSegSec: 0.7, maxSegments: 1 },
   item_pickup: { file: "relic_pickup.mp3", maxSegSec: 0.8, maxSegments: 1 },
   drop_coin: { file: "spendrecieve_gold.mp3", maxSegSec: 1.0, maxSegments: 1 },
   take_damage: { file: "take_damage.mp3", maxSegSec: 0.85, maxSegments: 1 },
@@ -222,7 +221,7 @@ export class SoundFX {
       const mTarget =
         this.muted || this.volume <= 0 || paused
           ? 0
-          : Math.max(0, Math.min(1, marketProximity)) * 0.28 * this.volume;
+          : Math.max(0, Math.min(1, marketProximity)) * 0.45 * this.volume;
       if (mTarget > 0.01 && this._unlocked && mEl.paused) {
         mEl.play().catch(() => {});
       }
@@ -550,8 +549,8 @@ export class SoundFX {
   }
 
   boostJump() {
-    if (this._playSample("doublejump", { gain: 0.68, rate: 1.06, rateJitter: 0.04 })) return;
-    this._tone(340, 0.15, "triangle", 0.11, 640);
+    // Shares the dodge/roll whoosh so double jumps sound light and nimble
+    this.roll();
   }
 
   footstep() {

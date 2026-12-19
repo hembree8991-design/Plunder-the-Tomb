@@ -112,6 +112,7 @@ export class Modals {
     this._confirmAction = null;
 
     this._marketTab = "sell";
+    this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
     this._sellSubTab = "identified";
     this._suppliesSubTab = "upgrades";
     this._invTab = "bag";
@@ -402,8 +403,13 @@ export class Modals {
     }
   }
 
+  _marketTabsForVendor() {
+    return this._marketVendor === "buyer" ? ["sell"] : ["buy", "supplies"];
+  }
+
   setMarketTab(tab) {
     if (this.activeType !== "market" || this._marketTab === tab) return;
+    if (!this._marketTabsForVendor().includes(tab)) return;
     this._marketTab = tab;
     this._focusIndex = 0;
     this._focusedEl = null;
@@ -413,7 +419,8 @@ export class Modals {
 
   cycleMarketTab(delta) {
     if (this.activeType !== "market") return;
-    const tabs = ["sell", "buy", "supplies"];
+    const tabs = this._marketTabsForVendor();
+    if (tabs.length <= 1) return;
     const idx = tabs.indexOf(this._marketTab);
     const next = tabs[(idx + delta + tabs.length) % tabs.length];
     this.setMarketTab(next);
@@ -1710,13 +1717,15 @@ export class Modals {
 
   // ==================== Cairo Market (Scrollbar-Free Scrolling) ====================
 
-  openMarket(initialTab = "sell") {
+  openMarket(initialTab = "sell", vendor = null) {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "market";
     this.locked = false;
     this.inventory.shopJustRefreshed = false;
-    this._marketTab = initialTab;
+    this._marketVendor = vendor || (initialTab === "sell" ? "buyer" : "outfitter");
+    const allowedTabs = this._marketTabsForVendor();
+    this._marketTab = allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0];
     if (this.inventory.revealedVault.length === 0 && this.inventory.unknownChest.length > 0) {
       this._sellSubTab = "unidentified";
     } else {
@@ -1734,19 +1743,24 @@ export class Modals {
     });
 
     const stockDefs = this.inventory.getShopStockDefs();
+    const isBuyer = this._marketVendor === "buyer";
+    const allowedTabs = this._marketTabsForVendor();
+    if (!allowedTabs.includes(this._marketTab)) this._marketTab = allowedTabs[0];
+    const tabDefs = [
+      { id: "sell", label: `Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})` },
+      { id: "buy", label: `Rotating Gear (${stockDefs.length})` },
+      { id: "supplies", label: `Supplies &amp; Upgrades` },
+    ].filter((t) => allowedTabs.includes(t.id));
     const tabsHtml = `
       <div class="market-tabs">
-        <span class="pad-hint">LB</span>
-        <button class="tab-btn ${this._marketTab === "sell" ? "active" : ""}" data-tab="sell" data-focus-key="market-tab-sell" type="button">
-          Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})
-        </button>
-        <button class="tab-btn ${this._marketTab === "buy" ? "active" : ""}" data-tab="buy" data-focus-key="market-tab-buy" type="button">
-          Rotating Gear (${stockDefs.length})
-        </button>
-        <button class="tab-btn ${this._marketTab === "supplies" ? "active" : ""}" data-tab="supplies" data-focus-key="market-tab-supplies" type="button">
-          Supplies &amp; Upgrades
-        </button>
-        <span class="pad-hint">RB</span>
+        ${tabDefs.length > 1 ? `<span class="pad-hint">LB</span>` : ""}
+        ${tabDefs
+          .map(
+            (t) =>
+              `<button class="tab-btn ${this._marketTab === t.id ? "active" : ""}" data-tab="${t.id}" data-focus-key="market-tab-${t.id}" type="button">${t.label}</button>`,
+          )
+          .join("")}
+        ${tabDefs.length > 1 ? `<span class="pad-hint">RB</span>` : ""}
         <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
       </div>
     `;
@@ -1976,11 +1990,15 @@ export class Modals {
       }
     }
 
+    const frameTitle = isBuyer ? "Antiquities Buyer" : "Expedition Outfitter";
+    const frameSubtitle = isBuyer
+      ? stats.saleTipChance > 0
+        ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
+        : "Cairo Town Market — Sell appraised relics for Gold, or quick-sell unidentified finds at 40% value."
+      : "Cairo Town Market — Restock Flares & Grapple charges and outfit yourself from rotating Kinetic Gear.";
     this._showFrame(
-      "Cairo Town Market",
-      stats.saleTipChance > 0
-        ? `Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
-        : "Trade appraised relics for Gold and outfit yourself from rotating Outfitter stock.",
+      frameTitle,
+      frameSubtitle,
       `${tabsHtml}${tabBody}`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
@@ -1988,10 +2006,7 @@ export class Modals {
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
     this.modalLayer.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        this._marketTab = btn.getAttribute("data-tab");
-        this._focusedEl = null;
-        this._focusIndex = 0;
-        this._renderMarket();
+        this.setMarketTab(btn.getAttribute("data-tab"));
       });
     });
     this.modalLayer.querySelectorAll("[data-sell-subtab]").forEach((btn) => {

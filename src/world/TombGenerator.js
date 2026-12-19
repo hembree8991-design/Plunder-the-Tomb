@@ -509,281 +509,6 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
   };
 }
 
-function generateStage2Layout({ rng, stratumPool }) {
-  const usedIds = new Set();
-  const pickChamber = () => {
-    const cands = stratumPool.filter((l) => l.puzzleDoor && !usedIds.has(l.id));
-    const picked = pickOne(cands, rng);
-    usedIds.add(picked.id);
-    return picked;
-  };
-  const pickDrop = () => {
-    const cands = stratumPool.filter(
-      (l) => l.category === "drop" && !usedIds.has(l.id),
-    );
-    const pool =
-      cands.length > 0
-        ? cands
-        : stratumPool.filter((l) => !usedIds.has(l.id) && l.rows[0].length <= 24);
-    const picked = pickOne(pool, rng);
-    usedIds.add(picked.id);
-    return picked;
-  };
-  const pickOuterGeneral = () => {
-    const cands = stratumPool.filter(
-      (l) =>
-        (l.category === "sprint" || l.category === "gauntlet") &&
-        !usedIds.has(l.id),
-    );
-    const pool = cands.length > 0 ? cands : stratumPool.filter((l) => !usedIds.has(l.id));
-    const picked = pickOne(pool, rng);
-    usedIds.add(picked.id);
-    return picked;
-  };
-
-  // Assign the 4 outer wing slots across: 1 Fight, 1 Puzzle, 1 Locked Tomb, 1 Rising-Tide Treasury.
-  // Rising-Tide Treasury always sits on Row 2 (L1 or R1) so its sunken vault has empty space below.
-  const fightLine = pickOne(FIGHT_LINES, rng);
-  usedIds.add(fightLine.id);
-
-  const outerSpecs = new Array(4); // 0:L0, 1:R0, 2:L1, 3:R1
-  const rtSlot = rng() < 0.5 ? 2 : 3;
-  outerSpecs[rtSlot] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: ROOM_TYPES.RISING_TIDE,
-  };
-  const remainingSlots = shuffle(
-    [0, 1, 2, 3].filter((idx) => idx !== rtSlot),
-    rng,
-  );
-  outerSpecs[remainingSlots[0]] = {
-    type: ROOM_TYPES.FIGHT,
-    line: fightLine,
-    sideRoom: null,
-  };
-  outerSpecs[remainingSlots[1]] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: ROOM_TYPES.PUZZLE,
-  };
-  outerSpecs[remainingSlots[2]] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: ROOM_TYPES.LOCKED_TOMB,
-  };
-
-  for (let i = 0; i < 4; i++) {
-    if (!outerSpecs[i]) {
-      outerSpecs[i] = {
-        type: ROOM_TYPES.CHAMBER,
-        line: pickOuterGeneral(),
-        sideRoom: null,
-      };
-    }
-  }
-
-  const m0Line = pickDrop();
-  const m1Line = pickDrop();
-
-  const laneCenter = [-48, 48, -48, 48];
-  const rooms = [];
-  const shafts = [];
-  const lineIds = [];
-
-  const placeRoom = (id, tier, type, line, cxTarget, yTop, mirrorFlag) => {
-    const parsed = parseLine(line, { mirror: mirrorFlag });
-    lineIds.push(`${parsed.id}${parsed.mirrored ? ":m" : ""}`);
-    const x = Math.round(cxTarget - parsed.w * 0.5);
-    const entryX = x + parsed.eCol;
-    const exitX = parsed.xCol !== null ? x + parsed.xCol : x + Math.floor(parsed.w * 0.5);
-    const room = {
-      id,
-      tier,
-      type,
-      lineId: parsed.id,
-      category: parsed.category,
-      x,
-      y: yTop,
-      w: parsed.w,
-      h: parsed.h,
-      entryX,
-      exitX,
-      entryShaftX: entryX - 2,
-      exitShaftX: exitX - 2,
-      parsed,
-    };
-    rooms.push(room);
-    return room;
-  };
-
-  const makeCorridor = (id, tier, yTop, leftLim, rightLim, shaftXs) => {
-    const minS = Math.min(...shaftXs);
-    const maxS = Math.max(...shaftXs);
-    const cx0 = Math.max(leftLim, minS - 2);
-    const cx1 = Math.min(rightLim, maxS + 6);
-    const corr = {
-      id,
-      tier,
-      type: ROOM_TYPES.CORRIDOR,
-      category: "sprint",
-      x: cx0,
-      y: yTop,
-      w: Math.max(12, cx1 - cx0),
-      h: 4,
-      entryX: null,
-      exitX: null,
-      entryShaftX: null,
-      exitShaftX: null,
-    };
-    rooms.push(corr);
-    return corr;
-  };
-
-  // Tier 0: Entry Hall centered at cx = 0
-  const entryRoom = placeRoom("room_0", 0, ROOM_TYPES.ENTRY, ENTRY_LINE, 0, 0, rng() < 0.5);
-
-  // Row 1 rooms (y = entry.h + 8)
-  const row1Y = entryRoom.y + entryRoom.h + 8;
-  const l0 = placeRoom("room_1_L", 1, outerSpecs[0].type, outerSpecs[0].line, laneCenter[0], row1Y, rng() < 0.5);
-  const m0 = placeRoom("room_1_M", 1, ROOM_TYPES.CHAMBER, m0Line, 0, row1Y, rng() < 0.5);
-  const r0 = placeRoom("room_1_R", 1, outerSpecs[1].type, outerSpecs[1].line, laneCenter[1], row1Y, rng() < 0.5);
-
-  const topCorrY = entryRoom.y + entryRoom.h + 2;
-  const topCorr = makeCorridor("corr_split", 1, topCorrY, l0.x, r0.x + r0.w, [
-    entryRoom.exitShaftX,
-    l0.entryShaftX,
-    m0.entryShaftX,
-    r0.entryShaftX,
-  ]);
-  shafts.push({
-    x: entryRoom.exitShaftX,
-    y: entryRoom.y + entryRoom.h,
-    w: 4,
-    h: topCorrY - (entryRoom.y + entryRoom.h),
-    fromRoomId: entryRoom.id,
-    toRoomId: topCorr.id,
-  });
-  for (const r1 of [l0, m0, r0]) {
-    shafts.push({
-      x: r1.entryShaftX,
-      y: topCorrY + topCorr.h,
-      w: 4,
-      h: r1.y - (topCorrY + topCorr.h),
-      fromRoomId: topCorr.id,
-      toRoomId: r1.id,
-    });
-  }
-
-  // Mid Weave Corridor
-  const maxRow1H = Math.max(l0.h, m0.h, r0.h);
-  const midCorrY = row1Y + maxRow1H + 2;
-
-  // Row 2 rooms
-  const row2Y = midCorrY + 6;
-  const l1 = placeRoom("room_2_L", 3, outerSpecs[2].type, outerSpecs[2].line, laneCenter[2], row2Y, rng() < 0.5);
-  const m1 = placeRoom("room_2_M", 3, ROOM_TYPES.CHAMBER, m1Line, 0, row2Y, rng() < 0.5);
-  const r1 = placeRoom("room_2_R", 3, outerSpecs[3].type, outerSpecs[3].line, laneCenter[3], row2Y, rng() < 0.5);
-
-  const midCorr = makeCorridor(
-    "corr_weave",
-    2,
-    midCorrY,
-    Math.min(l0.x, l1.x),
-    Math.max(r0.x + r0.w, r1.x + r1.w),
-    [l0.exitShaftX, m0.exitShaftX, r0.exitShaftX, l1.entryShaftX, m1.entryShaftX, r1.entryShaftX],
-  );
-  for (const prev of [l0, m0, r0]) {
-    shafts.push({
-      x: prev.exitShaftX,
-      y: prev.y + prev.h,
-      w: 4,
-      h: midCorrY - (prev.y + prev.h),
-      fromRoomId: prev.id,
-      toRoomId: midCorr.id,
-    });
-  }
-  for (const next of [l1, m1, r1]) {
-    shafts.push({
-      x: next.entryShaftX,
-      y: midCorrY + midCorr.h,
-      w: 4,
-      h: next.y - (midCorrY + midCorr.h),
-      fromRoomId: midCorr.id,
-      toRoomId: next.id,
-    });
-  }
-
-  // Lower Convergence Corridor -> Single Extraction Room
-  const maxRow2H = Math.max(l1.h, m1.h, r1.h);
-  const botCorrY = row2Y + maxRow2H + 2;
-  const extY = botCorrY + 6;
-  const extRoom = placeRoom("room_ext", 5, ROOM_TYPES.EXTRACTION, EXTRACTION_LINE, 0, extY, rng() < 0.5);
-
-  const botCorr = makeCorridor("corr_converge", 4, botCorrY, l1.x, r1.x + r1.w, [
-    l1.exitShaftX,
-    m1.exitShaftX,
-    r1.exitShaftX,
-    extRoom.entryShaftX,
-  ]);
-  for (const prev of [l1, m1, r1]) {
-    shafts.push({
-      x: prev.exitShaftX,
-      y: prev.y + prev.h,
-      w: 4,
-      h: botCorrY - (prev.y + prev.h),
-      fromRoomId: prev.id,
-      toRoomId: botCorr.id,
-    });
-  }
-  shafts.push({
-    x: extRoom.entryShaftX,
-    y: botCorrY + botCorr.h,
-    w: 4,
-    h: extRoom.y - (botCorrY + botCorr.h),
-    fromRoomId: botCorr.id,
-    toRoomId: extRoom.id,
-  });
-
-  // Attach outer side rooms (Puzzle, Locked Tomb, Rising-Tide Treasury)
-  const outerRooms = [l0, r0, l1, r1];
-  for (let i = 0; i < 4; i++) {
-    const srType = outerSpecs[i].sideRoom;
-    if (!srType) continue;
-    const parent = outerRooms[i];
-    const side = i % 2 === 0 ? "left" : "right";
-    const isRising = srType === ROOM_TYPES.RISING_TIDE;
-    const isTomb = srType === ROOM_TYPES.LOCKED_TOMB;
-    const pw = isRising ? 22 : isTomb ? 20 : 16;
-    const ph = isRising ? 16 : isTomb ? 9 : 8;
-    const doorY = parent.y + parent.h - 4;
-    const py = isRising ? doorY - 2 : parent.y + parent.h - ph;
-    const px = side === "right" ? parent.x + parent.w + 1 : parent.x - pw - 1;
-    const doorX = side === "right" ? parent.x + parent.w : px + pw;
-
-    rooms.push({
-      id: isRising
-        ? `rising_tide_${i}`
-        : isTomb
-          ? `locked_tomb_${i}`
-          : `puzzle_${i}`,
-      tier: parent.tier,
-      type: srType,
-      x: px,
-      y: py,
-      w: pw,
-      h: ph,
-      side,
-      doorX,
-      doorY,
-      doorH: 4,
-      parentRoomId: parent.id,
-    });
-  }
-
-  return { rooms, shafts, lineIds };
-}
-
 function buildPlinthGauntletRoom(
   r,
   tileMap,
@@ -965,56 +690,114 @@ function buildPlinthGauntletRoom(
   };
 }
 
-function generateStage3Layout({ rng, stratumPool }) {
+function generateWebStageLayout({
+  stratum,
+  rng,
+  stratumPool,
+  rows,
+  centerRows,
+  gauntletRowIndex = -1,
+}) {
+  const isStage3 = stratum === 3;
   const usedIds = new Set();
-  const pickChamber = () => {
-    const cands = stratumPool.filter((l) => l.puzzleDoor && !usedIds.has(l.id));
+
+  const pickLine = (predicate) => {
+    let cands = stratumPool.filter((l) => !usedIds.has(l.id) && predicate(l));
+    if (cands.length === 0) cands = stratumPool.filter((l) => predicate(l));
+    if (cands.length === 0) cands = stratumPool.filter((l) => !usedIds.has(l.id));
+    if (cands.length === 0) cands = stratumPool;
     const picked = pickOne(cands, rng);
     usedIds.add(picked.id);
     return picked;
   };
-  const pickDrop = () => {
-    const cands = stratumPool.filter(
-      (l) => l.category === "drop" && !usedIds.has(l.id),
-    );
-    const pool =
-      cands.length > 0
-        ? cands
-        : stratumPool.filter((l) => !usedIds.has(l.id) && l.rows[0].length <= 24);
-    const picked = pickOne(pool, rng);
-    usedIds.add(picked.id);
-    return picked;
-  };
 
-  // Assign the 4 outer wing slots: 1 Fight, 1 Puzzle, 1 Locked Tomb, 1 general chamber
   const fightLine = pickOne(FIGHT_LINES, rng);
   usedIds.add(fightLine.id);
 
-  const outerSpecs = new Array(4); // 0:L0, 1:R0, 2:L1, 3:R1
-  const remainingSlots = shuffle([0, 1, 2, 3], rng);
-  outerSpecs[remainingSlots[0]] = {
-    type: ROOM_TYPES.FIGHT,
-    line: fightLine,
-    sideRoom: null,
-  };
-  outerSpecs[remainingSlots[1]] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: ROOM_TYPES.PUZZLE,
-  };
-  outerSpecs[remainingSlots[2]] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: ROOM_TYPES.LOCKED_TOMB,
-  };
-  outerSpecs[remainingSlots[3]] = {
-    type: ROOM_TYPES.CHAMBER,
-    line: pickChamber(),
-    sideRoom: null,
+  // Web-map floors: each descent floor is a horizontal band of rooms.
+  // Most floors have only left/right rooms so you can't drop straight down the center;
+  // a couple of floors add a center drop room.
+  const laneCenter = { L: -52, C: 0, R: 52 };
+  const slots = [];
+  const rowsSlots = [];
+
+  for (let fr = 0; fr < rows; fr++) {
+    const lanes = centerRows.has(fr) ? ["L", "C", "R"] : ["L", "R"];
+    const rowSlots = lanes.map((lane) => {
+      const slot = {
+        floor: fr + 1,
+        rowIndex: fr,
+        lane,
+        key: `${fr + 1}_${lane}`,
+        id: `room_${fr + 1}_${lane}`,
+        type: ROOM_TYPES.CHAMBER,
+        line: null,
+        sideRoom: null,
+        special: false,
+        isGauntlet: false,
+        isFight: false,
+        centerDrop: false,
+      };
+      if (lane === "C") {
+        if (isStage3 && fr === gauntletRowIndex) {
+          slot.type = ROOM_TYPES.PLINTH_GAUNTLET;
+          slot.isGauntlet = true;
+          slot.special = true;
+        } else {
+          slot.centerDrop = true;
+          slot.special = true;
+        }
+      }
+      slots.push(slot);
+      return slot;
+    });
+    rowsSlots.push(rowSlots);
+  }
+
+  // Rising-Tide Treasury is a side vault on the final floor (Stage 2)
+  if (!isStage3) {
+    const lastRow = rowsSlots[rows - 1];
+    const rtSlot = lastRow[Math.floor(rng() * lastRow.length)];
+    rtSlot.sideRoom = ROOM_TYPES.RISING_TIDE;
+    rtSlot.special = true;
+  }
+
+  const takeOuterSlot = () => {
+    const cands = slots.filter((s) => s.lane !== "C" && !s.special);
+    if (cands.length === 0) return null;
+    const picked = pickOne(cands, rng);
+    picked.special = true;
+    return picked;
   };
 
-  const m0Line = pickDrop();
-  const laneCenter = [-52, 52, -52, 52];
+  const fightSlot = takeOuterSlot();
+  if (fightSlot) {
+    fightSlot.type = ROOM_TYPES.FIGHT;
+    fightSlot.isFight = true;
+  }
+  const puzzleSlot = takeOuterSlot();
+  if (puzzleSlot) puzzleSlot.sideRoom = ROOM_TYPES.PUZZLE;
+  const tombSlot = takeOuterSlot();
+  if (tombSlot) tombSlot.sideRoom = ROOM_TYPES.LOCKED_TOMB;
+
+  // Assign room lines: side-room hosts / fights first, then center drop rooms, then outer chambers
+  for (const slot of slots) {
+    if (slot.isGauntlet) continue;
+    if (slot.isFight) {
+      slot.line = fightLine;
+    } else if (slot.sideRoom) {
+      slot.line = pickLine((l) => Boolean(l.puzzleDoor));
+    } else if (slot.centerDrop) {
+      slot.line = pickLine((l) => l.category === "drop");
+    }
+  }
+  for (const slot of slots) {
+    if (slot.isGauntlet || slot.line) continue;
+    slot.line = pickLine(
+      (l) => l.category === "sprint" || l.category === "gauntlet" || l.category === "chamber",
+    );
+  }
+
   const rooms = [];
   const shafts = [];
   const lineIds = [];
@@ -1068,112 +851,108 @@ function generateStage3Layout({ rng, stratumPool }) {
     return corr;
   };
 
-  // Tier 0: Entry Hall
+  // Tier 0: Entry Hall centered at cx = 0
   const entryRoom = placeRoom("room_0", 0, ROOM_TYPES.ENTRY, ENTRY_LINE, 0, 0, rng() < 0.5);
 
-  // Row 1 rooms
-  const row1Y = entryRoom.y + entryRoom.h + 8;
-  const l0 = placeRoom("room_1_L", 1, outerSpecs[0].type, outerSpecs[0].line, laneCenter[0], row1Y, rng() < 0.5);
-  const m0 = placeRoom("room_1_M", 1, ROOM_TYPES.CHAMBER, m0Line, 0, row1Y, rng() < 0.5);
-  const r0 = placeRoom("room_1_R", 1, outerSpecs[1].type, outerSpecs[1].line, laneCenter[1], row1Y, rng() < 0.5);
+  let prevRowRooms = [entryRoom];
+  let prevBottom = entryRoom.y + entryRoom.h;
 
-  const topCorrY = entryRoom.y + entryRoom.h + 2;
-  const topCorr = makeCorridor("corr_split", 1, topCorrY, l0.x, r0.x + r0.w, [
-    entryRoom.exitShaftX,
-    l0.entryShaftX,
-    m0.entryShaftX,
-    r0.entryShaftX,
-  ]);
-  shafts.push({
-    x: entryRoom.exitShaftX,
-    y: entryRoom.y + entryRoom.h,
-    w: 4,
-    h: topCorrY - (entryRoom.y + entryRoom.h),
-    fromRoomId: entryRoom.id,
-    toRoomId: topCorr.id,
-  });
-  for (const r1 of [l0, m0, r0]) {
-    shafts.push({
-      x: r1.entryShaftX,
-      y: topCorrY + topCorr.h,
-      w: 4,
-      h: r1.y - (topCorrY + topCorr.h),
-      fromRoomId: topCorr.id,
-      toRoomId: r1.id,
-    });
+  for (let fr = 0; fr < rows; fr++) {
+    const corrY = prevBottom + 2;
+    const rowY = corrY + 6;
+    const rowRooms = [];
+
+    for (const slot of rowsSlots[fr]) {
+      if (slot.isGauntlet) {
+        const pgW = 42;
+        const pgH = 11;
+        const pgX = Math.round(-pgW * 0.5);
+        const pg = {
+          id: "plinth_gauntlet_0",
+          tier: slot.floor,
+          type: ROOM_TYPES.PLINTH_GAUNTLET,
+          category: "gauntlet",
+          x: pgX,
+          y: rowY,
+          w: pgW,
+          h: pgH,
+          entryX: pgX + 4,
+          exitX: pgX + 38,
+          entryShaftX: pgX + 2,
+          exitShaftX: pgX + 36,
+        };
+        rooms.push(pg);
+        lineIds.push("plinth_gauntlet");
+        slot.room = pg;
+      } else {
+        slot.room = placeRoom(
+          slot.id,
+          slot.floor,
+          slot.type,
+          slot.line,
+          laneCenter[slot.lane],
+          rowY,
+          rng() < 0.5,
+        );
+      }
+      rowRooms.push(slot.room);
+    }
+
+    const corridor = makeCorridor(
+      fr === 0 ? "corr_split" : `corr_${fr}`,
+      Math.max(1, fr),
+      corrY,
+      Math.min(...prevRowRooms.map((r) => r.x), ...rowRooms.map((r) => r.x)),
+      Math.max(...prevRowRooms.map((r) => r.x + r.w), ...rowRooms.map((r) => r.x + r.w)),
+      [...prevRowRooms.map((r) => r.exitShaftX), ...rowRooms.map((r) => r.entryShaftX)],
+    );
+
+    for (const prev of prevRowRooms) {
+      shafts.push({
+        x: prev.exitShaftX,
+        y: prev.y + prev.h,
+        w: 4,
+        h: corrY - (prev.y + prev.h),
+        fromRoomId: prev.id,
+        toRoomId: corridor.id,
+      });
+    }
+    for (const next of rowRooms) {
+      shafts.push({
+        x: next.entryShaftX,
+        y: corrY + corridor.h,
+        w: 4,
+        h: next.y - (corrY + corridor.h),
+        fromRoomId: corridor.id,
+        toRoomId: next.id,
+      });
+    }
+
+    prevRowRooms = rowRooms;
+    prevBottom = rowY + Math.max(...rowRooms.map((r) => r.h));
   }
 
-  // Mid Weave Corridor
-  const maxRow1H = Math.max(l0.h, m0.h, r0.h);
-  const midCorrY = row1Y + maxRow1H + 2;
-  const row2Y = midCorrY + 6;
-
-  // Row 2: guaranteed center THREE-PLINTH TREASURE GAUNTLET flanked by L1 & R1 wings
-  const pgW = 42;
-  const pgH = 11;
-  const pgX = Math.round(-pgW * 0.5);
-  const m1 = {
-    id: "plinth_gauntlet_0",
-    tier: 3,
-    type: ROOM_TYPES.PLINTH_GAUNTLET,
-    category: "gauntlet",
-    x: pgX,
-    y: row2Y,
-    w: pgW,
-    h: pgH,
-    entryX: pgX + 4,
-    exitX: pgX + 38,
-    entryShaftX: pgX + 2,
-    exitShaftX: pgX + 36,
-  };
-  rooms.push(m1);
-  lineIds.push("plinth_gauntlet");
-
-  const l1 = placeRoom("room_2_L", 3, outerSpecs[2].type, outerSpecs[2].line, laneCenter[2], row2Y, rng() < 0.5);
-  const r1 = placeRoom("room_2_R", 3, outerSpecs[3].type, outerSpecs[3].line, laneCenter[3], row2Y, rng() < 0.5);
-
-  const midCorr = makeCorridor(
-    "corr_weave",
-    2,
-    midCorrY,
-    Math.min(l0.x, l1.x),
-    Math.max(r0.x + r0.w, r1.x + r1.w),
-    [l0.exitShaftX, m0.exitShaftX, r0.exitShaftX, l1.entryShaftX, m1.entryShaftX, r1.entryShaftX],
-  );
-  for (const prev of [l0, m0, r0]) {
-    shafts.push({
-      x: prev.exitShaftX,
-      y: prev.y + prev.h,
-      w: 4,
-      h: midCorrY - (prev.y + prev.h),
-      fromRoomId: prev.id,
-      toRoomId: midCorr.id,
-    });
-  }
-  for (const next of [l1, m1, r1]) {
-    shafts.push({
-      x: next.entryShaftX,
-      y: midCorrY + midCorr.h,
-      w: 4,
-      h: next.y - (midCorrY + midCorr.h),
-      fromRoomId: midCorr.id,
-      toRoomId: next.id,
-    });
-  }
-
-  // Lower Convergence Corridor -> Extraction
-  const maxRow2H = Math.max(l1.h, m1.h, r1.h);
-  const botCorrY = row2Y + maxRow2H + 2;
+  // Lower Convergence Corridor -> Single Extraction Sanctuary
+  const botCorrY = prevBottom + 2;
   const extY = botCorrY + 6;
-  const extRoom = placeRoom("room_ext", 5, ROOM_TYPES.EXTRACTION, EXTRACTION_LINE, 0, extY, rng() < 0.5);
-
-  const botCorr = makeCorridor("corr_converge", 4, botCorrY, l1.x, r1.x + r1.w, [
-    l1.exitShaftX,
-    m1.exitShaftX,
-    r1.exitShaftX,
-    extRoom.entryShaftX,
-  ]);
-  for (const prev of [l1, m1, r1]) {
+  const extRoom = placeRoom(
+    "room_ext",
+    rows + 1,
+    ROOM_TYPES.EXTRACTION,
+    EXTRACTION_LINE,
+    0,
+    extY,
+    rng() < 0.5,
+  );
+  const botCorr = makeCorridor(
+    "corr_converge",
+    rows,
+    botCorrY,
+    Math.min(...prevRowRooms.map((r) => r.x), extRoom.x),
+    Math.max(...prevRowRooms.map((r) => r.x + r.w), extRoom.x + extRoom.w),
+    [...prevRowRooms.map((r) => r.exitShaftX), extRoom.entryShaftX],
+  );
+  for (const prev of prevRowRooms) {
     shafts.push({
       x: prev.exitShaftX,
       y: prev.y + prev.h,
@@ -1192,23 +971,27 @@ function generateStage3Layout({ rng, stratumPool }) {
     toRoomId: extRoom.id,
   });
 
-  // Attach outer side rooms (Puzzle, Locked Tomb)
-  const outerRooms = [l0, r0, l1, r1];
-  for (let i = 0; i < 4; i++) {
-    const srType = outerSpecs[i].sideRoom;
+  // Attach side rooms (Puzzle, Locked Tomb, Rising-Tide Treasury)
+  for (const slot of slots) {
+    const srType = slot.sideRoom;
     if (!srType) continue;
-    const parent = outerRooms[i];
-    const side = i % 2 === 0 ? "left" : "right";
+    const parent = slot.room;
+    const side = slot.lane === "L" ? "left" : "right";
+    const isRising = srType === ROOM_TYPES.RISING_TIDE;
     const isTomb = srType === ROOM_TYPES.LOCKED_TOMB;
-    const pw = isTomb ? 20 : 16;
-    const ph = isTomb ? 9 : 8;
+    const pw = isRising ? 22 : isTomb ? 20 : 16;
+    const ph = isRising ? 16 : isTomb ? 9 : 8;
     const doorY = parent.y + parent.h - 4;
-    const py = parent.y + parent.h - ph;
+    const py = isRising ? doorY - 2 : parent.y + parent.h - ph;
     const px = side === "right" ? parent.x + parent.w + 1 : parent.x - pw - 1;
     const doorX = side === "right" ? parent.x + parent.w : px + pw;
 
     rooms.push({
-      id: isTomb ? `locked_tomb_${i}` : `puzzle_${i}`,
+      id: isRising
+        ? `rising_tide_${slot.key}`
+        : isTomb
+          ? `locked_tomb_${slot.key}`
+          : `puzzle_${slot.key}`,
       tier: parent.tier,
       type: srType,
       x: px,
@@ -1224,6 +1007,36 @@ function generateStage3Layout({ rng, stratumPool }) {
   }
 
   return { rooms, shafts, lineIds };
+}
+
+// Stage 2 — 7 descent floors (Stage 1 has 5; +2 floors). Two center drop rooms on floors 3 & 6.
+const STAGE2_WEB_ROWS = 7;
+const STAGE2_WEB_CENTER_ROWS = new Set([2, 5]);
+
+function generateStage2Layout({ rng, stratumPool }) {
+  return generateWebStageLayout({
+    stratum: 2,
+    rng,
+    stratumPool,
+    rows: STAGE2_WEB_ROWS,
+    centerRows: STAGE2_WEB_CENTER_ROWS,
+  });
+}
+
+// Stage 3 — 9 descent floors (+2 floors over Stage 2). Center floors: 2 (drop), 5 (Plinth Gauntlet), 8 (drop).
+const STAGE3_WEB_ROWS = 9;
+const STAGE3_WEB_CENTER_ROWS = new Set([1, 4, 7]);
+const STAGE3_GAUNTLET_ROW = 4;
+
+function generateStage3Layout({ rng, stratumPool }) {
+  return generateWebStageLayout({
+    stratum: 3,
+    rng,
+    stratumPool,
+    rows: STAGE3_WEB_ROWS,
+    centerRows: STAGE3_WEB_CENTER_ROWS,
+    gauntletRowIndex: STAGE3_GAUNTLET_ROW,
+  });
 }
 
 export class TombGenerator {
