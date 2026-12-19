@@ -604,7 +604,10 @@ export class Modals {
     this._onFocusChanged = null;
     this._titleHasSession = Boolean(hasActiveSession);
 
-    const settings = this.getSettings?.() || { muted: this.sound.muted };
+    const settings = this.getSettings?.() || {
+      muted: this.sound.muted,
+      musicMuted: this.sound.musicMuted,
+    };
 
     const continueBtn = this._titleHasSession
       ? scrollBtnHtml({
@@ -649,9 +652,16 @@ export class Modals {
             ${iconBtnHtml({
               id: "title-sound-btn",
               img: "icon_sound.webp",
-              title: settings.muted ? "Unmute Audio" : "Mute Audio",
+              title: settings.muted ? "Unmute SFX" : "Mute SFX",
               focusKey: "title-sound",
               muted: Boolean(settings.muted),
+            })}
+            ${iconBtnHtml({
+              id: "title-music-btn",
+              img: "icon_music.webp",
+              title: settings.musicMuted ? "Unmute Music" : "Mute Music",
+              focusKey: "title-music",
+              muted: Boolean(settings.musicMuted),
             })}
             ${iconBtnHtml({
               id: "title-help-btn",
@@ -689,6 +699,12 @@ export class Modals {
     });
     this.modalLayer.querySelector("#title-sound-btn")?.addEventListener("click", () => {
       this.onUpdateSettings?.({ muted: !settings.muted });
+      this.sound.unlock?.();
+      this.refreshCurrentView();
+    });
+    this.modalLayer.querySelector("#title-music-btn")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ musicMuted: !settings.musicMuted });
+      this.sound.unlock?.();
       this.refreshCurrentView();
     });
     this.modalLayer.querySelector("#title-help-btn")?.addEventListener("click", () => {
@@ -713,10 +729,13 @@ export class Modals {
     const settings = this.getSettings?.() || {
       muted: this.sound.muted,
       volume: this.sound.volume ?? 1,
+      musicMuted: this.sound.musicMuted,
+      musicVolume: this.sound.musicVolume ?? 0.45,
       showBuffs: true,
       screenShake: true,
     };
     const volPct = Math.round((settings.volume ?? 1) * 100);
+    const musicVolPct = Math.round((settings.musicVolume ?? 0.45) * 100);
     const isFs = Boolean(
       document.fullscreenElement || document.webkitFullscreenElement,
     );
@@ -745,6 +764,18 @@ export class Modals {
             <button class="btn btn-sm" id="opt-vol-down" data-focus-key="opt-vol-down" type="button">−</button>
             <span class="menu-vol-label">${volPct}%</span>
             <button class="btn btn-sm" id="opt-vol-up" data-focus-key="opt-vol-up" type="button">+</button>
+          </div>
+        </div>
+        <div class="options-row">
+          <span class="options-label">Music</span>
+          <button class="btn btn-sm ${settings.musicMuted ? "" : "btn-gold"}" id="opt-toggle-music" data-focus-key="opt-music" type="button">${settings.musicMuted ? "OFF" : "ON"}</button>
+        </div>
+        <div class="options-row">
+          <span class="options-label">Music Volume</span>
+          <div class="menu-vol-controls">
+            <button class="btn btn-sm" id="opt-mvol-down" data-focus-key="opt-mvol-down" type="button">−</button>
+            <span class="menu-vol-label">${musicVolPct}%</span>
+            <button class="btn btn-sm" id="opt-mvol-up" data-focus-key="opt-mvol-up" type="button">+</button>
           </div>
         </div>
         <div class="options-row">
@@ -807,6 +838,23 @@ export class Modals {
     this.modalLayer.querySelector("#opt-vol-up")?.addEventListener("click", () => {
       const nextVol = Math.min(1, Math.round(((settings.volume ?? 1) + 0.2) * 10) / 10);
       this.onUpdateSettings?.({ volume: nextVol });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-toggle-music")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ musicMuted: !settings.musicMuted });
+      this.sound.unlock?.();
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-mvol-down")?.addEventListener("click", () => {
+      const nextVol = Math.max(0, Math.round(((settings.musicVolume ?? 0.45) - 0.1) * 10) / 10);
+      this.onUpdateSettings?.({ musicVolume: nextVol });
+      this.sound.unlock?.();
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-mvol-up")?.addEventListener("click", () => {
+      const nextVol = Math.min(1, Math.round(((settings.musicVolume ?? 0.45) + 0.1) * 10) / 10);
+      this.onUpdateSettings?.({ musicVolume: nextVol });
+      this.sound.unlock?.();
       refresh();
     });
     this.modalLayer.querySelector("#opt-toggle-buffs")?.addEventListener("click", () => {
@@ -897,7 +945,10 @@ export class Modals {
     this._onFocusChanged = null;
     this._menuContext = { mode, player, divesCompleted };
 
-    const settings = this.getSettings?.() || { muted: this.sound.muted };
+    const settings = this.getSettings?.() || {
+      muted: this.sound.muted,
+      musicMuted: this.sound.musicMuted,
+    };
     const selectedStratum = this.inventory.getSelectedStratumDef?.();
     const locationLabel =
       mode === "TOMB"
@@ -952,9 +1003,16 @@ export class Modals {
         ${iconBtnHtml({
           id: "menu-sound-btn",
           img: "icon_sound.webp",
-          title: settings.muted ? "Unmute Audio" : "Mute Audio",
+          title: settings.muted ? "Unmute SFX" : "Mute SFX",
           focusKey: "menu-sound",
           muted: Boolean(settings.muted),
+        })}
+        ${iconBtnHtml({
+          id: "menu-music-btn",
+          img: "icon_music.webp",
+          title: settings.musicMuted ? "Unmute Music" : "Mute Music",
+          focusKey: "menu-music",
+          muted: Boolean(settings.musicMuted),
         })}
         ${iconBtnHtml({
           id: "menu-help-btn",
@@ -1014,6 +1072,12 @@ export class Modals {
     });
     this.modalLayer.querySelector("#menu-sound-btn")?.addEventListener("click", () => {
       this.onUpdateSettings?.({ muted: !settings.muted });
+      this.sound.unlock?.();
+      refreshMenu();
+    });
+    this.modalLayer.querySelector("#menu-music-btn")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ musicMuted: !settings.musicMuted });
+      this.sound.unlock?.();
       refreshMenu();
     });
     this.modalLayer.querySelector("#menu-help-btn")?.addEventListener("click", () => {

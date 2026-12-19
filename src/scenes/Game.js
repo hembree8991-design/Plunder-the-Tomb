@@ -97,7 +97,11 @@ export class Game {
     this.settings = this._loadSettings();
     this.sound.muted = Boolean(this.settings.muted);
     this.sound.setVolume(this.settings.volume ?? 1);
+    this.sound.musicMuted = Boolean(this.settings.musicMuted);
+    this.sound.setMusicVolume(this.settings.musicVolume ?? 0.45);
+    this.sound.setMusicTrack("town");
     this.camera.setShakeEnabled(this.settings.screenShake !== false);
+    this._footstepTimer = 0;
 
     this.atlas = new SpriteAtlas();
     this.atlas.loadAll();
@@ -210,7 +214,14 @@ export class Game {
   }
 
   _loadSettings() {
-    const defaults = { muted: false, volume: 1, showBuffs: true, screenShake: true };
+    const defaults = {
+      muted: false,
+      volume: 1,
+      musicMuted: false,
+      musicVolume: 0.45,
+      showBuffs: true,
+      screenShake: true,
+    };
     try {
       const raw = window.localStorage?.getItem("ptt_settings");
       if (!raw) return defaults;
@@ -218,6 +229,8 @@ export class Game {
       return {
         muted: Boolean(parsed.muted),
         volume: typeof parsed.volume === "number" ? parsed.volume : 1,
+        musicMuted: Boolean(parsed.musicMuted),
+        musicVolume: typeof parsed.musicVolume === "number" ? parsed.musicVolume : 0.45,
         showBuffs: parsed.showBuffs !== false,
         screenShake: parsed.screenShake !== false,
       };
@@ -238,6 +251,8 @@ export class Game {
     this.settings = { ...this.settings, ...patch };
     this.sound.muted = Boolean(this.settings.muted);
     this.sound.setVolume(this.settings.volume ?? 1);
+    this.sound.musicMuted = Boolean(this.settings.musicMuted);
+    this.sound.setMusicVolume(this.settings.musicVolume ?? 0.45);
     this.camera.setShakeEnabled(this.settings.screenShake !== false);
     this._saveSettings();
     this._syncHud();
@@ -280,6 +295,7 @@ export class Game {
   _returnToTitle() {
     if (this._transitioning) return;
     this.input.clearAll();
+    this.sound.setMusicTrack("town");
     this.modals.openTitleScreen({ hasActiveSession: this._hasStartedExpedition });
     this._syncHudVisibility();
   }
@@ -375,6 +391,7 @@ export class Game {
     const stats = this._getCurrentStats();
     const res = this.player.addMomentum(pct, stats.uncappedMomentum);
     if (res.added <= 0) return;
+    this.sound.speedBoost();
     const pctInt = Math.round(res.added * 100);
     this.shockwaves.push({
       x: this.player.cx,
@@ -403,7 +420,7 @@ export class Game {
   }
 
   _onEnemyKilled(s) {
-    this.sound.enemyDie();
+    this.sound.enemyDie(s?.kind, s?.isElite);
     if (this.mode === "TOMB") {
       this.diveKills += 1;
       this._awardMomentum(this._getEnemyMomentumGain(s));
@@ -785,6 +802,8 @@ export class Game {
   }
 
   _enterTomb() {
+    this.sound.doorOpen();
+    this.sound.setMusicTrack("tomb");
     this._fadeTransition(() => {
       this.mode = "TOMB";
       this.diveKills = 0;
@@ -863,6 +882,7 @@ export class Game {
   _extractFromTomb() {
     this.diveTimer.stop();
     this.sound.extract();
+    this.sound.setMusicTrack("town");
     const kills = this.diveKills || 0;
     const stratumId = this._getCurrentStratumId();
     const killBonus = this.inventory.applyKillRarityBonus(kills, stratumId);
@@ -903,6 +923,7 @@ export class Game {
   _failTombRun() {
     this.diveTimer.stop();
     this.sound.death();
+    this.sound.setMusicTrack("town");
     this.diveKills = 0;
     const stats = this._getCurrentStats();
     let keptRelic = null;
@@ -1050,6 +1071,21 @@ export class Game {
       this._lastInputMode = this.input.inputMode;
       this._syncHud();
     }
+    if (this.input.inputMode === "gamepad") {
+      this.sound.unlock();
+    }
+
+    let marketProximity = 0;
+    if (this.mode === "SURFACE" && !this.modals.isTitleFlow()) {
+      if (this.modals.activeType === "market") {
+        marketProximity = 0.75;
+      } else {
+        marketProximity = Math.max(0, Math.min(1, 1 - Math.abs(this.player.x - 3260) / 560));
+      }
+    }
+    const audioPaused =
+      this.modals.isOpen() && ["menu", "options", "credits"].includes(this.modals.activeType);
+    this.sound.update(dt, { marketProximity, paused: audioPaused });
 
     if (!this._transitioning) {
       if (
@@ -1377,6 +1413,17 @@ export class Game {
     };
 
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
+
+    if (this.player.onGround && Math.abs(this.player.vx) > 55 && !this.player.isRolling()) {
+      const rateMult = 1 + (this.player.momentumPct || 0) * 0.7;
+      this._footstepTimer -= dt * rateMult;
+      if (this._footstepTimer <= 0) {
+        this.sound.footstep();
+        this._footstepTimer = 0.26;
+      }
+    } else {
+      this._footstepTimer = 0.06;
+    }
 
     if (this.mode === "SURFACE") {
       this._updateSurface();
@@ -2123,6 +2170,14 @@ export class Game {
         s.animTimer += dt;
         continue;
       }
+      if (
+        (s.kind === "scarab" || s.kind === "brazier_beetle") &&
+        s.alive &&
+        Math.abs(s.vx) > 25 &&
+        Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy) < 260
+      ) {
+        this.sound.bugCrawl();
+      }
       s.update(
         dt,
         this.tomb.tileMap,
@@ -2147,6 +2202,7 @@ export class Game {
             }
           } else if (ev.type === "explode") {
             this.sound.rockBreak?.();
+            this.sound.burn();
             this.camera.shake(7, 0.25);
             const r = ev.radius || 68;
             this.shockwaves.push({
@@ -2165,7 +2221,7 @@ export class Game {
               this._damagePlayer(ev.damage || 1, kDir * 290, -260, "#ff6b2b", 9);
             }
           } else if (ev.type === "spit") {
-            this.sound.venomSpit();
+            this.sound.venomSpit(ev.enemy?.kind, ev.projectileKind);
             const isSolar = ev.projectileKind === "solar_fire";
             this.projectiles.push({
               x: ev.x,
@@ -2180,9 +2236,10 @@ export class Game {
             });
             this.particles.burst(ev.x, ev.y, isSolar ? "#ffaa33" : "#7dff4f", 6, 90, 0.22, 2.5);
           } else if (ev.type === "melee_strike") {
-            this.sound.enemySlash();
             const en = ev.enemy;
+            this.sound.enemySlash(en.kind);
             if (en.def.fieryMelee) {
+              this.sound.burn();
               this.particles.burst(
                 en.x + en.facing * 36,
                 en.y - en.h * 0.5,
@@ -2489,6 +2546,9 @@ export class Game {
             h: this.player.bottom - this.player.top - 4,
           };
           if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
+            if (p.kind === "solar_fire") {
+              this.sound.burn();
+            }
             this._damagePlayer(
               p.damage,
               Math.sign(p.vx || 1) * 200,
@@ -3310,7 +3370,9 @@ export class Game {
           touchedFlame = true;
           const hasGrace = (stats.flameGraceWindow || 0) > 0 && Math.abs(this.player.vx) > 60;
           if (!hasGrace || this._flameGraceTimer >= stats.flameGraceWindow) {
-            this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7);
+            if (this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7)) {
+              this.sound.burn();
+            }
           }
         }
       }
