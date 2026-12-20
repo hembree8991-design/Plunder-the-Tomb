@@ -1,9 +1,9 @@
 {
-  "strata": [
+  "levels": [
     {
       "id": "outer_sand",
       "index": 1,
-      "name": "Stratum 1: Outer Sand",
+      "name": "Level 1: Outer Sand",
       "curseChance": 0,
       "testCurseChance": 0.18,
       "playable": true,
@@ -32,7 +32,7 @@
     {
       "id": "flooded_vaults",
       "index": 2,
-      "name": "Stratum 2: Flooded Vaults",
+      "name": "Level 2: Flooded Vaults",
       "curseChance": 0.05,
       "playable": true,
       "requiredStationId": "identifier",
@@ -51,7 +51,7 @@
     {
       "id": "noble_tombs",
       "index": 3,
-      "name": "Stratum 3: Noble Tombs",
+      "name": "Level 3: Noble Tombs",
       "curseChance": 0.15,
       "playable": true,
       "requiredStationId": "wing_tea",

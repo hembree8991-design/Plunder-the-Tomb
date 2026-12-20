@@ -11,7 +11,7 @@ export const ENTRY_LINE = {
   name: "Vaulted Entry Hall",
   category: "entry",
   mechanics: ["drop", "sprint"],
-  strata: [1],
+  levels: [1],
   mirrorable: true,
   rows: [
     "######......E...............", // 0: 28w (E at col 12 -> shaft cols 10..13)
@@ -33,7 +33,7 @@ export const EXTRACTION_LINE = {
   name: "Rope Sanctuary",
   category: "extraction",
   mechanics: ["drop", "extract"],
-  strata: [1],
+  levels: [1],
   mirrorable: true,
   rows: [
     "#####......E..............", // 0: 26w (E at col 11)
@@ -56,7 +56,7 @@ export const FIGHT_LINES = [
     name: "Colosseum Bowl",
     category: "fight",
     mechanics: ["combat", "platform"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#####......E................", // 0: 28w (E at 11)
@@ -78,7 +78,7 @@ export const FIGHT_LINES = [
     name: "Twin Bridge Pit",
     category: "fight",
     mechanics: ["combat", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "####..........E.............", // 0: 28w (E at 14)
@@ -100,7 +100,7 @@ export const FIGHT_LINES = [
     name: "Stepped Crucible",
     category: "fight",
     mechanics: ["combat", "drop"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "######......E.............", // 0: 26w (E at 12)
@@ -128,7 +128,7 @@ export const ROOM_LINES = [
     name: "Catacomb Hurdles",
     category: "sprint",
     mechanics: ["sprint", "jump", "roll"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E...............................", // 0: 36w (E at 4)
@@ -148,7 +148,7 @@ export const ROOM_LINES = [
     name: "Sandstone Cascade",
     category: "sprint",
     mechanics: ["sprint", "drop", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E.............################", // 0: 34w (E at 4)
@@ -173,7 +173,7 @@ export const ROOM_LINES = [
     name: "Roll & Vault Gallery",
     category: "sprint",
     mechanics: ["roll", "sprint", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E...............................", // 0: 36w (E at 4)
@@ -193,7 +193,7 @@ export const ROOM_LINES = [
     name: "Twin-Deck Express",
     category: "sprint",
     mechanics: ["sprint", "drop", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E.................................", // 0: 38w (E at 4)
@@ -216,7 +216,7 @@ export const ROOM_LINES = [
     name: "Sunken Aqueduct",
     category: "sprint",
     mechanics: ["sprint", "jump", "platform"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E...............................", // 0: 36w (E at 4)
@@ -238,7 +238,7 @@ export const ROOM_LINES = [
     name: "Serpent Gallery",
     category: "sprint",
     mechanics: ["sprint", "drop", "roll"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E.........................", // 0: 30w (E at 4)
@@ -266,7 +266,7 @@ export const ROOM_LINES = [
     name: "Hourglass Plunge",
     category: "drop",
     mechanics: ["drop", "platform"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#....E..........", // 0: 16w (E at 5)
@@ -295,7 +295,7 @@ export const ROOM_LINES = [
     name: "Zigzag Switchback",
     category: "drop",
     mechanics: ["drop", "sprint"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#...E.................", // 0: 22w (E at 4)
@@ -323,7 +323,7 @@ export const ROOM_LINES = [
     name: "Bell Tower Chute",
     category: "drop",
     mechanics: ["drop", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "###....E..........", // 0: 18w (E at 7)
@@ -353,7 +353,7 @@ export const ROOM_LINES = [
     name: "Canyon Slalom",
     category: "drop",
     mechanics: ["drop", "sprint", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#....E..............", // 0: 20w (E at 5)
@@ -386,7 +386,7 @@ export const ROOM_LINES = [
     name: "L-Drop Runway",
     category: "gauntlet",
     mechanics: ["drop", "sprint", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#...E.......####################", // 0: 32w (E at 4)
@@ -412,7 +412,7 @@ export const ROOM_LINES = [
     name: "Overpass Plunge",
     category: "gauntlet",
     mechanics: ["sprint", "drop", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#...E...........................", // 0: 32w (E at 4)
@@ -438,7 +438,7 @@ export const ROOM_LINES = [
     name: "Inverted Ziggurat Funnel",
     category: "gauntlet",
     mechanics: ["drop", "jump", "sprint"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#...E.........................", // 0: 30w (E at 4)
@@ -464,7 +464,7 @@ export const ROOM_LINES = [
     name: "Stepped Ziggurat",
     category: "gauntlet",
     mechanics: ["drop", "sprint", "jump"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "#########.....E......#########", // 0: 30w (E at 14)
@@ -490,7 +490,7 @@ export const ROOM_LINES = [
     name: "Vaulted Grapple Chasm",
     category: "gauntlet",
     mechanics: ["grapple", "jump", "sprint"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     rows: [
       "##..E.............................", // 0: 34w (E at 4)
@@ -519,7 +519,7 @@ export const ROOM_LINES = [
     name: "Vaulted Colonnade",
     category: "chamber",
     mechanics: ["sprint", "jump", "puzzle"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     puzzleDoor: "both",
     rows: [
@@ -542,7 +542,7 @@ export const ROOM_LINES = [
     name: "Atrium Diamond",
     category: "chamber",
     mechanics: ["jump", "drop", "puzzle"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     puzzleDoor: "both",
     rows: [
@@ -567,7 +567,7 @@ export const ROOM_LINES = [
     name: "Crossroads Vault",
     category: "chamber",
     mechanics: ["sprint", "drop", "puzzle"],
-    strata: [1],
+    levels: [1],
     mirrorable: true,
     puzzleDoor: "both",
     rows: [
@@ -618,10 +618,10 @@ export function parseLine(line, { mirror = false } = {}) {
   };
 }
 
-export function getLinesForStratum(stratum = 1, category = null) {
+export function getLinesForLevel(level = 1, category = null) {
   return ROOM_LINES.filter(
     (line) =>
-      (!line.strata || line.strata.includes(stratum)) &&
+      (!line.levels || line.levels.includes(level)) &&
       (!category || line.category === category),
   );
 }

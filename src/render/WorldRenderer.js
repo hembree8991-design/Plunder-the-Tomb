@@ -99,7 +99,7 @@ export class WorldRenderer {
     this._npcAnimState = new Map();
     this._lastSurfaceTime = null;
     this._surfaceDt = 0;
-    this._tileChunkCache = { tomb: null, stratum: null, chunks: new Map() };
+    this._tileChunkCache = { tomb: null, level: null, chunks: new Map() };
     this._grainCache = { deepY: null, deepH: null, chunks: new Map() };
     this._glowSprites = null;
     this._dreadVigCache = { vW: 0, vH: 0, bucket: -1, grad: null };
@@ -180,7 +180,7 @@ export class WorldRenderer {
     return canvas;
   }
 
-  _renderTileChunk(tomb, cx, cy, isStage2, isStage3) {
+  _renderTileChunk(tomb, cx, cy, isLevel2, isLevel3) {
     const map = tomb.tileMap;
     const tx0 = cx * CHUNK_TILES;
     const ty0 = cy * CHUNK_TILES;
@@ -226,7 +226,7 @@ export class WorldRenderer {
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
-          if (isStage3) {
+          if (isLevel3) {
             g.fillStyle =
               t === TILES.BEDROCK
                 ? "#221914"
@@ -235,7 +235,7 @@ export class WorldRenderer {
                   : h > 0.28
                     ? "#423023"
                     : "#35261c";
-          } else if (isStage2) {
+          } else if (isLevel2) {
             g.fillStyle =
               t === TILES.BEDROCK
                 ? "#12242a"
@@ -258,9 +258,9 @@ export class WorldRenderer {
 
           // Top highlight if air is above
           if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            if (isStage3) {
+            if (isLevel3) {
               g.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
-            } else if (isStage2) {
+            } else if (isLevel2) {
               g.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
             } else {
               g.fillStyle =
@@ -273,9 +273,9 @@ export class WorldRenderer {
           g.lineWidth = 1.5;
           g.strokeRect(lx + 0.5, ly + 0.5, TILE - 1, TILE - 1);
         } else if (t === TILES.PLATFORM) {
-          g.fillStyle = isStage3 ? "#5e2028" : isStage2 ? "#1f4d5c" : PALETTE.mahoganyLight;
+          g.fillStyle = isLevel3 ? "#5e2028" : isLevel2 ? "#1f4d5c" : PALETTE.mahoganyLight;
           g.fillRect(lx, ly, TILE, 9);
-          g.fillStyle = isStage3 ? "#f2c94c" : isStage2 ? "#e5b84b" : PALETTE.tombAmber;
+          g.fillStyle = isLevel3 ? "#f2c94c" : isLevel2 ? "#e5b84b" : PALETTE.tombAmber;
           g.fillRect(lx + 2, ly + 2, TILE - 4, 2);
           g.strokeStyle = PALETTE.ink;
           g.lineWidth = 1.8;
@@ -408,8 +408,8 @@ export class WorldRenderer {
     ctx.fillStyle = deepGrad;
     ctx.fillRect(visLeft, deepY, visW, deepH);
 
-    // Flat horizontal compacted strata bands (non-wavy)
-    const strataBands = [
+    // Flat horizontal compacted levels bands (non-wavy)
+    const levelBands = [
       { y: 22, h: 12, color: "rgba(18, 11, 6, 0.22)" },
       { y: 54, h: 8, color: "rgba(98, 72, 46, 0.14)" },
       { y: 92, h: 16, color: "rgba(18, 11, 6, 0.24)" },
@@ -417,7 +417,7 @@ export class WorldRenderer {
       { y: 190, h: 18, color: "rgba(18, 11, 6, 0.22)" },
       { y: 250, h: 14, color: "rgba(98, 72, 46, 0.12)" },
     ];
-    for (const band of strataBands) {
+    for (const band of levelBands) {
       ctx.fillStyle = band.color;
       ctx.fillRect(visLeft, deepY + band.y, visW, band.h);
     }
@@ -1575,23 +1575,52 @@ export class WorldRenderer {
     // Fully lit, high-readability backdrop (NO darkness mask!)
     ctx.setTransform(camera.dpr, 0, 0, camera.dpr, 0, 0);
 
-    const isStage2 = tomb.stratum === 2;
-    const isStage3 = tomb.stratum === 3;
-    // Reduced-resolution veil-baked backdrop drawn ONCE as a screen-locked
-    // cover blit (no tiling/repeating pattern) so fill cost stays low and
-    // identical across all three strata.
-    const bgImg = this.atlas?.getTombBgImage(isStage3 ? 3 : isStage2 ? 2 : 1);
-    if (bgImg) {
-      const coverScale = Math.max(
-        camera.viewWidth / bgImg.width,
-        camera.viewHeight / bgImg.height,
-      );
-      const dw = bgImg.width * coverScale;
-      const dh = bgImg.height * coverScale;
-      const dx = (camera.viewWidth - dw) * 0.5;
-      const dy = (camera.viewHeight - dh) * 0.5;
-      ctx.drawImage(bgImg, dx, dy, dw, dh);
+    const isLevel2 = tomb.level === 2;
+    const isLevel3 = tomb.level === 3;
+    // Level 1: reduced-resolution veil-baked backdrop drawn ONCE as a
+    // screen-locked cover blit (no tiling/repeating pattern). Levels 2 and 3
+    // keep their repeating, parallax-scrolling backdrop pattern.
+    let bgVisible = false;
+    if (isLevel2 || isLevel3) {
+      const bgImg = this.atlas?.getTombBgImage(isLevel3 ? 3 : 2);
+      const bgPat = isLevel3
+        ? this.atlas?.getLevel3BgPattern(ctx)
+        : this.atlas?.getLevel2BgPattern(ctx);
+      if (bgPat && bgImg) {
+        ctx.save();
+        const pScale = 0.68;
+        const tw = bgImg.width || 1024;
+        const th = bgImg.height || 576;
+        const offX = -((camera.x * 0.42) % (tw * pScale));
+        const offY = -((camera.y * 0.42) % (th * pScale));
+        ctx.translate(offX, offY);
+        ctx.scale(pScale, pScale);
+        ctx.fillStyle = bgPat;
+        ctx.fillRect(
+          -offX / pScale,
+          -offY / pScale,
+          camera.viewWidth / pScale,
+          camera.viewHeight / pScale,
+        );
+        ctx.restore();
+        bgVisible = true;
+      }
     } else {
+      const bgImg = this.atlas?.getTombBgImage(1);
+      if (bgImg) {
+        const coverScale = Math.max(
+          camera.viewWidth / bgImg.width,
+          camera.viewHeight / bgImg.height,
+        );
+        const dw = bgImg.width * coverScale;
+        const dh = bgImg.height * coverScale;
+        const dx = (camera.viewWidth - dw) * 0.5;
+        const dy = (camera.viewHeight - dh) * 0.5;
+        ctx.drawImage(bgImg, dx, dy, dw, dh);
+        bgVisible = true;
+      }
+    }
+    if (!bgVisible) {
       ctx.fillStyle = PALETTE.tombBg;
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
     }
@@ -1606,7 +1635,7 @@ export class WorldRenderer {
     const endTy = Math.min(map.height - 1, Math.ceil(rect.bottom / TILE));
 
     // Fallback masonry bricks inside open rooms while texture loads
-    if (!bgImg) {
+    if (!bgVisible) {
       for (let ty = startTy; ty <= endTy; ty++) {
         for (let tx = startTx; tx <= endTx; tx++) {
           if (map.get(tx, ty) === TILES.EMPTY) {
@@ -1647,9 +1676,9 @@ export class WorldRenderer {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
         continue;
       }
-      ctx.fillStyle = isStage3
+      ctx.fillStyle = isLevel3
         ? "rgba(218, 168, 72, 0.28)"
-        : isStage2
+        : isLevel2
           ? "rgba(45, 118, 126, 0.28)"
           : "rgba(158, 130, 90, 0.25)";
       ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
@@ -1693,7 +1722,7 @@ export class WorldRenderer {
       ) {
         continue;
       }
-      this._drawPuzzleRoom(ctx, pr, time, isStage2, isStage3);
+      this._drawPuzzleRoom(ctx, pr, time, isLevel2, isLevel3);
     }
 
     // Locked Tomb quick-reaction trial rooms
@@ -1732,9 +1761,9 @@ export class WorldRenderer {
     }
 
     // Static tiles via cached 16x16 offscreen chunks
-    if (this._tileChunkCache.tomb !== tomb || this._tileChunkCache.stratum !== tomb.stratum) {
+    if (this._tileChunkCache.tomb !== tomb || this._tileChunkCache.level !== tomb.level) {
       this._tileChunkCache.tomb = tomb;
-      this._tileChunkCache.stratum = tomb.stratum;
+      this._tileChunkCache.level = tomb.level;
       this._tileChunkCache.chunks.clear();
     }
     const dirtyChunks = map.consumeDirtyChunks?.();
@@ -1752,7 +1781,7 @@ export class WorldRenderer {
         const key = `${cx},${cy}`;
         let entry = this._tileChunkCache.chunks.get(key);
         if (!entry) {
-          entry = this._renderTileChunk(tomb, cx, cy, isStage2, isStage3);
+          entry = this._renderTileChunk(tomb, cx, cy, isLevel2, isLevel3);
           this._tileChunkCache.chunks.set(key, entry);
         }
         if (entry.canvas) {
@@ -1777,13 +1806,13 @@ export class WorldRenderer {
     }
 
     // Dynamic DOOR_LOCKED tiles (portcullis image may load async and doors unlock at runtime)
-    const portImg = !isStage2 && !isStage3 ? this.atlas?.getImage("prop_portcullis") : null;
+    const portImg = !isLevel2 && !isLevel3 ? this.atlas?.getImage("prop_portcullis") : null;
     for (let ty = startTy; ty <= endTy; ty++) {
       for (let tx = startTx; tx <= endTx; tx++) {
         if (map.get(tx, ty) !== TILES.DOOR_LOCKED) continue;
         const wx = tx * TILE;
         const wy = ty * TILE;
-        if (isStage3) {
+        if (isLevel3) {
           ctx.fillStyle = "#2b1a14";
           ctx.fillRect(wx, wy, TILE, TILE);
           ctx.fillStyle = "#d9a94e";
@@ -1795,7 +1824,7 @@ export class WorldRenderer {
           ctx.strokeStyle = PALETTE.ink;
           ctx.lineWidth = 2;
           ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
-        } else if (isStage2) {
+        } else if (isLevel2) {
           ctx.fillStyle = "#142c33";
           ctx.fillRect(wx, wy, TILE, TILE);
           ctx.fillStyle = "#2d5a63";
@@ -2098,18 +2127,18 @@ export class WorldRenderer {
     }
   }
 
-  _drawPuzzleRoom(ctx, pr, time, isStage2 = false, isStage3 = false) {
+  _drawPuzzleRoom(ctx, pr, time, isLevel2 = false, isLevel3 = false) {
     // Obelisk
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    const obeliskImg = isStage2 || isStage3 ? null : this.atlas?.getImage("prop_obelisk");
+    const obeliskImg = isLevel2 || isLevel3 ? null : this.atlas?.getImage("prop_obelisk");
     if (obeliskImg) {
       const dh = 74;
       const dw = (obeliskImg.width / obeliskImg.height) * dh;
       ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
     } else {
-      ctx.fillStyle = isStage3 ? "#2b211e" : isStage2 ? "#2d5a63" : PALETTE.tombSandstone;
-      ctx.strokeStyle = isStage3 ? "#f2c94c" : PALETTE.ink;
+      ctx.fillStyle = isLevel3 ? "#2b211e" : isLevel2 ? "#2d5a63" : PALETTE.tombSandstone;
+      ctx.strokeStyle = isLevel3 ? "#f2c94c" : PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ox - 12, oy);
@@ -2120,8 +2149,8 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (isStage2 || isStage3) {
-        ctx.strokeStyle = isStage3 ? "#f2c94c" : "#5bb8a9";
+      if (isLevel2 || isLevel3) {
+        ctx.strokeStyle = isLevel3 ? "#f2c94c" : "#5bb8a9";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(ox - 7, oy - 4);
@@ -2136,16 +2165,16 @@ export class WorldRenderer {
         ? PALETTE.curseEmerald
         : pr.state === "failed"
           ? "#5a3236"
-          : isStage3
+          : isLevel3
             ? "#f2c94c"
-            : isStage2
+            : isLevel2
               ? "#00d2d3"
               : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Simon Says floor glyph pads (3/4/5 by stratum)
+    // Simon Says floor glyph pads (3/4/5 by level)
     const failed = pr.state === "failed";
     for (const g of pr.glyphs) {
       const lit = !failed && (g.litTimer > 0 || pr.state === "solved");
@@ -2854,9 +2883,9 @@ export class WorldRenderer {
     }
   }
 
-  _drawBrazier(ctx, x, y, time, isStage2 = false, isStage3 = false) {
+  _drawBrazier(ctx, x, y, time, isLevel2 = false, isLevel3 = false) {
     const flicker = Math.sin(time * 11) * 1.8;
-    if (isStage3) {
+    if (isLevel3) {
       const sImg = this.atlas?.getImage("prop_s3_lotus_sconce");
       ctx.fillStyle = "rgba(255, 168, 56, 0.28)";
       ctx.beginPath();
@@ -2869,7 +2898,7 @@ export class WorldRenderer {
         return;
       }
     }
-    if (isStage2) {
+    if (isLevel2) {
       ctx.fillStyle = "#1b4f58";
       ctx.strokeStyle = PALETTE.ink;
       ctx.lineWidth = 2;

@@ -94,6 +94,10 @@ export class SpriteAtlas {
     this.images = {};
     this._sandPattern = null;
     this._sandPatternCtx = null;
+    this._level2BgPattern = null;
+    this._level2BgPatternCtx = null;
+    this._level3BgPattern = null;
+    this._level3BgPatternCtx = null;
     this._veiledBgCache = {};
     this._flashCanvas = null;
     this._flashCtx = null;
@@ -207,9 +211,9 @@ export class SpriteAtlas {
   }
 
   // Tomb backdrops are baked once at a reduced resolution (longest side 1024)
-  // with the dark veil pre-composited, then drawn as a single screen-locked
-  // cover blit — never as a tiled/repeated pattern. The full-res source
-  // bitmap is released after baking so decoded memory stays small.
+  // with the dark veil pre-composited. Level 1 is drawn as a single
+  // screen-locked cover blit; Levels 2 and 3 use the baked canvas as a
+  // repeating, parallax-scrolling pattern.
   _getVeiledBgImage(key, veilColor, maxDim = 1024) {
     const entry = this.images[key];
     const img = entry && entry.loaded ? entry.img : null;
@@ -224,13 +228,10 @@ export class SpriteAtlas {
     canvas.height = Math.max(1, Math.round(srcH * dimScale));
     const g = canvas.getContext("2d");
     // Bake the subtle dark veil into the backdrop texture once so each frame
-    // only needs a single opaque blit instead of two full-screen passes.
+    // only needs a single opaque fill/blit instead of two full-screen passes.
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
     g.fillStyle = veilColor;
     g.fillRect(0, 0, canvas.width, canvas.height);
-    // Free the full-resolution decoded bitmap; only the baked canvas is needed.
-    entry.img = null;
-    entry.loaded = false;
     this._veiledBgCache[key] = canvas;
     return canvas;
   }
@@ -243,6 +244,30 @@ export class SpriteAtlas {
       return this._getVeiledBgImage("stage2_bg", "rgba(16, 20, 26, 0.50)");
     }
     return this._getVeiledBgImage("pyramid_bg", "rgba(22, 24, 30, 0.56)");
+  }
+
+  getLevel2BgPattern(ctx) {
+    const img = this._getVeiledBgImage("stage2_bg", "rgba(16, 20, 26, 0.50)");
+    if (!img) return null;
+    if (this._level2BgPattern && this._level2BgPatternCtx === ctx) {
+      return this._level2BgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._level2BgPattern = pat;
+    this._level2BgPatternCtx = ctx;
+    return pat;
+  }
+
+  getLevel3BgPattern(ctx) {
+    const img = this._getVeiledBgImage("stage3_bg", "rgba(22, 16, 12, 0.50)");
+    if (!img) return null;
+    if (this._level3BgPattern && this._level3BgPatternCtx === ctx) {
+      return this._level3BgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._level3BgPattern = pat;
+    this._level3BgPatternCtx = ctx;
+    return pat;
   }
 
   drawFrame(ctx, sheetName, frameIdx, x, y, targetBodyH, flipX = false) {

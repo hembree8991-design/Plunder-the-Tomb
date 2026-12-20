@@ -45,10 +45,10 @@ const COMPENDIUM_TABS = [
 ];
 
 const COMPENDIUM_BESTIARY_GROUPS = [
-  { label: "Stratum 1 — Outer Sand", kinds: ["scarab", "mummy", "anubis", "scorpion", "elite_anubis"] },
-  { label: "Stratum 2 — Flooded Vaults", kinds: ["croc", "spearcroc", "snake", "toad", "damp_mummy", "elite_spearcroc"] },
+  { label: "Level 1 — Outer Sand", kinds: ["scarab", "mummy", "anubis", "scorpion", "elite_anubis"] },
+  { label: "Level 2 — Flooded Vaults", kinds: ["croc", "spearcroc", "snake", "toad", "damp_mummy", "elite_spearcroc"] },
   {
-    label: "Stratum 3 — Noble Tombs",
+    label: "Level 3 — Noble Tombs",
     kinds: ["painted_ushabti", "brazier_beetle", "bastet_dancer", "censer_mummy", "gilded_sphinx", "enhanced_bastet_dancer", "elite_gilded_sphinx"],
   },
 ];
@@ -72,11 +72,11 @@ const COMPENDIUM_BESTIARY = {
   },
   elite_anubis: {
     name: "Elite Jackal Guard",
-    blurb: "A towering elite guardian with 20 HP and brutal knockback. Elite Rooms stack it with the best Stratum 1 loot.",
+    blurb: "A towering elite guardian with 20 HP and brutal knockback. Elite Rooms stack it with the best Level 1 loot.",
   },
   croc: {
     name: "Vault Crocodile",
-    blurb: "The fastest charger of the flooded stratum. Ambushes from the waterline — watch the shadows.",
+    blurb: "The fastest charger of the flooded level. Ambushes from the waterline — watch the shadows.",
   },
   spearcroc: {
     name: "Spear-Croc",
@@ -96,7 +96,7 @@ const COMPENDIUM_BESTIARY = {
   },
   elite_spearcroc: {
     name: "Elite Spear-Croc",
-    blurb: "A 30-HP elite crocodile guarding Stratum 2's richest Elite Rooms. Bring the Shotgun Bore upgrades.",
+    blurb: "A 30-HP elite crocodile guarding Level 2's richest Elite Rooms. Bring the Shotgun Bore upgrades.",
   },
   painted_ushabti: {
     name: "Painted Ushabti",
@@ -130,7 +130,7 @@ const COMPENDIUM_BESTIARY = {
 
 const COMPENDIUM_STALKER = {
   name: "Curse Stalker",
-  stage: "Any Stratum",
+  stage: "Any Level",
   blurb:
     "The tomb's hidden countdown made flesh. When the dive timer runs out, the Stalker spawns and hunts you relentlessly. Stun it with a Magnesium Flare — or extract before it wakes.",
 };
@@ -139,49 +139,49 @@ const COMPENDIUM_HAZARDS = [
   {
     icon: "🏹",
     name: "Wall Arrow Trap",
-    stage: "Stratum 1+",
+    stage: "Level 1+",
     text: "Red-telegraphed pressure sensors trip volleys of arrows from the wall. Watch for the red glint before you step. The Brass Weight-Stone delays triggers by 0.25s; the Star-Chart Astrolabe shuts all traps off for 1s when they enter view.",
   },
   {
     icon: "🌊",
     name: "Wave Sluice Trap",
-    stage: "Stratum 2",
+    stage: "Level 2",
     text: "Pressurised sluices fire wave-traps along the floor. Jump them — or eat the spray and lose your footing.",
   },
   {
     icon: "💦",
     name: "Gushing Water Pits",
-    stage: "Stratum 2",
+    stage: "Level 2",
     text: "Flooded pits surge through the vaults. The Sandstone Wedge widens safe standing ledges by 1 tile; the Sluice-Master's Valve slows surge speed by 20%.",
   },
   {
     icon: "🔥",
     name: "Flame-Grates",
-    stage: "Stratum 3",
+    stage: "Level 3",
     text: "Floor grates cycle: telegraph glow → flame burst → dormant window. The Bronze Counterweight stretches dormant windows by 0.3s. Looting a Rare-or-better relic re-ignites every nearby grate in alternating waves — run.",
   },
   {
     icon: "⚔️",
     name: "Bronze Pendulums",
-    stage: "Stratum 3",
+    stage: "Level 3",
     text: "Swinging blades sweep the mid-air jump lanes. They snap free the moment a Mythic or Cursed relic is taken. The Bronze Counterweight slows them by 20%.",
   },
   {
     icon: "🪦",
     name: "Cursed Crypts",
-    stage: "All Strata",
-    text: "Sealed sarcophagi guarded by a Simon-Says trial: step onto the glyph tiles in the order they flash (6–8 steps, tightening window per stratum). Succeed and Royal-tier loot pours out; fail and an elite guardian unseals the gate.",
+    stage: "All Levels",
+    text: "Sealed sarcophagi guarded by a Simon-Says trial: step onto the glyph tiles in the order they flash (6–8 steps, tightening window per level). Succeed and Royal-tier loot pours out; fail and an elite guardian unseals the gate.",
   },
   {
     icon: "🏛️",
     name: "Plinth Gauntlets",
-    stage: "Stratum 3",
+    stage: "Level 3",
     text: "Three-Plinth vaults where grabbing loot escalates the tomb: Rare → enhanced Flame-Grates, Mythic → loose Pendulums, Cursed → everything at once plus a rafted Bastet-Dancer drop. Greed has a body count.",
   },
   {
     icon: "⏳",
     name: "The Stalker Timer",
-    stage: "All Strata",
+    stage: "All Levels",
     text: "Every dive runs a hidden countdown that shrinks as your expedition grows. Let it hit zero and the Curse Stalker wakes. Sand-Dial of Thoth, Jackal's Warning Bell and Anubis's Incense Censer all buy extra seconds.",
   },
 ];
@@ -1232,13 +1232,13 @@ export class Modals {
     const groupsHtml = COMPENDIUM_BESTIARY_GROUPS.map(
       (g) => `
         <h4 class="compendium-section-title">${g.label}</h4>
-        <div class="console-grid-2">${g.kinds.map((k) => beastCard(k, `Stratum ${g.label.match(/\d/)?.[0] || "?"}`)).join("")}</div>
+        <div class="console-grid-2">${g.kinds.map((k) => beastCard(k, `Level ${g.label.match(/\d/)?.[0] || "?"}`)).join("")}</div>
       `,
     ).join("");
 
     return `
       ${groupsHtml}
-      <h4 class="compendium-section-title">Any Stratum</h4>
+      <h4 class="compendium-section-title">Any Level</h4>
       <div class="console-grid-2">
         <div class="shop-card compact-card">
           <div class="compendium-beast">
@@ -1288,7 +1288,7 @@ export class Modals {
           <div class="vault-row compact-row ${rowCls}">
             ${getRelicIconSvg(r.id, { state: "revealed", size: 28 })}
             <div class="vault-info">
-              <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • Stratum ${r.stratum} • ${r.baseGold}g</span>${curseTag}</div>
+              <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • Level ${r.level} • ${r.baseGold}g</span>${curseTag}</div>
               <div class="muted" style="font-size:11px;">${r.category} — ${r.boostLabel}</div>
             </div>
           </div>`;
@@ -1376,7 +1376,7 @@ export class Modals {
       )
       .join("");
 
-    const strata = (this.inventory.strataData?.strata || [])
+    const levels = (this.inventory.levelsData?.levels || [])
       .map((s) => {
         const cursePct = Math.round((s.curseChance || 0) * 100);
         const req = s.requiredStationName
@@ -1395,8 +1395,8 @@ export class Modals {
     return `
       <h4 class="compendium-section-title">Relic Curses</h4>
       <div class="console-grid-3">${curses}</div>
-      <h4 class="compendium-section-title">The Three Strata</h4>
-      <div class="console-grid-3">${strata}</div>
+      <h4 class="compendium-section-title">The Three Levels</h4>
+      <div class="console-grid-3">${levels}</div>
     `;
   }
 
@@ -1460,10 +1460,10 @@ export class Modals {
       muted: this.sound.muted,
       musicMuted: this.sound.musicMuted,
     };
-    const selectedStratum = this.inventory.getSelectedStratumDef?.();
+    const selectedLevel = this.inventory.getSelectedLevelDef?.();
     const locationLabel =
       mode === "TOMB"
-        ? selectedStratum?.name || "Stratum 1: Outer Sand"
+        ? selectedLevel?.name || "Level 1: Outer Sand"
         : "Cairo Hub";
 
     const tombScrollBtns =
@@ -2953,14 +2953,14 @@ export class Modals {
     this.locked = false;
 
     const offer = this.inventory.getNextDelveOffer(this.economy.gold);
-    const strata = this.inventory.getAllStrata();
-    const playable = this.inventory.getPlayableUnlockedStrata();
-    const selected = this.inventory.getSelectedStratumDef();
+    const levels = this.inventory.getAllLevels();
+    const playable = this.inventory.getPlayableUnlockedLevels();
+    const selected = this.inventory.getSelectedLevelDef();
 
     const quickSwitchBtns = playable
       .map((s) => {
         const isSel = s.index === selected.index;
-        return `<button class="btn btn-sm ${isSel ? "btn-gold" : ""}" data-select-stratum="${s.index}" type="button">Stage ${s.index}${isSel ? " (ACTIVE)" : ""}</button>`;
+        return `<button class="btn btn-sm ${isSel ? "btn-gold" : ""}" data-select-level="${s.index}" type="button">Stage ${s.index}${isSel ? " (ACTIVE)" : ""}</button>`;
       })
       .join("");
 
@@ -2983,7 +2983,7 @@ export class Modals {
         <div class="vault-row compact-row gilded-row" style="margin-bottom:8px;">
           <div class="vault-info">
             <div><b>“Every passage beneath the Great Pyramid is charted, Antiquarian.”</b></div>
-            <div class="muted">All delve brackets through ${strata[strata.length - 1]?.name || "the Royal Necropolis"} are unlocked.</div>
+            <div class="muted">All delve brackets through ${levels[levels.length - 1]?.name || "the Royal Necropolis"} are unlocked.</div>
           </div>
         </div>
       `;
@@ -3013,16 +3013,16 @@ export class Modals {
       `;
     }
 
-    const listHtml = strata
+    const listHtml = levels
       .map((s) => {
-        const isUnlocked = s.index <= this.inventory.unlockedStratum;
+        const isUnlocked = s.index <= this.inventory.unlockedLevel;
         const isSelected = s.index === selected.index;
         const isNextReady = offer.next && offer.next.index === s.index && offer.requirementMet;
         let statusBadge = `<span class="badge">LOCKED</span>`;
         if (isUnlocked && s.playable) {
           statusBadge = isSelected
             ? `<span class="badge-gold">ACTIVE</span>`
-            : `<button class="btn btn-sm" data-select-stratum="${s.index}" type="button">Select</button>`;
+            : `<button class="btn btn-sm" data-select-level="${s.index}" type="button">Select</button>`;
         } else if (isNextReady) {
           statusBadge = `<span class="badge" style="background:rgba(77,182,172,0.25);color:#4db6ac;">READY (${s.unlockGold}g)</span>`;
         }
@@ -3048,7 +3048,7 @@ export class Modals {
     this._showFrame(
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
-      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Strata 1–3)</h4><div class="console-grid-3">${listHtml}</div>`,
+      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Levels 1–3)</h4><div class="console-grid-3">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
@@ -3057,11 +3057,11 @@ export class Modals {
       this.close();
       this.onDiveNow?.();
     });
-    for (const btn of this.modalLayer.querySelectorAll("[data-select-stratum]")) {
+    for (const btn of this.modalLayer.querySelectorAll("[data-select-level]")) {
       btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.selectStratum);
-        if (this.inventory.setSelectedStratum(idx)) {
-          const def = this.inventory.getSelectedStratumDef();
+        const idx = Number(btn.dataset.selectLevel);
+        if (this.inventory.setSelectedLevel(idx)) {
+          const def = this.inventory.getSelectedLevelDef();
           this.sound.pickup?.();
           this.hud.toast(`Active dive set to ${def.name}`, "info", 2200);
           this.onStateChange?.();
@@ -3075,7 +3075,7 @@ export class Modals {
         this.sound.coin();
         this.sound.doorOpen();
         this.hud.toast(
-          `${res.stratum.name} charted! Ready to dive!`,
+          `${res.level.name} charted! Ready to dive!`,
           "good",
           3600,
         );
@@ -3092,8 +3092,8 @@ export class Modals {
     this._onFocusChanged = null;
     this.activeType = "help";
     this.locked = false;
-    const stratumName =
-      this.inventory.getSelectedStratumDef?.()?.name || "Stratum 1: Outer Sand";
+    const levelName =
+      this.inventory.getSelectedLevelDef?.()?.name || "Level 1: Outer Sand";
     const body = `
       <div class="console-grid-3">
         <div class="shop-card compact-card">
@@ -3131,7 +3131,7 @@ export class Modals {
         </div>
         <div class="shop-card compact-card">
           <h4>Expedition Stats &amp; Loop</h4>
-          <p class="muted">Location: <b>${mode === "TOMB" ? stratumName : "Cairo Surface Hub"}</b></p>
+          <p class="muted">Location: <b>${mode === "TOMB" ? levelName : "Cairo Surface Hub"}</b></p>
           <p class="muted">Extractions: <b>${divesCompleted}</b> &bull; Gold: <b>${this.economy.gold}g</b> (Earned: <b>${this.economy.totalGoldEarned}g</b>)</p>
           <h4 style="margin-top:6px;">Core Loop</h4>
           <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>

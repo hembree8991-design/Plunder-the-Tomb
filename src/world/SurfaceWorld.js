@@ -139,7 +139,7 @@ export class SurfaceWorld {
         y: this.groundY - 140,
         w: 140,
         h: 140,
-        label: "Descend into Tomb (Stratum 1)",
+        label: "Descend into Tomb (Level 1)",
         zone: "TOMB",
       },
       {

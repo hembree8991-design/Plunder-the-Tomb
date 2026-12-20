@@ -1,6 +1,6 @@
 import relicsData from "../data/relics.json";
 import gearData from "../data/gear.json";
-import strataData from "../data/strata.json";
+import levelsData from "../data/levels.json";
 
 import { PALETTE, TILE, TILES } from "../world/Constants.js";
 import { SurfaceWorld } from "../world/SurfaceWorld.js";
@@ -69,7 +69,7 @@ export class Game {
       },
     });
     this.economy = new Economy(10000);
-    this.inventory = new Inventory(relicsData, gearData, strataData);
+    this.inventory = new Inventory(relicsData, gearData, levelsData);
     this.playerStats = new PlayerStats(gearData);
     this.diveTimer = new DiveTimer();
     this.sound = new SoundFX();
@@ -442,8 +442,8 @@ export class Game {
     this.sound.tilePulse();
   }
 
-  _getCurrentStratumId() {
-    return this.inventory.getStratumByIndex(this.tomb?.stratum || 1).id;
+  _getCurrentLevelId() {
+    return this.inventory.getLevelByIndex(this.tomb?.level || 1).id;
   }
 
   _getEnemyMomentumGain(s) {
@@ -543,8 +543,8 @@ export class Game {
     if (s.isElite) {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
       this.economy.earn(40);
-      const stratumId = this._getCurrentStratumId();
-      const bonus = this.inventory.rollRandomLoot(stratumId, { gildedChance: 0.5 });
+      const levelId = this._getCurrentLevelId();
+      const bonus = this.inventory.rollRandomLoot(levelId, { gildedChance: 0.5 });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
       this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
       this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
@@ -936,13 +936,13 @@ export class Game {
     this._fadeTransition(() => {
       this.mode = "TOMB";
       this.diveKills = 0;
-      const stratumDef = this.inventory.getSelectedStratumDef();
-      const baseTimer = this.inventory.getStratumDef("outer_sand").hiddenTimer;
+      const levelDef = this.inventory.getSelectedLevelDef();
+      const baseTimer = this.inventory.getLevelDef("outer_sand").hiddenTimer;
       this.tomb = TombGenerator.generate({
         seed: Date.now() ^ Math.floor(Math.random() * 999999),
-        stratum: stratumDef.index,
+        level: levelDef.index,
         upgradeTierCount: this.inventory.getOwnedUpgradeTierCount(),
-        tileConfig: stratumDef.tileConfig,
+        tileConfig: levelDef.tileConfig,
       });
 
       const stats = this._getCurrentStats();
@@ -963,7 +963,7 @@ export class Game {
         const pickup = new LootPickup(
           lp.x,
           lp.y,
-          this.inventory.rollRandomLoot(stratumDef.id, {
+          this.inventory.rollRandomLoot(levelDef.id, {
             guaranteedGilded: lp.guaranteedGilded,
             gildedChance: lp.gildedChance,
             minRarity: lp.minRarity || null,
@@ -1003,11 +1003,11 @@ export class Game {
           mountedPedestals: this.inventory.getMountedPedestalCount(),
           extraSeconds: stats.extraDiveSeconds,
         },
-        stratumDef.hiddenTimer || baseTimer,
+        levelDef.hiddenTimer || baseTimer,
       );
 
       this.hud.toast(
-        `Entered ${stratumDef.name}. Reach the Extraction Rope to bank your loot!`,
+        `Entered ${levelDef.name}. Reach the Extraction Rope to bank your loot!`,
         "info",
         3800,
       );
@@ -1019,8 +1019,8 @@ export class Game {
     this.sound.extract();
     this.sound.setMusicTrack("town");
     const kills = this.diveKills || 0;
-    const stratumId = this._getCurrentStratumId();
-    const killBonus = this.inventory.applyKillRarityBonus(kills, stratumId);
+    const levelId = this._getCurrentLevelId();
+    const killBonus = this.inventory.applyKillRarityBonus(kills, levelId);
     const banked = this.inventory.bankSatchel();
     this.diveKills = 0;
     this.divesCompleted += 1;
@@ -1939,8 +1939,8 @@ export class Game {
         };
       }
     } else if (rawNearest?.id === "tomb_entrance") {
-      const sel = this.inventory.getSelectedStratumDef();
-      const playable = this.inventory.getPlayableUnlockedStrata();
+      const sel = this.inventory.getSelectedLevelDef();
+      const playable = this.inventory.getPlayableUnlockedLevels();
       const nextToggle =
         playable.length > 1
           ? playable[
@@ -1953,7 +1953,7 @@ export class Game {
         label: `Descend into ${sel.name}`,
         ...(nextToggle
           ? {
-              subPrompt: `${hireKey} Switch to Stratum ${nextToggle.index}`,
+              subPrompt: `${hireKey} Switch to Level ${nextToggle.index}`,
               subPromptAffordable: true,
             }
           : {}),
@@ -1972,15 +1972,15 @@ export class Game {
       (this.input.justPressed("KeyH") || this.input.gpJustPressed("attack"))
     ) {
       if (rawNearest.id === "tomb_entrance") {
-        const sel = this.inventory.getSelectedStratumDef();
-        const playable = this.inventory.getPlayableUnlockedStrata();
+        const sel = this.inventory.getSelectedLevelDef();
+        const playable = this.inventory.getPlayableUnlockedLevels();
         if (playable.length > 1) {
           const nextToggle =
             playable[
               (playable.findIndex((s) => s.index === sel.index) + 1) %
                 playable.length
             ];
-          if (this.inventory.setSelectedStratum(nextToggle.index)) {
+          if (this.inventory.setSelectedLevel(nextToggle.index)) {
             this.sound.pickup?.();
             this.hud.toast(`Switched dive to ${nextToggle.name}`, "info", 2200);
             this._syncHud();
@@ -2148,12 +2148,12 @@ export class Game {
         this.modals.setGamepadFocus(gpMode);
       } else if (this._nearestInteractable.comingSoon) {
         this.sound.pickup();
-        const reqStratum = this.inventory
-          .getAllStrata()
+        const reqLevel = this.inventory
+          .getAllLevels()
           .find((s) => s.requiredStationId === id);
         this.hud.toast(
-          reqStratum
-            ? `${this._nearestInteractable.label} is staffed! Use the Pyramid Guide to chart ${reqStratum.name}.`
+          reqLevel
+            ? `${this._nearestInteractable.label} is staffed! Use the Pyramid Guide to chart ${reqLevel.name}.`
             : `${this._nearestInteractable.label} is staffed and active.`,
           "info",
           3200,
@@ -3132,8 +3132,8 @@ export class Game {
             this.tomb.tileMap.set(dtTile.tx, dtTile.ty, TILES.EMPTY);
           }
           this.sound.doorOpen();
-          const stratumId = this._getCurrentStratumId();
-          const reward = this.inventory.rollRandomLoot(stratumId);
+          const levelId = this._getCurrentLevelId();
+          const reward = this.inventory.rollRandomLoot(levelId);
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
           this._awardMomentum(0.08, "FIGHT");
@@ -3313,8 +3313,8 @@ export class Game {
             if (pr.inputIndex >= pr.sequence.length) {
               pr.state = "solved";
               this.sound.puzzleWin();
-              const stratumId = this._getCurrentStratumId();
-              const reward = this.inventory.rollRandomLoot(stratumId, {
+              const levelId = this._getCurrentLevelId();
+              const reward = this.inventory.rollRandomLoot(levelId, {
                 minRarity: "royal",
               });
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
@@ -3820,9 +3820,9 @@ export class Game {
     this.camera.shake(10, 0.38);
 
     const guardianKind =
-      this.tomb?.stratum === 3
+      this.tomb?.level === 3
         ? "elite_gilded_sphinx"
-        : this.tomb?.stratum === 2
+        : this.tomb?.level === 2
           ? "elite_spearcroc"
           : "elite_anubis";
     const elite = new Scarab(
@@ -3929,11 +3929,11 @@ export class Game {
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
           this._awardMomentum(0.15, "TOMB");
-          const stratumId = this._getCurrentStratumId();
-          const r1 = this.inventory.rollRandomLoot(stratumId, {
+          const levelId = this._getCurrentLevelId();
+          const r1 = this.inventory.rollRandomLoot(levelId, {
             minRarity: "royal",
           });
-          const r2 = this.inventory.rollRandomLoot(stratumId, {
+          const r2 = this.inventory.rollRandomLoot(levelId, {
             gildedChance: 0.25,
           });
           this.pickups.push(

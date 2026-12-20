@@ -29,10 +29,10 @@ export function isPassiveRarity(rarity) {
 }
 
 export class Inventory {
-  constructor(relicsData, gearData, strataData) {
+  constructor(relicsData, gearData, levelsData) {
     this.relicsData = relicsData;
     this.gearData = gearData;
-    this.strataData = strataData;
+    this.levelsData = levelsData;
 
     this.maxSatchelSlots = Infinity;
     this.satchel = [];
@@ -83,14 +83,14 @@ export class Inventory {
     this.runsCompleted = 0;
     this.shopJustRefreshed = false;
     this.unlockedStations = new Set(["cleaning_station"]);
-    this.unlockedStratum = 1;
-    this.selectedStratum = 1;
+    this.unlockedLevel = 1;
+    this.selectedLevel = 1;
     this._nextUid = 1;
     this.refreshShopStock();
   }
 
-  getAllStrata() {
-    return this.strataData.strata;
+  getAllLevels() {
+    return this.levelsData.levels;
   }
 
   isStationUnlocked(stationId) {
@@ -101,15 +101,15 @@ export class Inventory {
     if (stationId) this.unlockedStations.add(stationId);
   }
 
-  getNextStratumToUnlock() {
+  getNextLevelToUnlock() {
     return (
-      this.strataData.strata.find((s) => s.index === this.unlockedStratum + 1) ||
+      this.levelsData.levels.find((s) => s.index === this.unlockedLevel + 1) ||
       null
     );
   }
 
   getNextDelveOffer(gold = 0) {
-    const next = this.getNextStratumToUnlock();
+    const next = this.getNextLevelToUnlock();
     const requirementMet = Boolean(
       next && this.isStationUnlocked(next.requiredStationId),
     );
@@ -119,46 +119,46 @@ export class Inventory {
 
   unlockNextDelve(economy) {
     const { next, requirementMet } = this.getNextDelveOffer(economy.gold);
-    if (!next) return { ok: false, reason: "maxed", stratum: null };
+    if (!next) return { ok: false, reason: "maxed", level: null };
     if (!requirementMet) {
-      return { ok: false, reason: "requirement", stratum: next };
+      return { ok: false, reason: "requirement", level: next };
     }
     const cost = next.unlockGold || 0;
     if (!economy.spend(cost)) {
-      return { ok: false, reason: "gold", stratum: next };
+      return { ok: false, reason: "gold", level: next };
     }
-    this.unlockedStratum += 1;
-    return { ok: true, stratum: next };
+    this.unlockedLevel += 1;
+    return { ok: true, level: next };
   }
 
-  getStratumDef(stratumId = "outer_sand") {
+  getLevelDef(levelId = "outer_sand") {
     return (
-      this.strataData.strata.find((s) => s.id === stratumId) ||
-      this.strataData.strata[0]
+      this.levelsData.levels.find((s) => s.id === levelId) ||
+      this.levelsData.levels[0]
     );
   }
 
-  getStratumByIndex(index = 1) {
+  getLevelByIndex(index = 1) {
     return (
-      this.strataData.strata.find((s) => s.index === index) ||
-      this.strataData.strata[0]
+      this.levelsData.levels.find((s) => s.index === index) ||
+      this.levelsData.levels[0]
     );
   }
 
-  getSelectedStratumDef() {
-    return this.getStratumByIndex(this.selectedStratum);
+  getSelectedLevelDef() {
+    return this.getLevelByIndex(this.selectedLevel);
   }
 
-  setSelectedStratum(index) {
-    const def = this.strataData.strata.find((s) => s.index === index);
-    if (!def || def.index > this.unlockedStratum || !def.playable) return false;
-    this.selectedStratum = def.index;
+  setSelectedLevel(index) {
+    const def = this.levelsData.levels.find((s) => s.index === index);
+    if (!def || def.index > this.unlockedLevel || !def.playable) return false;
+    this.selectedLevel = def.index;
     return true;
   }
 
-  getPlayableUnlockedStrata() {
-    return this.strataData.strata.filter(
-      (s) => s.index <= this.unlockedStratum && s.playable,
+  getPlayableUnlockedLevels() {
+    return this.levelsData.levels.filter(
+      (s) => s.index <= this.unlockedLevel && s.playable,
     );
   }
 
@@ -179,7 +179,7 @@ export class Inventory {
 
   createRelicInstance(
     relicDef,
-    stratumDef,
+    levelDef,
     rng = Math.random,
     { forceCursed = false, forbidCursed = false } = {},
   ) {
@@ -188,7 +188,7 @@ export class Inventory {
       this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
     const baseValue = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
     const curseRate =
-      stratumDef?.curseChance || stratumDef?.testCurseChance || 0;
+      levelDef?.curseChance || levelDef?.testCurseChance || 0;
     const cursed = relicDef.builtInCurse
       ? true
       : forceCursed
@@ -208,7 +208,7 @@ export class Inventory {
       defId: relicDef.id,
       name: relicDef.name,
       rarity: relicDef.rarity,
-      stratum: relicDef.stratum,
+      level: relicDef.level,
       slots: relicDef.slots || 1,
       cleanTime: relicDef.cleanTime,
       cleanSeconds,
@@ -238,7 +238,7 @@ export class Inventory {
   }
 
   rollRandomLoot(
-    stratumId = "outer_sand",
+    levelId = "outer_sand",
     {
       guaranteedGilded = false,
       gildedChance = DEFAULT_PASSIVE_RELIC_CHANCE,
@@ -248,7 +248,7 @@ export class Inventory {
       rng = Math.random,
     } = {},
   ) {
-    const stratumDef = this.getStratumDef(stratumId);
+    const levelDef = this.getLevelDef(levelId);
     const hasScalesOfMaat = this.hasMountedPassive("scales_of_maat");
     const mythicBonus = this.getMountedEffectSum("mythicDropBonus");
 
@@ -257,19 +257,19 @@ export class Inventory {
       const forbiddenPool = this.relicsData.relics.filter((r) => r.rarity === "cursed");
       if (forbiddenPool.length > 0) {
         const def = forbiddenPool[Math.floor(rng() * forbiddenPool.length)];
-        return this.createRelicInstance(def, stratumDef, rng, { forceCursed: true });
+        return this.createRelicInstance(def, levelDef, rng, { forceCursed: true });
       }
     }
 
     let pool = this.relicsData.relics.filter(
-      (r) => r.stratum <= stratumDef.index && r.rarity !== "cursed",
+      (r) => r.level <= levelDef.index && r.rarity !== "cursed",
     );
     if (pool.length === 0) {
-      pool = this.relicsData.relics.filter((r) => r.stratum === 1 && r.rarity !== "cursed");
+      pool = this.relicsData.relics.filter((r) => r.level === 1 && r.rarity !== "cursed");
     }
     const passivePool = pool.filter((r) => r.rarity !== "common");
     const commonPool =
-      hasScalesOfMaat && stratumDef.index >= 3
+      hasScalesOfMaat && levelDef.index >= 3
         ? pool.filter((r) => r.rarity === "gilded")
         : pool.filter((r) => r.rarity === "common");
 
@@ -314,7 +314,7 @@ export class Inventory {
     }
 
     const def = chosenPool[Math.floor(rng() * chosenPool.length)];
-    return this.createRelicInstance(def, stratumDef, rng, {
+    return this.createRelicInstance(def, levelDef, rng, {
       forceCursed,
       forbidCursed,
     });
@@ -344,18 +344,18 @@ export class Inventory {
     return Math.min(KILL_RARITY_MAX, Math.max(0, kills) * KILL_RARITY_PER_KILL);
   }
 
-  applyKillRarityBonus(kills = 0, stratumId = "outer_sand", rng = Math.random) {
+  applyKillRarityBonus(kills = 0, levelId = "outer_sand", rng = Math.random) {
     const upgradeChance = this.getKillRarityChance(kills);
     if (upgradeChance <= 0 || this.satchel.length === 0) {
       return { kills, upgradeChance, upgradedCount: 0 };
     }
 
-    const stratumDef = this.getStratumDef(stratumId);
+    const levelDef = this.getLevelDef(levelId);
     let pool = this.relicsData.relics.filter(
-      (r) => r.stratum === stratumDef.index,
+      (r) => r.level === levelDef.index,
     );
     if (pool.length === 0) {
-      pool = this.relicsData.relics.filter((r) => r.stratum === 1);
+      pool = this.relicsData.relics.filter((r) => r.level === 1);
     }
 
     let upgradedCount = 0;
@@ -368,7 +368,7 @@ export class Inventory {
       if (candidates.length === 0) continue;
 
       const def = candidates[Math.floor(rng() * candidates.length)];
-      const upgraded = this.createRelicInstance(def, stratumDef, rng);
+      const upgraded = this.createRelicInstance(def, levelDef, rng);
       if (item.cursed) {
         upgraded.cursed = true;
         upgraded.curseId = item.curseId;

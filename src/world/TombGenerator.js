@@ -4,7 +4,7 @@ import {
   ENTRY_LINE,
   EXTRACTION_LINE,
   FIGHT_LINES,
-  getLinesForStratum,
+  getLinesForLevel,
   parseLine,
 } from "./RoomLines.js";
 
@@ -455,7 +455,7 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, i
     }
   }
 
-  // Wall braziers & native-stratum accents (Stage 2 flora vs Stage 3 noble decor)
+  // Wall braziers & native-level accents (Stage 2 flora vs Stage 3 noble decor)
   braziers.push({ x: (r.x + 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + pw - 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
@@ -724,21 +724,21 @@ function buildPlinthGauntletRoom(
 }
 
 function generateWebStageLayout({
-  stratum,
+  level,
   rng,
-  stratumPool,
+  levelPool,
   rows,
   centerRows,
   gauntletRowIndex = -1,
 }) {
-  const isStage3 = stratum === 3;
+  const isStage3 = level === 3;
   const usedIds = new Set();
 
   const pickLine = (predicate) => {
-    let cands = stratumPool.filter((l) => !usedIds.has(l.id) && predicate(l));
-    if (cands.length === 0) cands = stratumPool.filter((l) => predicate(l));
-    if (cands.length === 0) cands = stratumPool.filter((l) => !usedIds.has(l.id));
-    if (cands.length === 0) cands = stratumPool;
+    let cands = levelPool.filter((l) => !usedIds.has(l.id) && predicate(l));
+    if (cands.length === 0) cands = levelPool.filter((l) => predicate(l));
+    if (cands.length === 0) cands = levelPool.filter((l) => !usedIds.has(l.id));
+    if (cands.length === 0) cands = levelPool;
     const picked = pickOne(cands, rng);
     usedIds.add(picked.id);
     return picked;
@@ -788,7 +788,7 @@ function generateWebStageLayout({
   }
 
   // Rising-Tide Treasury (introduced in Stage 2) is a side vault on the final floor;
-  // room types carry over into every subsequent stratum, so it also appears in Stage 3+.
+  // room types carry over into every subsequent level, so it also appears in Stage 3+.
   {
     const lastRow = rowsSlots[rows - 1];
     const rtSlot = lastRow[Math.floor(rng() * lastRow.length)];
@@ -1047,11 +1047,11 @@ function generateWebStageLayout({
 const STAGE2_WEB_ROWS = 7;
 const STAGE2_WEB_CENTER_ROWS = new Set([2, 5]);
 
-function generateStage2Layout({ rng, stratumPool }) {
+function generateStage2Layout({ rng, levelPool }) {
   return generateWebStageLayout({
-    stratum: 2,
+    level: 2,
     rng,
-    stratumPool,
+    levelPool,
     rows: STAGE2_WEB_ROWS,
     centerRows: STAGE2_WEB_CENTER_ROWS,
   });
@@ -1062,11 +1062,11 @@ const STAGE3_WEB_ROWS = 9;
 const STAGE3_WEB_CENTER_ROWS = new Set([1, 4, 7]);
 const STAGE3_GAUNTLET_ROW = 4;
 
-function generateStage3Layout({ rng, stratumPool }) {
+function generateStage3Layout({ rng, levelPool }) {
   return generateWebStageLayout({
-    stratum: 3,
+    level: 3,
     rng,
-    stratumPool,
+    levelPool,
     rows: STAGE3_WEB_ROWS,
     centerRows: STAGE3_WEB_CENTER_ROWS,
     gauntletRowIndex: STAGE3_GAUNTLET_ROW,
@@ -1074,20 +1074,20 @@ function generateStage3Layout({ rng, stratumPool }) {
 }
 
 export class TombGenerator {
-  static generate({ seed = Date.now(), stratum = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
+  static generate({ seed = Date.now(), level = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
     const maxArrowTraps = tileConfig?.maxArrowTraps ?? 7;
-    // Deterministic event-room glyph counts: 3 tiles (Stratum 1), 4 (Stratum 2), 5 (Stratum 3).
+    // Deterministic event-room glyph counts: 3 tiles (Level 1), 4 (Level 2), 5 (Level 3).
     // Each glyph is stepped exactly once; only the order varies.
-    const puzzleLength = tileConfig?.puzzleLength ?? Math.min(5, 2 + stratum);
-    const tombSteps = tileConfig?.tombSteps ?? Math.min(5, 2 + stratum);
+    const puzzleLength = tileConfig?.puzzleLength ?? Math.min(5, 2 + level);
+    const tombSteps = tileConfig?.tombSteps ?? Math.min(5, 2 + level);
     const tombWindow = tileConfig?.tombWindow ?? 1.65;
 
-    const isStage2 = stratum === 2;
-    const isStage3 = stratum === 3;
-    let stratumPool = getLinesForStratum(stratum);
-    if (!stratumPool || stratumPool.length === 0) {
-      stratumPool = getLinesForStratum(1);
+    const isStage2 = level === 2;
+    const isStage3 = level === 3;
+    let levelPool = getLinesForLevel(level);
+    if (!levelPool || levelPool.length === 0) {
+      levelPool = getLinesForLevel(1);
     }
 
     const rooms = [];
@@ -1095,12 +1095,12 @@ export class TombGenerator {
     const lineIds = [];
 
     if (isStage3) {
-      const s3 = generateStage3Layout({ rng, stratumPool });
+      const s3 = generateStage3Layout({ rng, levelPool });
       rooms.push(...s3.rooms);
       shafts.push(...s3.shafts);
       lineIds.push(...s3.lineIds);
     } else if (isStage2) {
-      const s2 = generateStage2Layout({ rng, stratumPool });
+      const s2 = generateStage2Layout({ rng, levelPool });
       rooms.push(...s2.rooms);
       shafts.push(...s2.shafts);
       lineIds.push(...s2.lineIds);
@@ -1113,13 +1113,13 @@ export class TombGenerator {
       usedIds.add(fightLine.id);
 
       // Pick 2 distinct chambers compatible with horizontal side rooms (Puzzle + Locked Tomb)
-      const puzzleCandidates = stratumPool.filter(
+      const puzzleCandidates = levelPool.filter(
         (l) => l.puzzleDoor && !usedIds.has(l.id),
       );
       const puzzleLine = pickOne(puzzleCandidates, rng);
       usedIds.add(puzzleLine.id);
 
-      const lockedTombCandidates = stratumPool.filter(
+      const lockedTombCandidates = levelPool.filter(
         (l) => l.puzzleDoor && !usedIds.has(l.id),
       );
       const lockedTombLine = pickOne(lockedTombCandidates, rng);
@@ -1127,7 +1127,7 @@ export class TombGenerator {
 
       // Pick 2 wide horizontal speedrun lines for a sideways-sweeping delve
       const speedSlots = [];
-      const sprintCandidates = stratumPool.filter(
+      const sprintCandidates = levelPool.filter(
         (l) => l.category === "sprint" && !usedIds.has(l.id),
       );
       if (sprintCandidates.length > 0) {
@@ -1141,7 +1141,7 @@ export class TombGenerator {
         });
       }
 
-      const wideCandidates = stratumPool.filter((l) => {
+      const wideCandidates = levelPool.filter((l) => {
         if (usedIds.has(l.id)) return false;
         if (l.category === "sprint") return true;
         if (l.category !== "gauntlet") return false;
@@ -1160,7 +1160,7 @@ export class TombGenerator {
       }
 
       while (speedSlots.length < 2) {
-        const fallback = stratumPool.filter((l) => !usedIds.has(l.id));
+        const fallback = levelPool.filter((l) => !usedIds.has(l.id));
         if (fallback.length === 0) break;
         const picked = pickOne(fallback, rng);
         usedIds.add(picked.id);
@@ -2048,7 +2048,7 @@ export class TombGenerator {
       const floorY = r.y + r.h;
       const fromLeft = r.side === "right";
       const obeliskTx = fromLeft ? r.x + 3 : r.x + r.w - 4;
-      // Spread the stratum's glyph count evenly between obelisk & reward.
+      // Spread the level's glyph count evenly between obelisk & reward.
       const firstTx = fromLeft ? r.x + 6 : r.x + r.w - 13;
       const lastTx = fromLeft ? r.x + 13 : r.x + r.w - 6;
       const tileXs = [];
@@ -2075,7 +2075,7 @@ export class TombGenerator {
         litTimer: 0,
       }));
 
-      // Every glyph lights exactly once — fixed count per stratum, shuffled order.
+      // Every glyph lights exactly once — fixed count per level, shuffled order.
       const sequence = glyphs.map((g) => g.index);
       for (let i = sequence.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
@@ -2112,7 +2112,7 @@ export class TombGenerator {
       const floorY = r.y + r.h;
       const centerTx = r.x + r.w * 0.5;
       const centerX = centerTx * TILE;
-      // Same deterministic scaling as the Obelisk puzzle: 3/4/5 glyphs by stratum,
+      // Same deterministic scaling as the Obelisk puzzle: 3/4/5 glyphs by level,
       // each stepped exactly once. Odd counts shift half a spacing off the
       // sarcophagus so no glyph hides beneath it.
       const cryptSpread = 2.3;
@@ -2130,7 +2130,7 @@ export class TombGenerator {
         litTimer: 0,
       }));
 
-      // Every glyph lights exactly once — fixed count per stratum, shuffled order.
+      // Every glyph lights exactly once — fixed count per level, shuffled order.
       const sequence = glyphs.map((g) => g.index);
       for (let i = sequence.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
@@ -2614,7 +2614,7 @@ export class TombGenerator {
     }
 
     return {
-      stratum,
+      level,
       tileMap,
       rooms,
       shafts,
