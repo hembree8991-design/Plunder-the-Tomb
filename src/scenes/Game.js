@@ -1186,9 +1186,8 @@ export class Game {
         }
       }
 
-      // Dev-only test cheat: Shift+G grants 10,000g (auto-stripped from production builds)
+      // Test cheat: Shift+G grants 10,000g (enabled in all builds for live testing)
       if (
-        import.meta.env.DEV &&
         this.input.justPressed("KeyG") &&
         (this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight"))
       ) {
