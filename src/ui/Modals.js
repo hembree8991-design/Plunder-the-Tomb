@@ -1,4 +1,5 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
+import { ENEMY_DEFS } from "../entities/Scarab.js";
 import {
   SHOP_RARITY_WEIGHTS,
   isPassiveRarity,
@@ -32,6 +33,158 @@ function rarityLabel(rarity) {
   if (rarity === "gilded") return "★ RARE";
   return "COMMON";
 }
+
+// ==================== Compendium Data ====================
+
+const COMPENDIUM_TABS = [
+  { id: "bestiary", label: "Beasts" },
+  { id: "hazards", label: "Hazards" },
+  { id: "relics", label: "Relics" },
+  { id: "gear", label: "Gear & Upgrades" },
+  { id: "tombs", label: "Curses & Tombs" },
+];
+
+const COMPENDIUM_BESTIARY_GROUPS = [
+  { label: "Stratum 1 — Outer Sand", kinds: ["scarab", "mummy", "anubis", "scorpion", "elite_anubis"] },
+  { label: "Stratum 2 — Flooded Vaults", kinds: ["croc", "spearcroc", "snake", "toad", "damp_mummy", "elite_spearcroc"] },
+  {
+    label: "Stratum 3 — Noble Tombs",
+    kinds: ["painted_ushabti", "brazier_beetle", "bastet_dancer", "censer_mummy", "gilded_sphinx", "enhanced_bastet_dancer", "elite_gilded_sphinx"],
+  },
+];
+
+const COMPENDIUM_BESTIARY = {
+  scarab: {
+    name: "Tomb Scarab",
+    blurb: "A skittering husk that patrols in straight lines and charges the moment it spots you. Harmless alone, deadly in a swarm.",
+  },
+  mummy: {
+    name: "Tomb Mummy",
+    blurb: "A slow, bandaged bruiser with a long swing. Telegraph the swipe, step in, and punish the recovery.",
+  },
+  anubis: {
+    name: "Jackal of Anubis",
+    blurb: "An agile jackal-headed guardian with a fast lunge that hits for 2. Keep your distance or dodge-roll through it.",
+  },
+  scorpion: {
+    name: "Tomb Scorpion",
+    blurb: "Hangs back and fires stingers from across the room. Close the gap fast or strafe the bolts.",
+  },
+  elite_anubis: {
+    name: "Elite Jackal Guard",
+    blurb: "A towering elite guardian with 20 HP and brutal knockback. Elite Rooms stack it with the best Stratum 1 loot.",
+  },
+  croc: {
+    name: "Vault Crocodile",
+    blurb: "The fastest charger of the flooded stratum. Ambushes from the waterline — watch the shadows.",
+  },
+  spearcroc: {
+    name: "Spear-Croc",
+    blurb: "An armoured crocodile that thrusts a spear well beyond arm's reach. Too far to poke, too close to relax.",
+  },
+  snake: {
+    name: "Venom Serpent",
+    blurb: "Keeps its distance and spits venom bolts at range. Kill it early or fight it through cover.",
+  },
+  toad: {
+    name: "Damp Toad",
+    blurb: "Hops erratically to ruin your aim. Its touch inflicts Damp, stacking movement slow on your expedition.",
+  },
+  damp_mummy: {
+    name: "Damp Mummy",
+    blurb: "Soaked but tough (7 HP). Its swipes inflict Damp stacks that slow you to a crawl the longer you linger.",
+  },
+  elite_spearcroc: {
+    name: "Elite Spear-Croc",
+    blurb: "A 30-HP elite crocodile guarding Stratum 2's richest Elite Rooms. Bring the Shotgun Bore upgrades.",
+  },
+  painted_ushabti: {
+    name: "Painted Ushabti",
+    blurb: "A funerary figurine that stands perfectly still — until you come close. Then it wakes fast and hits fast.",
+  },
+  brazier_beetle: {
+    name: "Brazier Beetle",
+    blurb: "A living firebomb that explodes when it attacks and when it dies. Finish it with point-blank shotgun blasts from range.",
+  },
+  bastet_dancer: {
+    name: "Bastet Dancer",
+    blurb: "A cat-goddess acrobat that stalks, telegraphs with a flash, then pounces. Dodge the leap and punish the landing.",
+  },
+  censer_mummy: {
+    name: "Censer Mummy",
+    blurb: "Swings a burning censer — fiery melee blows that hit for 3. Never trade hits with it.",
+  },
+  gilded_sphinx: {
+    name: "Gilded Sphinx",
+    blurb: "A hybrid nightmare: solar fire-breath at range, raking claws up close. Fight it at the range you control.",
+  },
+  enhanced_bastet_dancer: {
+    name: "Enhanced Bastet Dancer",
+    blurb: "Perched in the ceiling rafters with zero leash. Drops on you the instant you claim a Cursed relic — then never stops chasing.",
+  },
+  elite_gilded_sphinx: {
+    name: "Elite Gilded Sphinx",
+    blurb: "A 40-HP elite sphinx — the toughest guardian in the pyramid. Full Shell Loops and Bore upgrades recommended.",
+  },
+};
+
+const COMPENDIUM_STALKER = {
+  name: "Curse Stalker",
+  stage: "Any Stratum",
+  blurb:
+    "The tomb's hidden countdown made flesh. When the dive timer runs out, the Stalker spawns and hunts you relentlessly. Stun it with a Magnesium Flare — or extract before it wakes.",
+};
+
+const COMPENDIUM_HAZARDS = [
+  {
+    icon: "🏹",
+    name: "Wall Arrow Trap",
+    stage: "Stratum 1+",
+    text: "Red-telegraphed pressure sensors trip volleys of arrows from the wall. Watch for the red glint before you step. The Brass Weight-Stone delays triggers by 0.25s; the Star-Chart Astrolabe shuts all traps off for 1s when they enter view.",
+  },
+  {
+    icon: "🌊",
+    name: "Wave Sluice Trap",
+    stage: "Stratum 2",
+    text: "Pressurised sluices fire wave-traps along the floor. Jump them — or eat the spray and lose your footing.",
+  },
+  {
+    icon: "💦",
+    name: "Gushing Water Pits",
+    stage: "Stratum 2",
+    text: "Flooded pits surge through the vaults. The Sandstone Wedge widens safe standing ledges by 1 tile; the Sluice-Master's Valve slows surge speed by 20%.",
+  },
+  {
+    icon: "🔥",
+    name: "Flame-Grates",
+    stage: "Stratum 3",
+    text: "Floor grates cycle: telegraph glow → flame burst → dormant window. The Bronze Counterweight stretches dormant windows by 0.3s. Looting a Rare-or-better relic re-ignites every nearby grate in alternating waves — run.",
+  },
+  {
+    icon: "⚔️",
+    name: "Bronze Pendulums",
+    stage: "Stratum 3",
+    text: "Swinging blades sweep the mid-air jump lanes. They snap free the moment a Mythic or Cursed relic is taken. The Bronze Counterweight slows them by 20%.",
+  },
+  {
+    icon: "🪦",
+    name: "Cursed Crypts",
+    stage: "All Strata",
+    text: "Sealed sarcophagi guarded by a Simon-Says trial: step onto the glyph tiles in the order they flash (6–8 steps, tightening window per stratum). Succeed and Royal-tier loot pours out; fail and an elite guardian unseals the gate.",
+  },
+  {
+    icon: "🏛️",
+    name: "Plinth Gauntlets",
+    stage: "Stratum 3",
+    text: "Three-Plinth vaults where grabbing loot escalates the tomb: Rare → enhanced Flame-Grates, Mythic → loose Pendulums, Cursed → everything at once plus a rafted Bastet-Dancer drop. Greed has a body count.",
+  },
+  {
+    icon: "⏳",
+    name: "The Stalker Timer",
+    stage: "All Strata",
+    text: "Every dive runs a hidden countdown that shrinks as your expedition grows. Let it hit zero and the Curse Stalker wakes. Sand-Dial of Thoth, Jackal's Warning Bell and Anubis's Incense Censer all buy extra seconds.",
+  },
+];
 
 function escapeAttr(str) {
   return String(str ?? "")
@@ -68,6 +221,7 @@ export class Modals {
   constructor(
     modalLayer,
     {
+      atlas,
       economy,
       inventory,
       playerStats,
@@ -87,6 +241,7 @@ export class Modals {
     },
   ) {
     this.modalLayer = modalLayer;
+    this.atlas = atlas || null;
     this.economy = economy;
     this.inventory = inventory;
     this.playerStats = playerStats;
@@ -115,6 +270,8 @@ export class Modals {
     this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
     this._sellSubTab = "identified";
     this._suppliesSubTab = "upgrades";
+    this._compTab = "bestiary";
+    this._compReturnTo = "title";
     this._invTab = "bag";
     this._invMode = "SURFACE";
     this._pedStoreFilter = "vault";
@@ -455,6 +612,8 @@ export class Modals {
       this.openOptions({ returnTo: this._returnTo || "menu" });
     } else if (this.activeType === "credits") {
       this.openCredits();
+    } else if (this.activeType === "compendium") {
+      this.openCompendium({ returnTo: this._compReturnTo });
     } else {
       return;
     }
@@ -644,6 +803,12 @@ export class Modals {
               focusKey: "title-start",
             })}
             ${scrollBtnHtml({
+              id: "title-compendium-btn",
+              img: "btn_scroll_blank.webp",
+              label: "COMPENDIUM",
+              focusKey: "title-compendium",
+            })}
+            ${scrollBtnHtml({
               id: "title-options-btn",
               img: "btn_options.webp",
               focusKey: "title-options",
@@ -697,6 +862,9 @@ export class Modals {
     });
     this.modalLayer.querySelector("#title-start-btn")?.addEventListener("click", () => {
       this.onStartNewGame?.();
+    });
+    this.modalLayer.querySelector("#title-compendium-btn")?.addEventListener("click", () => {
+      this.openCompendium({ returnTo: "title" });
     });
     this.modalLayer.querySelector("#title-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "title" });
@@ -941,6 +1109,330 @@ export class Modals {
     });
   }
 
+  // ==================== Expedition Compendium ====================
+
+  cycleCompendiumTab(delta) {
+    const tabs = COMPENDIUM_TABS.map((t) => t.id);
+    const idx = tabs.indexOf(this._compTab);
+    this._compTab = tabs[(idx + delta + tabs.length) % tabs.length];
+    this._focusedEl = null;
+    this._focusIndex = 0;
+    this.openCompendium({ returnTo: this._compReturnTo });
+  }
+
+  openCompendium({ returnTo = "title" } = {}) {
+    this._stopTitleSmoke();
+    this.activeType = "compendium";
+    this.locked = false;
+    this._compReturnTo = returnTo;
+    this._returnTo = returnTo;
+    this._openedFromMenu = false;
+    this._onFocusChanged = null;
+
+    const tabsHtml = `
+      <div class="sub-filter-bar">
+        <div class="modal-footer-row">
+          ${COMPENDIUM_TABS.map(
+            (t) => `
+              <button class="tab-btn btn-sm ${this._compTab === t.id ? "active" : ""}" data-comp-tab="${t.id}" data-focus-key="comp-tab-${t.id}" type="button">
+                ${t.label}
+              </button>`,
+          ).join("")}
+        </div>
+      </div>
+    `;
+
+    let tabBody = "";
+    if (this._compTab === "bestiary") {
+      tabBody = this._compendiumBestiaryHtml();
+    } else if (this._compTab === "hazards") {
+      tabBody = this._compendiumHazardsHtml();
+    } else if (this._compTab === "relics") {
+      tabBody = this._compendiumRelicsHtml();
+    } else if (this._compTab === "gear") {
+      tabBody = this._compendiumGearHtml();
+    } else {
+      tabBody = this._compendiumTombsHtml();
+    }
+
+    const backFromTitle = returnTo === "title";
+    this._showFrame(
+      "EXPEDITION COMPENDIUM",
+      "Field Notes — Beasts, Hazards, Relics & Gear",
+      `${tabsHtml}${tabBody}`,
+      `${iconBtnHtml({
+        id: "comp-back-btn",
+        img: "icon_back.webp",
+        title: "Back",
+        focusKey: "comp-back",
+      })}<button class="btn" id="modal-close-btn" type="button">Close [Esc / B]</button>`,
+      { keepTitleBackdrop: backFromTitle },
+    );
+
+    this.modalLayer.querySelector("#comp-back-btn")?.addEventListener("click", () => {
+      if (backFromTitle) {
+        this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+      } else {
+        this.onOpenMainMenu?.();
+      }
+    });
+    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelectorAll("[data-comp-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._compTab = btn.getAttribute("data-comp-tab");
+        this._focusedEl = null;
+        this._focusIndex = 0;
+        this.openCompendium({ returnTo });
+      });
+    });
+
+    this._paintCompendiumSprites();
+  }
+
+  _compendiumBestiaryHtml() {
+    const beastCard = (kind, stageLabel) => {
+      const info = COMPENDIUM_BESTIARY[kind];
+      const def = ENEMY_DEFS[kind];
+      if (!info || !def) return "";
+      const traits = [`<span class="badge">❤ ${def.hp} HP</span>`, `<span class="badge">⚔ ${def.damage} dmg</span>`];
+      if (def.ranged) traits.push(`<span class="badge">🏹 Ranged</span>`);
+      if (def.elite) traits.push(`<span class="badge badge-curse">ELITE</span>`);
+      if (def.enhanced) traits.push(`<span class="badge badge-curse">ENHANCED</span>`);
+      if (def.inflictsDamp) traits.push(`<span class="badge">💧 Inflicts Damp</span>`);
+      if (def.explodeOnDeath) traits.push(`<span class="badge">💥 Explodes</span>`);
+      if (def.pouncer) traits.push(`<span class="badge">Pouncer</span>`);
+      if (def.startsDormant) traits.push(`<span class="badge">Dormant Statue</span>`);
+      if (def.startsPerched) traits.push(`<span class="badge">Raider Perch</span>`);
+      if (def.hybridFireBreath) traits.push(`<span class="badge">🔥 Fire-Breath</span>`);
+      return `
+        <div class="shop-card compact-card">
+          <div class="compendium-beast">
+            <canvas class="compendium-portrait" data-sprite-sheet="${def.sheet}" width="126" height="92"></canvas>
+            <div style="flex:1;min-width:0;">
+              <div class="shop-title"><span>${info.name}</span> <span class="badge">${stageLabel}</span></div>
+              <div class="muted" style="font-size:11.5px;line-height:1.35;">${info.blurb}</div>
+              <div class="compendium-trait-row">${traits.join("")}</div>
+            </div>
+          </div>
+        </div>`;
+    };
+
+    const groupsHtml = COMPENDIUM_BESTIARY_GROUPS.map(
+      (g) => `
+        <h4 class="compendium-section-title">${g.label}</h4>
+        <div class="console-grid-2">${g.kinds.map((k) => beastCard(k, `Stratum ${g.label.match(/\d/)?.[0] || "?"}`)).join("")}</div>
+      `,
+    ).join("");
+
+    return `
+      ${groupsHtml}
+      <h4 class="compendium-section-title">Any Stratum</h4>
+      <div class="console-grid-2">
+        <div class="shop-card compact-card">
+          <div class="compendium-beast">
+            <div class="compendium-portrait compendium-portrait-icon">👁</div>
+            <div style="flex:1;min-width:0;">
+              <div class="shop-title"><span>${COMPENDIUM_STALKER.name}</span> <span class="badge">${COMPENDIUM_STALKER.stage}</span></div>
+              <div class="muted" style="font-size:11.5px;line-height:1.35;">${COMPENDIUM_STALKER.blurb}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  _compendiumHazardsHtml() {
+    return `
+      <div class="console-grid-2">
+        ${COMPENDIUM_HAZARDS.map(
+          (h) => `
+            <div class="shop-card compact-card">
+              <div class="shop-title"><span>${h.icon} ${h.name}</span> <span class="badge">${h.stage}</span></div>
+              <div class="muted" style="font-size:11.5px;line-height:1.35;">${h.text}</div>
+            </div>`,
+        ).join("")}
+      </div>
+    `;
+  }
+
+  _compendiumRelicsHtml() {
+    const data = this.inventory.relicsData || {};
+    const relics = data.relics || [];
+    const conditions = (data.conditions || [])
+      .map((c) => `${c.label} ×${c.mult}`)
+      .join(" • ");
+    const rows = relics
+      .map((r) => {
+        const rowCls =
+          r.rarity === "mythic"
+            ? "mythic-row"
+            : r.rarity === "royal"
+              ? "royal-row"
+              : r.rarity === "gilded"
+                ? "gilded-row"
+                : "";
+        const curseTag = r.cursedEligible ? ` <span class="badge badge-curse">☠ Curse-Eligible</span>` : "";
+        return `
+          <div class="vault-row compact-row ${rowCls}">
+            ${getRelicIconSvg(r.id, { state: "revealed", size: 28 })}
+            <div class="vault-info">
+              <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • Stratum ${r.stratum} • ${r.baseGold}g</span>${curseTag}</div>
+              <div class="muted" style="font-size:11px;">${r.category} — ${r.boostLabel}</div>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <div class="shop-meta-bar">
+        <div>Relic condition multiplies sale value: ${conditions}. Cursed relics sell for a premium — if you survive the Exorcist.</div>
+      </div>
+      <div class="compendium-list">${rows}</div>
+    `;
+  }
+
+  _compendiumGearHtml() {
+    const gear = this.inventory.gearData || {};
+    const consumables = Object.values(gear.consumables || {})
+      .map(
+        (c) => `
+          <div class="shop-card compact-card">
+            <div class="shop-title"><span>${c.name}</span> <span class="badge">${c.cost}g • max ${c.max}</span></div>
+            <div class="muted" style="font-size:11.5px;">${c.description}</div>
+          </div>`,
+      )
+      .join("");
+
+    const upgrades = (gear.upgrades || [])
+      .map(
+        (u) => `
+          <div class="shop-card compact-card">
+            <div class="shop-title"><span>${u.name}</span> <span class="badge">${u.tiers.length} tiers</span></div>
+            ${u.tiers
+              .map(
+                (t) =>
+                  `<div class="muted" style="font-size:11px;line-height:1.4;">Tier ${t.tier}: <b>${t.name}</b> (${t.cost}g) — ${t.description}</div>`,
+              )
+              .join("")}
+          </div>`,
+      )
+      .join("");
+
+    const slotOrder = ["boots", "grapple", "pickaxe", "flares", "satchel"];
+    const kineticBySlot = slotOrder
+      .map((slot) => {
+        const items = (gear.kineticGear || []).filter((g) => g.slot === slot);
+        if (!items.length) return "";
+        const rows = items
+          .map((g) => {
+            const tierCls = `badge-tier-${g.tier.toLowerCase()}`;
+            return `
+              <div class="vault-row compact-row">
+                <div class="vault-info">
+                  <div><b>${g.name}</b> <span class="badge ${tierCls}">${g.tier}</span> <span class="badge">${g.cost}g</span></div>
+                  <div class="muted" style="font-size:11px;">${g.description}</div>
+                </div>
+              </div>`;
+          })
+          .join("");
+        return `
+          <h4 class="compendium-section-title">${SLOT_ICONS[slot] || "⚙"} ${SLOT_LABELS[slot] || slot} (${items.length})</h4>
+          <div class="compendium-list">${rows}</div>`;
+      })
+      .join("");
+
+    return `
+      <h4 class="compendium-section-title">Supplies — Expedition Outfitter</h4>
+      <div class="console-grid-2">${consHtml}</div>
+      <h4 class="compendium-section-title">Core Upgrades — Expedition Outfitter</h4>
+      <div class="console-grid-3">${upgrades}</div>
+      <h4 class="compendium-section-title">Kinetic Gear — Rotating Market Stock</h4>
+      <div class="muted" style="font-size:11.5px;margin-bottom:6px;">Fine / Masterwork / Legendary pieces rotate through the Town Market (restock every 2–5 runs). Equip owned gear anytime in Inventory.</div>
+      ${kineticBySlot}
+    `;
+  }
+
+  _compendiumTombsHtml() {
+    const data = this.inventory.relicsData || {};
+    const curses = (data.curses || [])
+      .map(
+        (c) => `
+          <div class="shop-card compact-card curse-row">
+            <div class="shop-title"><span>☠ ${c.name}</span> <span class="badge badge-curse">${c.severity}</span></div>
+            <div class="muted" style="font-size:11.5px;line-height:1.35;">${c.description}</div>
+          </div>`,
+      )
+      .join("");
+
+    const strata = (this.inventory.strataData?.strata || [])
+      .map((s) => {
+        const cursePct = Math.round((s.curseChance || 0) * 100);
+        const req = s.requiredStationName
+          ? `Unlock: <b>${s.unlockGold}g</b> + ${s.requiredStationName}`
+          : `Starting Bracket`;
+        return `
+          <div class="shop-card compact-card">
+            <div class="shop-title"><span>${s.name}</span> <span class="badge">☠ ${cursePct}% curse risk</span></div>
+            <div class="muted" style="font-size:11px;">${req}</div>
+            <div class="muted" style="font-size:11.5px;line-height:1.35;">${s.description}</div>
+            ${s.tileConfig?.summary ? `<div class="muted" style="font-size:11px;">Tiles: ${s.tileConfig.summary}</div>` : ""}
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <h4 class="compendium-section-title">Relic Curses</h4>
+      <div class="console-grid-3">${curses}</div>
+      <h4 class="compendium-section-title">The Three Strata</h4>
+      <div class="console-grid-3">${strata}</div>
+    `;
+  }
+
+  _paintCompendiumSprites() {
+    const canvases = Array.from(
+      this.modalLayer.querySelectorAll("canvas[data-sprite-sheet]"),
+    ).filter((cv) => cv.dataset.spriteDone !== "1");
+    if (!canvases.length) return;
+
+    const paint = () => {
+      let allDone = true;
+      for (const cv of canvases) {
+        const sheetName = cv.getAttribute("data-sprite-sheet");
+        const entry = this.atlas?.sheets?.[sheetName];
+        if (!entry || !entry.imgLoaded || !entry.manifest) {
+          allDone = false;
+          continue;
+        }
+        const m = entry.manifest;
+        const clip = m.clips?.walk || Object.values(m.clips || {})[0];
+        const frameIdx = clip ? clip.start : 0;
+        const col = frameIdx % m.cols;
+        const row = Math.floor(frameIdx / m.cols);
+        const ctx = cv.getContext("2d");
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        const scale = Math.min(cv.width / m.cellW, cv.height / m.cellH);
+        const dw = m.cellW * scale;
+        const dh = m.cellH * scale;
+        ctx.drawImage(
+          entry.img,
+          col * m.cellW,
+          row * m.cellH,
+          m.cellW,
+          m.cellH,
+          (cv.width - dw) / 2,
+          (cv.height - dh) / 2,
+          dw,
+          dh,
+        );
+        cv.dataset.spriteDone = "1";
+      }
+      if (!allDone && this.activeType === "compendium") {
+        setTimeout(() => this._paintCompendiumSprites(), 250);
+      }
+    };
+    paint();
+  }
+
   // ==================== Consolidated In-Game Pause Menu ====================
 
   openMainMenu({ mode, player, divesCompleted }) {
@@ -993,6 +1485,12 @@ export class Modals {
           img: "btn_scroll_blank.webp",
           label: "INVENTORY",
           focusKey: "menu-inv",
+        })}
+        ${scrollBtnHtml({
+          id: "menu-compendium-btn",
+          img: "btn_scroll_blank.webp",
+          label: "COMPENDIUM",
+          focusKey: "menu-compendium",
         })}
         ${scrollBtnHtml({
           id: "menu-options-btn",
@@ -1056,6 +1554,9 @@ export class Modals {
       this.openInventory({ mode });
       this._openedFromMenu = true;
       this._returnTo = "menu";
+    });
+    this.modalLayer.querySelector("#menu-compendium-btn")?.addEventListener("click", () => {
+      this.openCompendium({ returnTo: "menu" });
     });
     this.modalLayer.querySelector("#menu-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "menu" });

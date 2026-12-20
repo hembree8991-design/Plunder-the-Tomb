@@ -122,6 +122,7 @@ export class Game {
     this._hasStartedExpedition = false;
 
     this.modals = new Modals(modalLayer, {
+      atlas: this.atlas,
       economy: this.economy,
       inventory: this.inventory,
       playerStats: this.playerStats,
@@ -1120,6 +1121,17 @@ export class Game {
       }
       if (this.input.gpJustPressed("attack")) {
         this.modals.clickBySelector("#sell-all-common");
+        return;
+      }
+    }
+
+    if (this.modals.activeType === "compendium") {
+      if (this.input.gpJustPressed("tabPrev")) {
+        this.modals.cycleCompendiumTab(-1);
+        return;
+      }
+      if (this.input.gpJustPressed("tabNext")) {
+        this.modals.cycleCompendiumTab(1);
         return;
       }
     }

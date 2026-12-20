@@ -400,6 +400,8 @@ body,
   max-height: min(92vh, 660px);
   display: flex;
   flex-direction: column;
+  position: relative;
+  z-index: 1;
   background: linear-gradient(180deg, var(--mahogany) 0%, #341910 100%);
   border: 3px solid var(--gold);
   border-radius: 14px;
@@ -880,6 +882,58 @@ body,
 .badge-tier-legendary {
   background: rgba(242, 201, 76, 0.28);
   color: var(--gold);
+}
+
+/* Expedition Compendium */
+.compendium-section-title {
+  font-family: Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+  margin: 12px 0 6px;
+  letter-spacing: 0.04em;
+}
+
+.compendium-section-title:first-child {
+  margin-top: 2px;
+}
+
+.compendium-beast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.compendium-portrait {
+  flex: 0 0 auto;
+  width: 126px;
+  height: 92px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(212, 180, 131, 0.3);
+  background:
+    radial-gradient(ellipse at 50% 85%, rgba(212, 175, 55, 0.14), transparent 65%),
+    rgba(0, 0, 0, 0.4);
+  image-rendering: pixelated;
+}
+
+.compendium-portrait-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 42px;
+}
+
+.compendium-trait-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.compendium-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .gear-slot-heading {
