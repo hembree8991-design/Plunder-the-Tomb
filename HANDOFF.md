@@ -32,7 +32,7 @@
 - `.github/workflows/deploy.yml` — GitHub Pages `build` → `deploy` workflow
 
 ## 5. Implemented MVP Scope
-- **Single Currency:** Gold only (starts at `60g`).
+- **Single Currency:** Gold only (starts at `10000g` for testing — designed value is `60g`, see Known Gotchas).
 - **Surface Hub (Daytime, Continuous 2D Side-Scroll):**
   - **Static Desert Backdrop & Layered Floor:** Uses the warm desert `town_background.webp` (`1920×1080`) locked statically in screen space (and keeps the Surface Hub camera vertically steady so jumping/walking never shifts the backdrop or ground) while golden dunes fill behind the Compound, Pyramid, and Cairo Market (with camp props `prop_tent`, `prop_supply_sacks`, `prop_surveyor`, `prop_wheelbarrow`, `prop_sifter` seated flush on the ground via `sinkY`, contact shadows, and ground-line clipping, and `market` clipped flush). Top walkable strip uses the wavy `sand.webp` texture, backed beneath by dark, high-contrast, dense non-wavy mineral sand strata.
   - **Clean Sign-Free Skyline:** Static surface signposts and structure/stall name badges were removed in favor of `[E]`/`[Y]` proximity hover prompts, while live in-world status indicators (station progress bars, physical dirty/parcel/curse stacks, worker NPCs, transit orbs, floating relic reveals, cabinet drawer pips, `+N MORE`, milestone-locked shutter) communicate everything diegetically without modal menus.
@@ -122,7 +122,7 @@
   - `remove_green.py`
 
 ## 7. Known Gotchas & Decisions
-- **Shift+G Gold Cheat (Live):** Press `Shift+G` anywhere (surface, dive, or with a modal open) to grant `+10,000g` (coin sfx + `TEST CHEAT` toast) for testing purchases like Shell Loops. Enabled in **all builds including production**, so it works on the GitHub Pages live site too — repo is public, so visitors can use it as well (harmless in single-player).
+- **Testing Starting Gold (temporary):** `Game.js` initializes `new Economy(10000)` instead of the designed `60` so Shell Loops & other purchases can be tested immediately on the live site. Revert to `new Economy(60)` when playtesting is done.
 - **GitHub Pages 2-Job Workflow:** `.github/workflows/deploy.yml` must keep `build` and `deploy` (`needs: build`) as **separate jobs**. Putting `upload-pages-artifact` and `deploy-pages` in one job caused artifact metadata timing errors on initial runs and duplicate-artifact failures on reruns.
 - **Relative Base Path:** `vite.config.js` uses `base: "./"` and `SpriteAtlas.js` uses `import.meta.env?.BASE_URL || "./"` so assets resolve both locally and under `/Plunder-the-Tomb/` on GitHub Pages.
 - **Local Git Config:** Local `.git/config` already has the repo author configured and tracks `origin/main`.

@@ -68,7 +68,7 @@ export class Game {
         if (this.hud) this._syncHud();
       },
     });
-    this.economy = new Economy(60);
+    this.economy = new Economy(10000);
     this.inventory = new Inventory(relicsData, gearData, strataData);
     this.playerStats = new PlayerStats(gearData);
     this.diveTimer = new DiveTimer();
@@ -1184,20 +1184,6 @@ export class Game {
         if (this.modals.isOpen()) {
           this.modals.refreshCurrentView();
         }
-      }
-
-      // Test cheat: Shift+G grants 10,000g (enabled in all builds for live testing)
-      if (
-        this.input.justPressed("KeyG") &&
-        (this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight"))
-      ) {
-        this.economy.earn(10000);
-        this.sound.coin();
-        this.hud.toast("TEST CHEAT: +10,000g!", "good", 2600);
-        if (this.modals.isOpen()) {
-          this.modals.refreshCurrentView();
-        }
-        this._syncHud();
       }
 
       if (this.modals.isOpen()) {
