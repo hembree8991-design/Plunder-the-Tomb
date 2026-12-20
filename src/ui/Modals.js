@@ -536,11 +536,23 @@ export class Modals {
 
     // Otherwise nudge the nearest scrollable container if there is remaining padding/content
     if (dir === "down" || dir === "up") {
-      const scroller = cur.closest(".modal-body, .pedestal-pane-scroll, .inv-scroll-body");
-      if (scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
-        scroller.scrollBy({ top: dir === "down" ? 90 : -90, behavior: "smooth" });
+      const scroller = this._findModalScroller(cur);
+      if (scroller) {
+        scroller.scrollBy({ top: dir === "down" ? 96 : -96, behavior: "smooth" });
       }
     }
+  }
+
+  // Finds the scroll container to nudge when focus can't move further in a
+  // direction. Works even when the focused element (header/footer buttons)
+  // lives outside the scrollable body, so hold-down keeps scrolling the page.
+  _findModalScroller(el) {
+    const direct = el.closest?.(".modal-body, .pedestal-pane-scroll, .inv-scroll-body");
+    if (direct && direct.scrollHeight > direct.clientHeight + 2) return direct;
+    const candidates = Array.from(
+      this.modalLayer.querySelectorAll(".modal-body, .pedestal-pane-scroll, .inv-scroll-body"),
+    ).filter((n) => n.scrollHeight > n.clientHeight + 2);
+    return candidates[0] || null;
   }
 
   activateFocused() {
@@ -1865,6 +1877,48 @@ export class Modals {
         (stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100,
       );
 
+      const chestSlotOrder = ["boots", "grapple", "pickaxe", "flares", "satchel"];
+      const ownedGearDefs = inv
+        .getKineticGearList()
+        .filter((g) => inv.ownedGear.has(g.id))
+        .sort(
+          (a, b) =>
+            chestSlotOrder.indexOf(a.slot) - chestSlotOrder.indexOf(b.slot) ||
+            b.cost - a.cost,
+        );
+      const chestHtml =
+        ownedGearDefs.length === 0
+          ? `<div class="empty-state"><p class="muted">No gear owned yet — Kinetic Gear is sold at the Expedition Outfitter. Anything you buy or swap out is kept here automatically and can be resold to the Antiquities Buyer.</p></div>`
+          : `<div class="vault-list">${ownedGearDefs
+              .map((g) => {
+                const equipped = inv.equippedGear[g.slot] === g.id;
+                const tierCls = `badge-tier-${g.tier.toLowerCase()}`;
+                const inWares = inv.wares.has(g.id);
+                return `
+                  <div class="vault-row compact-row">
+                    <div class="vault-info">
+                      <div><b>${g.name}</b> <span class="badge ${tierCls}">${g.tier}</span> <span class="badge">${SLOT_ICONS[g.slot] || "⚙"} ${SLOT_LABELS[g.slot] || g.slot}</span>${equipped ? ` <span class="badge-gold">EQUIPPED</span>` : ""}</div>
+                      <div class="muted" style="font-size:11px;">${g.description}</div>
+                    </div>
+                    <div class="vault-actions">
+                      ${
+                        !equipped
+                          ? `<button class="btn btn-sm" data-chest-equip="${g.slot}:${g.id}" data-focus-key="inv-chest-equip-${g.id}" ${canSwap ? "" : "disabled"} type="button">${canSwap ? "Equip" : "Surface only"}</button>`
+                          : ""
+                      }
+                      <button class="btn btn-sm ${inWares ? "btn-gold" : ""}" data-chest-ware="${g.id}" data-focus-key="inv-chest-ware-${g.id}" type="button">${inWares ? "In Wares ✓" : "Add to Wares"}</button>
+                    </div>
+                  </div>`;
+              })
+              .join("")}</div>`;
+
+      const chestSection = `
+        <div class="inv-section">
+          <h4 class="inv-section-title">Gear Chest (${ownedGearDefs.length} owned) — everything you own, kept for resale</h4>
+          ${chestHtml}
+        </div>
+      `;
+
       tabBody = `
         <div class="inv-stat-strip">
           <span>❤ <b>${stats.maxHp}</b> HP</span>
@@ -1882,6 +1936,7 @@ export class Modals {
               ? `<div class="inv-section"><h4 class="inv-section-title">Core Upgrades</h4><div class="inv-core-row">${corePills}</div></div>`
               : ""
           }
+          ${chestSection}
           ${mountedHtml}
         </div>
       `;
@@ -1974,6 +2029,27 @@ export class Modals {
           this._renderInventory();
           this.onStateChange?.();
         }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-chest-equip]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (this._invMode !== "SURFACE") return;
+        const [slot, id] = btn.getAttribute("data-chest-equip").split(":");
+        if (inv.equipKineticGear(slot, id)) {
+          this.sound.pickup?.();
+          this._renderInventory();
+          this.onStateChange?.();
+        }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-chest-ware]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-chest-ware");
+        const nowInWares = inv.toggleWare(id);
+        if (nowInWares) this.sound.pickup?.();
+        else this.sound.click?.();
+        this._renderInventory();
+        this.onStateChange?.();
       });
     });
   }
@@ -2298,14 +2374,20 @@ export class Modals {
       }
 
       const activeList = this._sellSubTab === "unidentified" ? unidItems : items;
+      const wareDefs = this.inventory.getWaresGearDefs();
+      const waresTotal = this.inventory.getWaresTotal();
       const bulkBtn =
-        this._sellSubTab === "unidentified"
-          ? unidItems.length > 0
-            ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
+        this._sellSubTab === "wares"
+          ? wareDefs.length > 0
+            ? `<button class="btn btn-gold btn-sm" id="sell-all-wares" type="button">Sell All Wares (+${waresTotal}g)</button>`
             : ""
-          : commonCount > 1
-            ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell Common (${commonCount})</button>`
-            : "";
+          : this._sellSubTab === "unidentified"
+            ? unidItems.length > 0
+              ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
+              : ""
+            : commonCount > 1
+              ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell Common (${commonCount})</button>`
+              : "";
 
       const subBar = `
         <div class="sub-filter-bar">
@@ -2316,13 +2398,64 @@ export class Modals {
             <button class="tab-btn btn-sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
               Unidentified (${unidItems.length})
             </button>
+            <button class="tab-btn btn-sm ${this._sellSubTab === "wares" ? "active" : ""}" data-sell-subtab="wares" type="button">
+              Wares (${wareDefs.length})
+            </button>
             ${bulkBtn}
           </div>
         </div>
       `;
 
       let gridHtml = "";
-      if (activeList.length === 0) {
+      if (this._sellSubTab === "wares") {
+        const ownedAll = this.inventory
+          .getKineticGearList()
+          .filter((g) => this.inventory.ownedGear.has(g.id))
+          .sort((a, b) => Number(wareDefs.includes(b)) - Number(wareDefs.includes(a)) || b.cost - a.cost);
+        const wareRows = wareDefs
+          .map((g) => {
+            const val = this.inventory.getKineticGearSellValue(g);
+            return `
+            <div class="vault-row compact-row">
+              <div class="vault-info">
+                <div><b>${g.name}</b> <span class="badge badge-tier-${g.tier.toLowerCase()}">${g.tier}</span> <span class="badge">${SLOT_ICONS[g.slot] || "⚙"} ${SLOT_LABELS[g.slot] || g.slot}</span></div>
+                <div class="muted" style="font-size:11px;">${g.description}</div>
+              </div>
+              <div class="vault-actions">
+                <button class="btn btn-sm" data-ware-remove="${g.id}" type="button">Remove</button>
+                <button class="btn btn-gold btn-sm" data-ware-sell="${g.id}" type="button">+${val}g</button>
+              </div>
+            </div>`;
+          })
+          .join("");
+        const addable = ownedAll.filter((g) => !this.inventory.wares.has(g.id));
+        const addRows =
+          addable.length === 0
+            ? ""
+            : `<div class="inv-section"><h4 class="inv-section-title">Add owned gear to wares</h4><div class="console-grid-2">${addable
+                .map(
+                  (g) => `
+                  <div class="vault-row compact-row">
+                    <div class="vault-info">
+                      <div><b>${g.name}</b> <span class="badge badge-tier-${g.tier.toLowerCase()}">${g.tier}</span>${
+                        this.inventory.equippedGear[g.slot] === g.id
+                          ? ' <span class="badge-gold">EQUIPPED</span>'
+                          : ""
+                      }</div>
+                      <div class="muted" style="font-size:11px;">${g.description}</div>
+                    </div>
+                    <button class="btn btn-sm" data-ware-add="${g.id}" type="button">Add to Wares</button>
+                  </div>`,
+                )
+                .join("")}</div></div>`;
+        gridHtml =
+          wareDefs.length === 0 && ownedAll.length === 0
+            ? `<div class="empty-state"><p>No gear owned yet.</p><p class="muted">Buy Kinetic Gear at the Expedition Outfitter, then queue it here for bulk sale.</p></div>`
+            : `<div class="console-grid-2">${
+                wareRows ||
+                `<div class="empty-state"><p>No wares queued.</p><p class="muted">Add gear from your Gear Chest (Inventory → GEAR) or from the list below.</p></div>`
+              }</div>${addRows}`;
+      } else if (activeList.length === 0) {
         gridHtml = `<div class="empty-state"><p>${
           this._sellSubTab === "unidentified"
             ? "No cleaned unidentified relics waiting."
@@ -2593,6 +2726,50 @@ export class Modals {
       this._renderMarket();
       this.onStateChange?.();
     });
+    this.modalLayer.querySelectorAll("[data-ware-add]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-ware-add");
+        if (this.inventory.toggleWare(id)) this.sound.pickup?.();
+        this._renderMarket();
+        this.onStateChange?.();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-ware-remove]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-ware-remove");
+        if (this.inventory.toggleWare(id)) this.sound.pickup?.();
+        this._renderMarket();
+        this.onStateChange?.();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-ware-sell]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-ware-sell");
+        const res = this.inventory.sellKineticGear(id, this.economy);
+        if (res.ok) {
+          this.sound.coin();
+          this.hud.toast(`Sold ${res.def?.name || "gear"} for ${res.gold}g`, "good");
+          this._renderMarket();
+          this.onStateChange?.();
+        } else {
+          this.sound.error();
+        }
+      });
+    });
+    this.modalLayer.querySelector("#sell-all-wares")?.addEventListener("click", () => {
+      const res = this.inventory.sellAllWares(this.economy);
+      if (res.count > 0) {
+        this.sound.coin();
+        this.hud.toast(
+          `Sold ${res.count} wares item${res.count > 1 ? "s" : ""} for ${res.gold}g`,
+          "good",
+        );
+        this._renderMarket();
+        this.onStateChange?.();
+      } else {
+        this.sound.error();
+      }
+    });
     this.modalLayer.querySelectorAll("[data-buy-cons]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-cons");
@@ -2626,7 +2803,15 @@ export class Modals {
         const res = this.inventory.buyKineticGear(id, this.economy);
         if (res.ok) {
           this.sound.revealGilded();
-          this.hud.toast(`Purchased & equipped ${res.def.name}!`, "good");
+          const replaced = res.replacedId
+            ? this.inventory.getKineticGearDef(res.replacedId)
+            : null;
+          this.hud.toast(
+            replaced
+              ? `Purchased & equipped ${res.def.name} — kept your ${replaced.name} in the Gear Chest (resellable)!`
+              : `Purchased & equipped ${res.def.name} — stored in your Gear Chest!`,
+            "good",
+          );
           this._renderMarket();
           this.onStateChange?.();
         } else {

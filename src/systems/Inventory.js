@@ -10,6 +10,7 @@ export const SHOP_MIN_REFRESH_RUNS = 2;
 export const SHOP_MAX_REFRESH_RUNS = 5;
 export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
 const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
+export const GEAR_SELL_RATIO = 0.5;
 
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
@@ -65,6 +66,7 @@ export class Inventory {
     };
     this.ownedUpgrades = {};
     this.ownedGear = new Set();
+    this.wares = new Set(); // kinetic gear ids queued for bulk sale at the buyer
     this.equippedGear = {
       boots: null,
       grapple: null,
@@ -975,9 +977,13 @@ export class Inventory {
     }
     const price = this.getKineticGearCost(def);
     if (!economy.spend(price)) return { ok: false, reason: "gold", def, cost: price };
+    const replacedId =
+      this.equippedGear[def.slot] && this.equippedGear[def.slot] !== id
+        ? this.equippedGear[def.slot]
+        : null;
     this.ownedGear.add(id);
     this.equippedGear[def.slot] = def.id;
-    return { ok: true, def, cost: price };
+    return { ok: true, def, cost: price, replacedId };
   }
 
   equipKineticGear(slot, id) {
@@ -992,5 +998,56 @@ export class Inventory {
     if (!def || def.slot !== slot || !this.ownedGear.has(id)) return false;
     this.equippedGear[slot] = id;
     return true;
+  }
+
+  getKineticGearSellValue(def) {
+    return Math.max(5, Math.round((def?.cost || 0) * GEAR_SELL_RATIO));
+  }
+
+  // Selling any owned gear (equipped or not) — equipped pieces are
+  // automatically unequipped first.
+  sellKineticGear(id, economy) {
+    if (!this.ownedGear.has(id)) return { ok: false, gold: 0, def: null };
+    const def = this.getKineticGearDef(id);
+    this.ownedGear.delete(id);
+    for (const slot of Object.keys(this.equippedGear)) {
+      if (this.equippedGear[slot] === id) this.equippedGear[slot] = null;
+    }
+    this.wares.delete(id);
+    const gold = this.getKineticGearSellValue(def);
+    economy.earn(gold);
+    return { ok: true, gold, def };
+  }
+
+  toggleWare(id) {
+    if (!this.ownedGear.has(id)) return false;
+    if (this.wares.has(id)) this.wares.delete(id);
+    else this.wares.add(id);
+    return this.wares.has(id);
+  }
+
+  getWaresGearDefs() {
+    return [...this.wares]
+      .map((id) => this.getKineticGearDef(id))
+      .filter((g) => g && this.ownedGear.has(g.id));
+  }
+
+  getWaresTotal() {
+    return this.getWaresGearDefs().reduce(
+      (sum, g) => sum + this.getKineticGearSellValue(g),
+      0,
+    );
+  }
+
+  sellAllWares(economy) {
+    const defs = this.getWaresGearDefs();
+    if (defs.length === 0) return { count: 0, gold: 0 };
+    let gold = 0;
+    for (const def of defs) {
+      const res = this.sellKineticGear(def.id, economy);
+      if (res.ok) gold += res.gold;
+    }
+    this.wares.clear();
+    return { count: defs.length, gold };
   }
 }
