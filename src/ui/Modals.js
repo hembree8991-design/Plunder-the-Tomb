@@ -170,7 +170,7 @@ const COMPENDIUM_HAZARDS = [
     icon: "🪦",
     name: "Cursed Crypts",
     stage: "All Levels",
-    text: "Sealed sarcophagi guarded by a Simon-Says trial: step onto the glyph tiles in the order they flash (6–8 steps, tightening window per level). Succeed and Royal-tier loot pours out; fail and an elite guardian unseals the gate.",
+    text: "Sealed sarcophagi guarded by a Simon-Says trial: step onto the glyph tiles in the order they flash (6–8 steps, tightening window per level). Succeed and MAX SPEED ignites as Royal-tier loot pours out; fail and an elite guardian unseals the gate (it drops loot, but no momentum).",
   },
   {
     icon: "🏛️",

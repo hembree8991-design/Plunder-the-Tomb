@@ -42,6 +42,10 @@ export class Game {
   constructor({ canvas, hudLayer, modalLayer, toastLayer, fadeLayer }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
+    // Dev-only debug handle: `__pttGame.player.addMomentum(1)` etc. in console
+    if (import.meta.env?.DEV && typeof window !== "undefined") {
+      window.__pttGame = this;
+    }
     this.fadeLayer = fadeLayer;
     this._needsInitialRender = true;
     this._statsCache = { key: "", value: null };
@@ -469,12 +473,18 @@ export class Game {
     return 0.03;
   }
 
-  _awardMomentum(pct, sourceLabel = null) {
-    if (this.mode !== "TOMB" || !pct || pct <= 0) return;
+  _awardMomentum(pct, sourceLabel = null, { toCap = false } = {}) {
+    if (this.mode !== "TOMB") return;
     const stats = this._getCurrentStats();
-    const res = this.player.addMomentum(pct, stats.uncappedMomentum);
+    // toCap fills momentum straight to the 85% cap, latching the max-speed
+    // overdrive (rainbow burst + permanent +10%) instead of a flat gain.
+    const fillToCap =
+      toCap && !stats.uncappedMomentum && !this.player.maxSpeedActive;
+    const amount = fillToCap ? 0.85 : pct;
+    if (!amount || amount <= 0) return;
+    const res = this.player.addMomentum(amount, stats.uncappedMomentum);
     if (res.added <= 0) return;
-    this.sound.speedBoost();
+    if (!res.hitMaxSpeed) this.sound.speedBoost();
     const pctInt = Math.round(res.added * 100);
     this.shockwaves.push({
       x: this.player.cx,
@@ -493,15 +503,19 @@ export class Game {
       0.28,
       2.6,
     );
-    this.particles.floatText(
-      this.player.x,
-      this.player.top - 16,
-      sourceLabel ? `⚡ +${pctInt}% ${sourceLabel}` : `⚡ +${pctInt}% SPD`,
-      PALETTE.gold,
-    );
+    if (!fillToCap) {
+      this.particles.floatText(
+        this.player.x,
+        this.player.top - 16,
+        sourceLabel ? `⚡ +${pctInt}% ${sourceLabel}` : `⚡ +${pctInt}% SPD`,
+        PALETTE.gold,
+      );
+    }
     if (res.hitMaxSpeed) {
-      // Momentum cap reached — rainbow burst + permanent +10% until damaged
-      this.sound.tombUnlock?.();
+      // Momentum cap reached — speed-boost whoosh + rainbow burst + permanent
+      // +10% until damaged. The speed_boost SFX is the max-speed cue here, so
+      // it is intentionally the only sound played on this award.
+      this.sound.speedBoost();
       this.camera.shake(3, 0.18);
       this.particles.floatText(
         this.player.x,
@@ -518,7 +532,10 @@ export class Game {
     this.sound.enemyDie(s?.kind, s?.isElite);
     if (this.mode === "TOMB") {
       this.diveKills += 1;
-      this._awardMomentum(this._getEnemyMomentumGain(s));
+      // Failed-trial guardians give loot & gold but no momentum.
+      if (!s.tombGuardian) {
+        this._awardMomentum(this._getEnemyMomentumGain(s));
+      }
     }
     const burstColor = s.isElite
       ? PALETTE.gold
@@ -3832,6 +3849,9 @@ export class Game {
       guardianKind,
     );
     this.scarabs.push(elite);
+    // Guardians unleashed by a failed trial award no momentum — max speed is
+    // earned by solving the puzzle, not by killing the elite afterwards.
+    elite.tombGuardian = true;
     lt.guardian = elite;
 
     if (reason === "wrong_tile" && wrongGlyph) {
@@ -3928,7 +3948,8 @@ export class Game {
           lt.lastSteppedIndex = -1;
           this.sound.tombUnlock();
           this.camera.shake(7, 0.3);
-          this._awardMomentum(0.15, "TOMB");
+          // Solving the trial fills momentum to the cap — instant max speed.
+          this._awardMomentum(0.15, "TOMB", { toCap: true });
           const levelId = this._getCurrentLevelId();
           const r1 = this.inventory.rollRandomLoot(levelId, {
             minRarity: "royal",
@@ -3952,7 +3973,9 @@ export class Game {
             4,
           );
           this.hud.toast(
-            "Curse broken! Two ancient relics rise from the sarcophagus!",
+            this.player.maxSpeedActive
+              ? "Curse broken! MAX SPEED! Two ancient relics rise from the sarcophagus!"
+              : "Curse broken! Two ancient relics rise from the sarcophagus!",
             "good",
             3600,
           );

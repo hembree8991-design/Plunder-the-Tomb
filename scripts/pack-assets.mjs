@@ -2564,7 +2564,9 @@ async function packMaxSpeedSheet(srcPath, outDir) {
     anchorY: cellH / 2,
     bodyHeight: Number(scaledH.toFixed(2)),
     clips: {
-      burst: { start: 0, count: stats.length, fps: 22, loop: "once" },
+      // Loops forever: the max-speed aura cycles the rainbow frames around
+      // the player for as long as the momentum cap is latched.
+      burst: { start: 0, count: stats.length, fps: 22, loop: "loop" },
     },
   };
   fs.writeFileSync(path.join(outDir, "max_speed.json"), JSON.stringify(manifest, null, 2));

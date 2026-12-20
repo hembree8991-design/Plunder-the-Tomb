@@ -15,7 +15,7 @@
       "start": 0,
       "count": 16,
       "fps": 22,
-      "loop": "once"
+      "loop": "loop"
     }
   }
 }

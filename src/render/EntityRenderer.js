@@ -844,8 +844,15 @@ export class EntityRenderer {
         this._drawAutoAimLock(ctx, player.aimTarget, time);
       }
 
-      // Momentum trailing wind streaks when built-up run speed is active
-      if (player.momentumPct > 0 && player.momentumTrail?.length > 0) {
+      // Momentum trailing wind streaks when built-up run speed is active.
+      // (Regular gold streaks; at max speed the rainbow sprite aura takes
+      // over instead, falling back to rainbow-tinted streaks if the sheet
+      // failed to load.)
+      if (
+        !(player.maxSpeedActive && this.atlas?.isSheetReady("max_speed")) &&
+        player.momentumPct > 0 &&
+        player.momentumTrail?.length > 0
+      ) {
         ctx.save();
         const intensity = Math.min(1, player.momentumPct / 0.45);
         for (const pt of player.momentumTrail) {
@@ -866,27 +873,31 @@ export class EntityRenderer {
         ctx.restore();
       }
 
-      // One-shot rainbow burst when the momentum cap is hit (+10% max speed)
-      if (player.maxSpeedAnimTimer > 0 && this.atlas?.isSheetReady("max_speed")) {
-        const burstDuration = 16 / 22;
-        const elapsed = burstDuration - player.maxSpeedAnimTimer;
+      // Max-Speed overdrive: while the 85% cap is latched, the rainbow trail
+      // sheet loops continuously around the player, replacing the regular
+      // speed streaks. The entrance pass (maxSpeedAnimTimer) burns brighter
+      // and larger for its first ~0.7s, then settles into the idle loop.
+      if (player.maxSpeedActive && this.atlas?.isSheetReady("max_speed")) {
+        const bursting = player.maxSpeedAnimTimer > 0;
         ctx.save();
-        ctx.globalAlpha = Math.min(1, 0.35 + player.maxSpeedAnimTimer * 2.2);
+        ctx.globalAlpha = bursting
+          ? 1
+          : 0.7 + Math.sin(time * 11) * 0.2;
         this.atlas.drawAnim(
           ctx,
           "max_speed",
           "burst",
-          elapsed,
+          time,
           player.cx,
           player.cy,
-          88,
+          bursting ? 112 : 90,
           player.facing === -1,
         );
         ctx.restore();
       }
 
       // Crisp speed-up pulse animation right after gaining momentum
-      if (player.momentumPulseTimer > 0) {
+      if (player.momentumPulseTimer > 0 && !player.maxSpeedActive) {
         const t = 1 - player.momentumPulseTimer / 0.55;
         const alpha = Math.max(0, 1 - t);
         const dir = player.facing || 1;
