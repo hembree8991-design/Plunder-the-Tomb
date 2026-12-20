@@ -1271,7 +1271,7 @@ export class Modals {
               : r.rarity === "gilded"
                 ? "gilded-row"
                 : "";
-        const curseTag = r.cursedEligible ? ` <span class="badge badge-curse">☠ Curse-Eligible</span>` : "";
+        const curseTag = r.curseEligible ? ` <span class="badge badge-curse">☠ Curse-Eligible</span>` : "";
         return `
           <div class="vault-row compact-row ${rowCls}">
             ${getRelicIconSvg(r.id, { state: "revealed", size: 28 })}
@@ -1343,7 +1343,7 @@ export class Modals {
 
     return `
       <h4 class="compendium-section-title">Supplies — Expedition Outfitter</h4>
-      <div class="console-grid-2">${consHtml}</div>
+      <div class="console-grid-2">${consumables}</div>
       <h4 class="compendium-section-title">Core Upgrades — Expedition Outfitter</h4>
       <div class="console-grid-3">${upgrades}</div>
       <h4 class="compendium-section-title">Kinetic Gear — Rotating Market Stock</h4>
