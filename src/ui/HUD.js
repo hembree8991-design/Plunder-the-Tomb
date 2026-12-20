@@ -4,6 +4,7 @@ const SLOT_ICONS = {
   pickaxe: "⛏",
   flares: "🔥",
   satchel: "🎒",
+  weapon: "🔫",
 };
 
 const ROMAN_TIERS = ["", "I", "II", "III"];

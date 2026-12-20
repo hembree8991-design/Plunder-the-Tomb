@@ -19,6 +19,7 @@ export class PlayerStats {
     let pickaxeKnockbackPct = 0;
     let maxHpBonus = 0;
     let shotgunDamagePct = 0;
+    let shellBonus = 0;
     let flareStunRadiusPct = 0;
     let cleanSpeedPct = 0;
     let identifySpeedPct = 0;
@@ -68,6 +69,7 @@ export class PlayerStats {
       if (fx.pickaxeKnockbackPct) pickaxeKnockbackPct += fx.pickaxeKnockbackPct;
       if (fx.maxHpBonus) maxHpBonus += fx.maxHpBonus;
       if (fx.shotgunDamagePct) shotgunDamagePct += fx.shotgunDamagePct;
+      if (fx.shellBonus) shellBonus += fx.shellBonus;
       if (fx.flareStunRadiusPct) flareStunRadiusPct += fx.flareStunRadiusPct;
       if (fx.cleanSpeedPct) cleanSpeedPct += fx.cleanSpeedPct;
       if (fx.identifySpeedPct) identifySpeedPct += fx.identifySpeedPct;
@@ -165,6 +167,7 @@ export class PlayerStats {
       maxHp: 5 + maxHpBonus,
       pickaxeDamage,
       shotgunDamageMult: 1 + shotgunDamagePct,
+      maxShells: 2 + shellBonus,
       pickaxeKnockback: Math.round(350 * (1 + pickaxeKnockbackPct)),
       pickaxeKnockbackPct,
       flareStunRadius: Math.round(155 * (1 + flareStunRadiusPct)),

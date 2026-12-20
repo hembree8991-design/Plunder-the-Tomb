@@ -129,6 +129,27 @@
           "description": "+100% shotgun pellet damage (2× total)"
         }
       ]
+    },
+    {
+      "id": "shell_loops",
+      "name": "Shell Loops",
+      "slot": "weapon",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Brass Shell Loops",
+          "cost": 200,
+          "effect": { "shellBonus": 1 },
+          "description": "Expands the shotgun clip to 3 shells"
+        },
+        {
+          "tier": 2,
+          "name": "Scarab Shell Bandolier",
+          "cost": 460,
+          "effect": { "shellBonus": 2 },
+          "description": "Expands the shotgun clip to 4 shells"
+        }
+      ]
     }
   ],
   "kineticGear": [

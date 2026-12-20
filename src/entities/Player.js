@@ -215,6 +215,10 @@ export class Player {
   update(dt, input, stats, world, camera, mode, callbacks) {
     if (this.dead) return;
     this.maxHp = stats.maxHp;
+    if (stats.maxShells && stats.maxShells !== this.maxShells) {
+      this.maxShells = stats.maxShells;
+      this.shells = this.maxShells;
+    }
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     const maxRolls = 1 + (stats.extraRolls || 0);

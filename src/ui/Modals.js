@@ -1369,6 +1369,7 @@ export class Modals {
           <span>❤ <b>${stats.maxHp}</b> HP</span>
           <span>⛏ <b>${stats.pickaxeDamage}</b> DMG</span>
           <span>🔫 <b>${Math.round(stats.shotgunDamageMult * 100)}%</b></span>
+          <span>💥 <b>${stats.maxShells}</b> CLIP</span>
           <span>⚡ <b>+${movePct}%</b> SPD</span>
           <span>🔥 <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
           <span>⚓ <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
