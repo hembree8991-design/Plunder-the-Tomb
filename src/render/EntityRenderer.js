@@ -875,8 +875,10 @@ export class EntityRenderer {
 
       // Max-Speed overdrive: while the 85% cap is latched, the rainbow trail
       // sheet loops continuously around the player, replacing the regular
-      // speed streaks. The entrance pass (maxSpeedAnimTimer) burns brighter
-      // and larger for its first ~0.7s, then settles into the idle loop.
+      // speed streaks. Drawn at the player's own pixel size (64px wide) so it
+      // hugs the sprite instead of engulfing it. The entrance pass
+      // (maxSpeedAnimTimer) burns brighter for its first ~0.7s, then settles
+      // into the idle loop.
       if (player.maxSpeedActive && this.atlas?.isSheetReady("max_speed")) {
         const bursting = player.maxSpeedAnimTimer > 0;
         ctx.save();
@@ -890,7 +892,7 @@ export class EntityRenderer {
           time,
           player.cx,
           player.cy,
-          bursting ? 112 : 90,
+          64,
           player.facing === -1,
         );
         ctx.restore();

@@ -3348,9 +3348,13 @@ export class Game {
                     ? "Royal"
                     : "Gilded";
               this.particles.burst(pr.rewardPos.x, pr.rewardPos.y - 12, burstColor, 16, 170, 0.5, 4);
-              this._awardMomentum(0.10, "PUZZLE");
+              // Solving the Obelisk fills momentum to the cap — instant max
+              // speed, same reward as a sealed Locked Tomb trial.
+              this._awardMomentum(0.10, "PUZZLE", { toCap: true });
               this.hud.toast(
-                `Puzzle solved! A ${tierWord} relic${reward.cursed ? " (Cursed!)" : ""} materializes!`,
+                this.player.maxSpeedActive
+                  ? `Puzzle solved! MAX SPEED! A ${tierWord} relic${reward.cursed ? " (Cursed!)" : ""} materializes!`
+                  : `Puzzle solved! A ${tierWord} relic${reward.cursed ? " (Cursed!)" : ""} materializes!`,
                 "good",
                 3400,
               );
