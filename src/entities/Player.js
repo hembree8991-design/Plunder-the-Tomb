@@ -41,12 +41,14 @@ export class Player {
     this.aimAngle = 0;
     this.aimTarget = null;
 
-    // Ranged weapon loadout — cycle Shotgun → Pistol → Scepter (V / 1-3 / Y)
-    this.weapons = ["shotgun", "pistol", "scepter"];
+    // Main weapon only: exactly one owned weapon is carried into a dive
+    // (selected on the surface; no switching inside the tomb). Pistol and
+    // scepter must be purchased first — they stay in the chest until then.
+    this.weapons = ["shotgun"];
     this.weapon = "shotgun";
     this.pistolFireInterval = 0.14;
-    this.maxPistolAmmo = 8;
-    this.pistolAmmo = 8;
+    this.maxPistolAmmo = 6; // 6-round chamber
+    this.pistolAmmo = 6;
     this.pistolReloadDuration = 1.05;
     this.pistolReloadTimer = 0;
     this.scepterCooldownDuration = 0.85;
@@ -114,7 +116,7 @@ export class Player {
     return this.y;
   }
 
-  resetForMode(x, y, maxHp = 5) {
+  resetForMode(x, y, maxHp = 5, selectedWeapon = "shotgun", ownedWeapons = ["shotgun"]) {
     this.x = x;
     this.y = y;
     this.vx = 0;
@@ -139,7 +141,8 @@ export class Player {
     this.shotgunAnimTime = 0;
     this.shootCooldownTimer = 0;
     this.reloadTimer = 0;
-    this.weapon = "shotgun";
+    this.weapons = Array.isArray(ownedWeapons) && ownedWeapons.length > 0 ? [...ownedWeapons] : ["shotgun"];
+    this.weapon = this.weapons.includes(selectedWeapon) ? selectedWeapon : "shotgun";
     this.pistolAmmo = this.maxPistolAmmo;
     this.pistolReloadTimer = 0;
     this.scepterCooldownTimer = 0;
@@ -265,6 +268,20 @@ export class Player {
       this.maxShells = stats.maxShells;
       this.shells = this.maxShells;
     }
+    // Weapon loadout follows ownership/selection: surface changes take
+    // effect immediately, and a dive always locks to the selected weapon.
+    if (Array.isArray(stats.ownedWeapons) && stats.ownedWeapons.length > 0) {
+      this.weapons = [...stats.ownedWeapons];
+      if (!this.weapons.includes(this.weapon)) {
+        this.weapon = this.weapons.includes(stats.selectedWeapon) ? stats.selectedWeapon : "shotgun";
+      }
+    }
+    if (stats.selectedWeapon && this.weapon !== stats.selectedWeapon) {
+      this.equipWeapon(stats.selectedWeapon);
+    }
+    if (stats.pistolFireInterval) this.pistolFireInterval = stats.pistolFireInterval;
+    if (stats.pistolReloadDuration) this.pistolReloadDuration = stats.pistolReloadDuration;
+    if (stats.scepterCooldownDuration) this.scepterCooldownDuration = stats.scepterCooldownDuration;
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     const maxRolls = 1 + (stats.extraRolls || 0);
@@ -556,6 +573,25 @@ export class Player {
       this.vy = Math.min(fallCap, this.vy + effGravity * dt);
     }
 
+    // Main-weapon selection happens on the SURFACE only (V cycles owned
+    // weapons, 1/2/3 select directly). Inside a dive the weapon is locked
+    // to whatever was selected before entering — no switching in the tomb.
+    if (mode === "SURFACE") {
+      let nextWeapon = null;
+      if (input.justPressed("KeyV")) {
+        nextWeapon = this.weapons[(this.weapons.indexOf(this.weapon) + 1) % this.weapons.length];
+      } else if (input.justPressed("Digit1")) {
+        nextWeapon = "shotgun";
+      } else if (input.justPressed("Digit2")) {
+        nextWeapon = "pistol";
+      } else if (input.justPressed("Digit3")) {
+        nextWeapon = "scepter";
+      }
+      if (nextWeapon && this.weapons.includes(nextWeapon) && this.equipWeapon(nextWeapon)) {
+        callbacks.onSelectMainWeapon?.(this, nextWeapon);
+      }
+    }
+
     // Combat & tools in TOMB mode
     if (mode === "TOMB") {
       const enemies = callbacks.enemies || [];
@@ -570,17 +606,6 @@ export class Player {
 
       if (this.shootTimer <= 0.14) {
         this.aimAngle = targetAimAngle;
-      }
-
-      // Cycle weapon (V) or direct-select (1/2/3)
-      if (input.justPressed("KeyV")) {
-        this.cycleWeapon();
-      } else if (input.justPressed("Digit1")) {
-        this.equipWeapon("shotgun");
-      } else if (input.justPressed("Digit2")) {
-        this.equipWeapon("pistol");
-      } else if (input.justPressed("Digit3")) {
-        this.equipWeapon("scepter");
       }
 
       const firePressed =
@@ -621,7 +646,7 @@ export class Player {
         callbacks.onShootShotgun?.(this, angle);
       }
 
-      // Fire Pistol (hold Right Click / F / C / RB) — fast auto-fire, 8-round mag
+      // Fire Pistol (hold Right Click / F / C / RB) — fast auto-fire, 6-round chamber
       if (
         this.weapon === "pistol" &&
         fireHeld &&

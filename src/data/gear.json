@@ -150,6 +150,64 @@
           "description": "Expands the shotgun clip to 4 shells"
         }
       ]
+    },
+    {
+      "id": "pistol",
+      "name": "9mm Pistol",
+      "slot": "weapon",
+      "weapon": true,
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Desert 9mm Pistol",
+          "cost": 280,
+          "effect": { "pistolUnlocked": true },
+          "description": "Unlock: fast auto-fire pistol with a 6-round chamber and 1.05s reload. Takes over your main weapon — switch weapons only on the surface."
+        },
+        {
+          "tier": 2,
+          "name": "Reflector Slide",
+          "cost": 400,
+          "effect": { "pistolRicochet": true },
+          "description": "Enhancement: bullets ricochet once off an enemy hit, arcing to the nearest other enemy."
+        },
+        {
+          "tier": 3,
+          "name": "Hair-Trigger Rack",
+          "cost": 600,
+          "effect": { "pistolFireRatePct": 0.3, "pistolReloadPct": 0.25 },
+          "description": "Enhancement: +30% fire rate and 25% faster reload."
+        }
+      ]
+    },
+    {
+      "id": "scepter",
+      "name": "Duat Scepter",
+      "slot": "weapon",
+      "weapon": true,
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Scepter of the Duat",
+          "cost": 340,
+          "effect": { "scepterUnlocked": true },
+          "description": "Unlock: arcane bolt (2 dmg) on a 0.85s cooldown. Takes over your main weapon — switch weapons only on the surface."
+        },
+        {
+          "tier": 2,
+          "name": "Piercing Wave",
+          "cost": 460,
+          "effect": { "scepterPierce": true, "scepterCooldownPct": 0.3 },
+          "description": "Enhancement: bolt pierces through enemies and its cooldown is 30% shorter."
+        },
+        {
+          "tier": 3,
+          "name": "Chain of Ra",
+          "cost": 680,
+          "effect": { "scepterChain": true },
+          "description": "Enhancement: bolt chains 1 dmg to the nearest other enemy on hit."
+        }
+      ]
     }
   ],
   "kineticGear": [

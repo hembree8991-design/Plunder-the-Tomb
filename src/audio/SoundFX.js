@@ -710,10 +710,11 @@ export class SoundFX {
   }
 
   pistolReload() {
-    // 4th reload in the 9mm pack (file order)
-    if (this._playSample("pistol_pack", { segmentIndex: 3, gain: 0.55, rateJitter: 0.03 })) return;
-    this._tone(500, 0.05, "square", 0.05, 700);
-    this._tone(760, 0.06, "triangle", 0.06, 560, 0.1);
+    // 4th reload in the 9mm pack (file order) — kept louder than the shot's
+    // companions so the rack/slide is clearly audible over combat.
+    if (this._playSample("pistol_pack", { segmentIndex: 3, gain: 1.25, rateJitter: 0.03 })) return;
+    this._tone(500, 0.05, "square", 0.11, 700);
+    this._tone(760, 0.06, "triangle", 0.12, 560, 0.1);
   }
 
   scepterAttack() {

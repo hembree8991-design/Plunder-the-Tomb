@@ -9,6 +9,7 @@ export class PlayerStats {
     equippedGear = {},
     inTomb = false,
     satchelSlotsUsed = 0,
+    selectedWeapon = "shotgun",
   } = {}) {
     let moveSpeedPct = 0;
     let tombMoveSpeedPct = 0;
@@ -117,6 +118,40 @@ export class PlayerStats {
       if (tierDef?.effect) applyFx(tierDef.effect);
     }
 
+    // Weapon unlocks/enhancements stack cumulatively: tier 1 unlocks the
+    // weapon, later tiers layer enhancements on top of it. (Unlike the
+    // single-effect upgrades above, where only the highest tier applies.)
+    let pistolUnlocked = false;
+    let pistolRicochet = false;
+    let pistolFireRatePct = 0;
+    let pistolReloadPct = 0;
+    let scepterUnlocked = false;
+    let scepterPierce = false;
+    let scepterChain = false;
+    let scepterCooldownPct = 0;
+    for (const upgradeDef of this.gearData.upgrades) {
+      if (!upgradeDef.weapon) continue;
+      const ownedTier = ownedUpgrades[upgradeDef.id] || 0;
+      for (const tierDef of upgradeDef.tiers) {
+        if (tierDef.tier > ownedTier) break;
+        const fx = tierDef.effect || {};
+        if (fx.pistolUnlocked) pistolUnlocked = true;
+        if (fx.pistolRicochet) pistolRicochet = true;
+        if (fx.pistolFireRatePct) pistolFireRatePct += fx.pistolFireRatePct;
+        if (fx.pistolReloadPct) pistolReloadPct += fx.pistolReloadPct;
+        if (fx.scepterUnlocked) scepterUnlocked = true;
+        if (fx.scepterPierce) scepterPierce = true;
+        if (fx.scepterChain) scepterChain = true;
+        if (fx.scepterCooldownPct) scepterCooldownPct += fx.scepterCooldownPct;
+      }
+    }
+    const ownedWeapons = ["shotgun"];
+    if (pistolUnlocked) ownedWeapons.push("pistol");
+    if (scepterUnlocked) ownedWeapons.push("scepter");
+    const resolvedSelectedWeapon = ownedWeapons.includes(selectedWeapon)
+      ? selectedWeapon
+      : "shotgun";
+
     for (const relic of pedestals) {
       if (!relic) continue;
       applyFx(relic.effect);
@@ -168,6 +203,18 @@ export class PlayerStats {
       pickaxeDamage,
       shotgunDamageMult: 1 + shotgunDamagePct,
       maxShells: 2 + shellBonus,
+      // Main-weapon selection: only the selected (owned) weapon is carried
+      // into a dive; pistol/scepter live in the chest until selected.
+      ownedWeapons,
+      selectedWeapon: resolvedSelectedWeapon,
+      pistolUnlocked,
+      pistolRicochet,
+      pistolFireInterval: Math.max(0.06, 0.14 * (1 - pistolFireRatePct)),
+      pistolReloadDuration: 1.05 * (1 - pistolReloadPct),
+      scepterUnlocked,
+      scepterPierce,
+      scepterChain,
+      scepterCooldownDuration: 0.85 * (1 - scepterCooldownPct),
       pickaxeKnockback: Math.round(350 * (1 + pickaxeKnockbackPct)),
       pickaxeKnockbackPct,
       flareStunRadius: Math.round(155 * (1 + flareStunRadiusPct)),

@@ -283,7 +283,7 @@ export class Game {
       .join(",");
     const ped = pedestals.map((p) => (p ? p.uid : "-")).join(",");
     const eq = Object.values(equippedGear).join(",");
-    const key = `${upg}|${ped}|${eq}|${inTomb ? 1 : 0}|${satchelSlotsUsed}`;
+    const key = `${upg}|${ped}|${eq}|${inTomb ? 1 : 0}|${satchelSlotsUsed}|${this.inventory.selectedWeapon}`;
     if (this._statsCache.key === key && this._statsCache.value) {
       return this._statsCache.value;
     }
@@ -294,6 +294,7 @@ export class Game {
       equippedGear,
       inTomb,
       satchelSlotsUsed,
+      selectedWeapon: this.inventory.selectedWeapon,
     });
     this._statsCache.key = key;
     this._statsCache.value = computed;
@@ -914,7 +915,13 @@ export class Game {
       });
 
       const stats = this._getCurrentStats();
-      this.player.resetForMode(this.tomb.spawn.x, this.tomb.spawn.y, stats.maxHp);
+      this.player.resetForMode(
+        this.tomb.spawn.x,
+        this.tomb.spawn.y,
+        stats.maxHp,
+        stats.selectedWeapon,
+        stats.ownedWeapons,
+      );
 
       this.scarabs = this.tomb.scarabSpawns.map((sp) => {
         const sc = new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab");
@@ -1006,7 +1013,13 @@ export class Game {
       this.tetherFx = [];
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
-      this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
+      this.player.resetForMode(
+        this.surface.spawnX,
+        this.surface.groundY,
+        stats.maxHp,
+        stats.selectedWeapon,
+        stats.ownedWeapons,
+      );
       this.modals.openExtractionSummary(
         banked,
         this.divesCompleted,
@@ -1051,7 +1064,13 @@ export class Game {
       this.tetherFx = [];
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
-      this.player.resetForMode(this.surface.spawnX, this.surface.groundY, stats.maxHp);
+      this.player.resetForMode(
+        this.surface.spawnX,
+        this.surface.groundY,
+        stats.maxHp,
+        stats.selectedWeapon,
+        stats.ownedWeapons,
+      );
       this.modals.openExpeditionLost(lost, shopRes.refreshed);
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
@@ -1378,6 +1397,20 @@ export class Game {
           whipStun(PALETTE.gold);
         }
       },
+      onSelectMainWeapon: (p, weaponId) => {
+        if (this.inventory.selectMainWeapon(weaponId)) {
+          this.hud.toast(
+            weaponId === "pistol"
+              ? "Pistol equipped — locked in for your next dive"
+              : weaponId === "scepter"
+                ? "Scepter equipped — locked in for your next dive"
+                : "Shotgun equipped — locked in for your next dive",
+            "info",
+            1600,
+          );
+          this._syncHud();
+        }
+      },
       onShootShotgun: (p, angle) => {
         this.sound.shotgunBlast();
         this.camera.shake(4.5, 0.14);
@@ -1447,6 +1480,9 @@ export class Game {
           damage: 1,
           kind: "bullet",
           fromPlayer: true,
+          ricochet: Boolean(stats.pistolRicochet),
+          ricochetUsed: false,
+          hitIds: new Set(),
         });
         this.particles.burst(muzzleX, muzzleY, "#fff3c4", 4, 130, 0.12, 2);
         // Tiny brass casing ejects from the slide
@@ -1479,6 +1515,9 @@ export class Game {
           damage: 2,
           kind: "arcane",
           fromPlayer: true,
+          pierce: Boolean(stats.scepterPierce),
+          chain: Boolean(stats.scepterChain),
+          chainUsed: false,
           hitIds: new Set(),
         });
         this.particles.burst(muzzleX, muzzleY, "#b39ddb", 8, 120, 0.25, 2.5);
@@ -1589,25 +1628,31 @@ export class Game {
       },
     };
 
-    // Gamepad weapon cycle: Y acts as interact near ropes/tombs/stations,
-    // so it doubles as the weapon switch whenever nothing is interactable.
+    // Gamepad weapon cycle (surface only): Y acts as interact near
+    // ropes/tombs/stations, so it doubles as the weapon switch whenever
+    // nothing is interactable. Inside a dive the weapon is locked.
     if (
-      this.mode === "TOMB" &&
+      this.mode === "SURFACE" &&
       !this._transitioning &&
       this.input.gpJustPressed("interact") &&
       !this._nearestInteractable
     ) {
-      this.player.cycleWeapon();
-      this.hud.toast(
-        this.player.weapon === "shotgun"
-          ? "Shotgun equipped"
-          : this.player.weapon === "pistol"
-            ? "Pistol equipped"
-            : "Scepter equipped",
-        "info",
-        1400,
-      );
-      this._syncHud();
+      const owned = this.inventory.getOwnedWeapons();
+      if (owned.length > 1) {
+        const next = owned[(owned.indexOf(this.inventory.selectedWeapon) + 1) % owned.length];
+        if (this.inventory.selectMainWeapon(next)) {
+          this.hud.toast(
+            next === "pistol"
+              ? "Pistol equipped — locked in for your next dive"
+              : next === "scepter"
+                ? "Scepter equipped — locked in for your next dive"
+                : "Shotgun equipped — locked in for your next dive",
+            "info",
+            1400,
+          );
+          this._syncHud();
+        }
+      }
     }
 
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
@@ -2685,6 +2730,7 @@ export class Game {
         };
 
         if (p.fromPlayer) {
+          let ricocheted = false;
           for (const s of this.scarabs) {
             if (!s.alive) continue;
             if (p.hitIds && p.hitIds.has(s.id)) continue;
@@ -2719,11 +2765,69 @@ export class Game {
                 this.particles.burst(p.x, p.y, PALETTE.gold, 5, 110, 0.24, 2.5);
               }
               this.particles.floatText(s.x, s.y - s.h - 6, `-${p.damage}`, "#f3c169");
+              // Scepter chain: 1 dmg once to the nearest other enemy.
+              if (p.kind === "arcane" && p.chain && !p.chainUsed) {
+                p.chainUsed = true;
+                let chainTarget = null;
+                let bestD = 420;
+                for (const o of this.scarabs) {
+                  if (!o.alive || o.id === s.id || p.hitIds.has(o.id)) continue;
+                  const d = Math.hypot(o.cx - p.x, o.cy - p.y);
+                  if (d < bestD) {
+                    bestD = d;
+                    chainTarget = o;
+                  }
+                }
+                if (chainTarget) {
+                  const chainDied = chainTarget.takeDamage(1, Math.sign(p.vx || 1) * 95, -55);
+                  this.particles.floatText(
+                    chainTarget.x,
+                    chainTarget.y - chainTarget.h - 6,
+                    "-1",
+                    "#b39ddb",
+                  );
+                  this.particles.burst(chainTarget.cx, chainTarget.cy, "#b39ddb", 5, 110, 0.24, 2.5);
+                  if (chainDied) this._onEnemyKilled(chainTarget);
+                  else this.sound.enemyHit();
+                }
+              }
+              // Scepter pierce: keep flying through, remember the hit so
+              // it doesn't re-hit.
+              if (p.kind === "arcane" && p.pierce) {
+                p.hitIds?.add(s.id);
+                continue;
+              }
+              // Pistol ricochet: bounce once toward the nearest other enemy.
+              if (p.kind === "bullet" && p.ricochet && !p.ricochetUsed) {
+                p.ricochetUsed = true;
+                p.hitIds?.add(s.id);
+                let target = null;
+                let bestD = 460;
+                for (const o of this.scarabs) {
+                  if (!o.alive || o.id === s.id || p.hitIds.has(o.id)) continue;
+                  const d = Math.hypot(o.cx - p.x, o.cy - p.y);
+                  if (d < bestD) {
+                    bestD = d;
+                    target = o;
+                  }
+                }
+                if (target) {
+                  const dx = target.cx - p.x;
+                  const dy = target.cy - p.y;
+                  const dist = Math.hypot(dx, dy) || 1;
+                  const speed = Math.hypot(p.vx, p.vy) || 980;
+                  p.vx = (dx / dist) * speed;
+                  p.vy = (dy / dist) * speed;
+                  this.particles.burst(p.x, p.y, "#f3c169", 6, 130, 0.22, 2.5);
+                  ricocheted = true;
+                  break;
+                }
+              }
               removed = true;
               break;
             }
           }
-          if (removed) break;
+          if (removed || ricocheted) break;
 
           for (const st of this.stalkers) {
             const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };

@@ -24,7 +24,7 @@ export class HUD {
       <div class="hud-top-right">
         <div class="hud-status-stack" id="hud-status"></div>
         <div class="hud-card hud-tools hud-tools-minimal">
-          <span class="tool-badge" title="Weapon Ammo (V / Y to switch)">
+          <span class="tool-badge" title="Main Weapon Ammo (switch on the surface: V / Y)">
             <span class="shell-row" id="hud-shells"></span>
           </span>
           <span class="tool-divider"></span>
@@ -115,7 +115,7 @@ export class HUD {
       this._lastShellsSig = ammoSig;
       let shellsHtml = "";
       if (mode === "TOMB" && weapon === "pistol") {
-        for (let i = 0; i < (player.maxPistolAmmo || 8); i++) {
+        for (let i = 0; i < (player.maxPistolAmmo || 6); i++) {
           shellsHtml += `<span class="shell-pip ${i < player.pistolAmmo ? "pip-bullet shell-full" : "shell-empty"} ${pistolReloading ? "shell-reloading" : ""}"></span>`;
         }
         if (pistolReloading) {

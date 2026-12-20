@@ -65,6 +65,10 @@ export class Inventory {
       grapple: gearData.consumables.grapple.start,
     };
     this.ownedUpgrades = {};
+    // Main weapon carried into dives. Shotgun is owned from the start;
+    // pistol/scepter must be bought (tier 1 of their core upgrade) first,
+    // after which they sit in the chest until selected on the surface.
+    this.selectedWeapon = "shotgun";
     this.ownedGear = new Set();
     this.wares = new Set(); // kinetic gear ids queued for bulk sale at the buyer
     this.equippedGear = {
@@ -815,11 +819,37 @@ export class Inventory {
     return def.tiers.find((t) => t.tier === currentTier + 1) || null;
   }
 
+  hasWeapon(weaponId) {
+    if (weaponId === "shotgun") return true;
+    if (weaponId === "pistol" || weaponId === "scepter") {
+      return (this.ownedUpgrades[weaponId] || 0) >= 1;
+    }
+    return false;
+  }
+
+  getOwnedWeapons() {
+    return ["shotgun", "pistol", "scepter"].filter((id) => this.hasWeapon(id));
+  }
+
+  // Surface-only: the selected weapon becomes the main weapon for the
+  // next dive. Unowned weapons can't be selected (they stay locked in
+  // the shop / chest until purchased).
+  selectMainWeapon(weaponId) {
+    if (!this.hasWeapon(weaponId)) return false;
+    this.selectedWeapon = weaponId;
+    return true;
+  }
+
   buyUpgrade(upgradeId, economy) {
     const nextTier = this.getNextUpgradeTier(upgradeId);
     if (!nextTier) return { ok: false, reason: "maxed" };
     if (!economy.spend(nextTier.cost)) return { ok: false, reason: "gold" };
     this.ownedUpgrades[upgradeId] = nextTier.tier;
+    // Buying a weapon's tier 1 unlock makes it take over as main weapon;
+    // later tiers are enhancements only and never change the selection.
+    if (nextTier.tier === 1 && this.hasWeapon(upgradeId)) {
+      this.selectedWeapon = upgradeId;
+    }
     return { ok: true, tier: nextTier };
   }
 
