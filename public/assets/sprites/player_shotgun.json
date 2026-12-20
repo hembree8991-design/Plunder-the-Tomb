@@ -1,15 +1,15 @@
 {
   "name": "player_shotgun",
-  "cellW": 192,
-  "cellH": 144,
+  "cellW": 384,
+  "cellH": 288,
   "cols": 6,
   "rows": 5,
   "frameCount": 29,
-  "sheetW": 1152,
-  "sheetH": 720,
-  "anchorX": 96.04,
-  "anchorY": 137.7,
-  "bodyHeight": 121.35,
+  "sheetW": 2304,
+  "sheetH": 1440,
+  "anchorX": 191.48,
+  "anchorY": 277.27,
+  "bodyHeight": 246.16,
   "clips": {
     "all": {
       "start": 0,

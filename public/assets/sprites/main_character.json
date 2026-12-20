@@ -1,15 +1,15 @@
 {
   "name": "main_character",
-  "cellW": 192,
-  "cellH": 144,
+  "cellW": 384,
+  "cellH": 288,
   "cols": 10,
   "rows": 9,
   "frameCount": 89,
-  "sheetW": 1920,
-  "sheetH": 1296,
-  "anchorX": 90.48,
-  "anchorY": 118.05,
-  "bodyHeight": 89.07,
+  "sheetW": 3840,
+  "sheetH": 2592,
+  "anchorX": 180.84,
+  "anchorY": 236.18,
+  "bodyHeight": 180.03,
   "clips": {
     "idle": {
       "start": 0,

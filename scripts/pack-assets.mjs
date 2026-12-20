@@ -2688,6 +2688,7 @@ async function main() {
   const onlyStage2 = process.argv.includes("--only-stage2");
   const onlyStage3 = process.argv.includes("--stage3");
   const onlyWeapons = process.argv.includes("--only-weapons");
+  const onlyMainChar = process.argv.includes("--only-mainchar");
   const outputs = [];
 
   if (onlyWeapons) {
@@ -2750,6 +2751,77 @@ async function main() {
     return;
   }
 
+  if (onlyMainChar) {
+    // Repack just the player sheets at 2x cell resolution (384x288) so the
+    // hero keeps the same ~2.8x native-to-screen pixel headroom as the
+    // townsfolk NPCs (was 192x144 cells -> only ~1.4x, lines looked soft).
+    console.log("Packing main_character + player_shotgun at 2x resolution...");
+    const mc = await packSpriteSheet({
+      name: "main_character",
+      srcDir: path.join(ROOT, "sliced vireo output/Sprites/main_character"),
+      filePrefix: "gemini_generated_video_e5d34b09_frame_",
+      cellW: 384,
+      cellH: 288,
+      cols: 10,
+      refClipName: "idle",
+      clips: {
+        idle: { from: 0, to: 6, fps: 10, loop: "pingpong" },
+        run: { from: 160, to: 207, fps: 30, loop: "loop" },
+        attack: { from: 100, to: 115, fps: 56, loop: "once" },
+        roll: { from: 133, to: 144, fps: 44, loop: "once" },
+        throw: { from: 127, to: 132, fps: 26, loop: "once" },
+        jump: { reuseFrom: "run", offset: 8, count: 1, fps: 1, loop: "once" },
+        fall: { reuseFrom: "run", offset: 12, count: 1, fps: 1, loop: "once" },
+      },
+    });
+    outputs.push({
+      name: "main_character",
+      outWebp: "public/assets/sprites/main_character.webp",
+      frameCount: mc.frameCount,
+      sheetW: mc.sheetW,
+      sheetH: mc.sheetH,
+      bytes: mc.bytes,
+    });
+
+    const mcShotgunDir = path.join(ROOT, "sliced vireo output/Sprites/main_character_shotgun");
+    if (fs.existsSync(mcShotgunDir)) {
+      const mcs = await packSpriteSheet({
+        name: "player_shotgun",
+        srcDir: mcShotgunDir,
+        filePrefix: "gemini_generated_video_d87759d2_frame_",
+        cellW: 384,
+        cellH: 288,
+        cols: 6,
+        refClipName: "all",
+        clips: {
+          all: { from: 20, to: 48, fps: 30, loop: "once" },
+          shoot: { reuseFrom: "all", offset: 0, count: 19, fps: 54, loop: "once" },
+          shoot_fast: { reuseFrom: "all", offset: 13, count: 10, fps: 42, loop: "once" },
+          hold_run: { reuseFrom: "all", offset: 19, count: 10, fps: 28, loop: "loop" },
+          hold_idle: { reuseFrom: "all", offset: 5, count: 1, fps: 1, loop: "once" },
+        },
+      });
+      outputs.push({
+        name: "player_shotgun",
+        outWebp: "public/assets/sprites/player_shotgun.webp",
+        frameCount: mcs.frameCount,
+        sheetW: mcs.sheetW,
+        sheetH: mcs.sheetH,
+        bytes: mcs.bytes,
+      });
+    }
+
+    console.table(
+      outputs.map((o) => ({
+        name: o.name,
+        frames: o.frameCount,
+        sheet: `${o.sheetW}x${o.sheetH}`,
+        kb: Math.round(o.bytes / 1024),
+      })),
+    );
+    return;
+  }
+
   if (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2 && !onlyStage3) {
 
   console.log("Packing main_character sprite sheet...");
@@ -2757,8 +2829,10 @@ async function main() {
     name: "main_character",
     srcDir: path.join(ROOT, "sliced vireo output/Sprites/main_character"),
     filePrefix: "gemini_generated_video_e5d34b09_frame_",
-    cellW: 192,
-    cellH: 144,
+    // 2x cells: keeps ~2.8x native-to-screen pixel headroom like the
+    // townsfolk NPCs (192x144 cells rendered the hero's lines soft).
+    cellW: 384,
+    cellH: 288,
     cols: 10,
     refClipName: "idle",
     clips: {
@@ -2784,8 +2858,8 @@ async function main() {
       name: "player_shotgun",
       srcDir: mcShotgunDir,
       filePrefix: "gemini_generated_video_d87759d2_frame_",
-      cellW: 192,
-      cellH: 144,
+      cellW: 384,
+      cellH: 288,
       cols: 6,
       refClipName: "all",
       clips: {
