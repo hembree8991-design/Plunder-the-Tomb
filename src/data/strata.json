@@ -13,10 +13,10 @@
       "description": "Sun-baked upper corridors. All recovered relics are curse-free.",
       "tileConfig": {
         "maxArrowTraps": 7,
-        "puzzleLength": 4,
-        "tombSteps": 6,
+        "puzzleLength": 3,
+        "tombSteps": 3,
         "tombWindow": 1.65,
-        "summary": "4-glyph Simon Says, red arrow trap tiles, 6-step cursed crypts"
+        "summary": "3-glyph Simon Says & 3-glyph cursed crypts (each tile stepped once), red arrow trap tiles"
       },
       "hiddenTimer": {
         "baseSeconds": 135,
@@ -42,10 +42,10 @@
       "plannedTheme": "Submerged sandstone vaults, tide-worn murals & amphibious guardians",
       "tileConfig": {
         "maxArrowTraps": 10,
-        "puzzleLength": 5,
-        "tombSteps": 7,
+        "puzzleLength": 4,
+        "tombSteps": 4,
         "tombWindow": 1.5,
-        "summary": "5-glyph sequences, wave traps (jump!), gushing water pits, Rising-Tide Treasury & branching paths"
+        "summary": "4-glyph sequences & 4-glyph crypt trials, wave traps (jump!), gushing water pits, Rising-Tide Treasury & branching paths"
       }
     },
     {
@@ -62,9 +62,9 @@
       "tileConfig": {
         "maxArrowTraps": 12,
         "puzzleLength": 5,
-        "tombSteps": 8,
+        "tombSteps": 5,
         "tombWindow": 1.38,
-        "summary": "Flame-grates, swinging pendulums, Three-Plinth Gauntlet, gilded guardians & 8-step trials"
+        "summary": "Flame-grates, swinging pendulums, Three-Plinth Gauntlet, Rising-Tide Treasury, gilded guardians & 5-glyph trials"
       }
     }
   ]

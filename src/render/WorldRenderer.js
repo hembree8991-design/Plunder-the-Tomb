@@ -1577,31 +1577,20 @@ export class WorldRenderer {
 
     const isStage2 = tomb.stratum === 2;
     const isStage3 = tomb.stratum === 3;
-    const bgImg = this.atlas?.getImage(
-      isStage3 ? "stage3_bg" : isStage2 ? "stage2_bg" : "pyramid_bg",
-    );
-    const bgPat = isStage3
-      ? this.atlas?.getStage3BgPattern(ctx)
-      : isStage2
-        ? this.atlas?.getStage2BgPattern(ctx)
-        : this.atlas?.getPyramidBgPattern(ctx);
-    if (bgPat && bgImg) {
-      ctx.save();
-      const pScale = isStage3 ? 0.68 : isStage2 ? 0.68 : 0.62;
-      const tw = bgImg.width || 1024;
-      const th = bgImg.height || 576;
-      const offX = -((camera.x * 0.42) % (tw * pScale));
-      const offY = -((camera.y * 0.42) % (th * pScale));
-      ctx.translate(offX, offY);
-      ctx.scale(pScale, pScale);
-      ctx.fillStyle = bgPat;
-      ctx.fillRect(
-        -offX / pScale,
-        -offY / pScale,
-        camera.viewWidth / pScale,
-        camera.viewHeight / pScale,
+    // Reduced-resolution veil-baked backdrop drawn ONCE as a screen-locked
+    // cover blit (no tiling/repeating pattern) so fill cost stays low and
+    // identical across all three strata.
+    const bgImg = this.atlas?.getTombBgImage(isStage3 ? 3 : isStage2 ? 2 : 1);
+    if (bgImg) {
+      const coverScale = Math.max(
+        camera.viewWidth / bgImg.width,
+        camera.viewHeight / bgImg.height,
       );
-      ctx.restore();
+      const dw = bgImg.width * coverScale;
+      const dh = bgImg.height * coverScale;
+      const dx = (camera.viewWidth - dw) * 0.5;
+      const dy = (camera.viewHeight - dh) * 0.5;
+      ctx.drawImage(bgImg, dx, dy, dw, dh);
     } else {
       ctx.fillStyle = PALETTE.tombBg;
       ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
@@ -1617,7 +1606,7 @@ export class WorldRenderer {
     const endTy = Math.min(map.height - 1, Math.ceil(rect.bottom / TILE));
 
     // Fallback masonry bricks inside open rooms while texture loads
-    if (!bgPat) {
+    if (!bgImg) {
       for (let ty = startTy; ty <= endTy; ty++) {
         for (let tx = startTx; tx <= endTx; tx++) {
           if (map.get(tx, ty) === TILES.EMPTY) {
@@ -2156,7 +2145,7 @@ export class WorldRenderer {
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3 Simon Says floor glyph pads
+    // Simon Says floor glyph pads (3/4/5 by stratum)
     const failed = pr.state === "failed";
     for (const g of pr.glyphs) {
       const lit = !failed && (g.litTimer > 0 || pr.state === "solved");
@@ -2177,7 +2166,7 @@ export class WorldRenderer {
       ctx.fillStyle = failed ? "#5c4a4c" : lit ? g.color : PALETTE.tombOchre;
       ctx.font = "bold 14px Georgia, serif";
       ctx.textAlign = "center";
-      const sym = g.index === 0 ? "☥" : g.index === 1 ? "◈" : "✦";
+      const sym = ["☥", "◈", "✦", "☾", "❖"][g.index] ?? "✦";
       ctx.fillText(sym, g.x, g.y - 16);
     }
   }

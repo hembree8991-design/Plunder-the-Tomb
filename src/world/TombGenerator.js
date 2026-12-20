@@ -390,7 +390,7 @@ function randomizeRoomFloorHazards(
   }
 }
 
-function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
+function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, isStage3 = false) {
   const pw = r.w;
   const ph = r.h;
   const fromLeft = r.side === "right";
@@ -455,37 +455,70 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng) {
     }
   }
 
-  // Wall braziers & Stage 2 flora / treasure accents
+  // Wall braziers & native-stratum accents (Stage 2 flora vs Stage 3 noble decor)
   braziers.push({ x: (r.x + 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + pw - 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
 
-  const vineKeys = ["prop_s2_vines_a", "prop_s2_vines_b"];
-  for (const cx of [5, 11, 17]) {
+  if (isStage3) {
+    const ceilingKeys = [
+      "prop_s3_gold_chains",
+      "prop_s3_chandelier",
+      "prop_s3_royal_banner",
+    ];
+    for (const cx of [5, 11, 17]) {
+      props.push({
+        key: pickOne(ceilingKeys, rng),
+        x: (toWorldTx(cx) + 0.5) * TILE,
+        topY: r.y * TILE,
+        anchor: "top",
+        scale: 0.38,
+      });
+    }
     props.push({
-      key: pickOne(vineKeys, rng),
-      x: (toWorldTx(cx) + 0.5) * TILE,
-      topY: r.y * TILE,
-      anchor: "top",
-      scale: 0.38,
+      key: "prop_s3_canopic_trio",
+      x: (toWorldTx(2) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.34,
+      sinkY: 1,
+      wide: false,
+    });
+    props.push({
+      key: "prop_s3_chests_baskets",
+      x: (toWorldTx(19) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.36,
+      sinkY: 1,
+      wide: true,
+    });
+  } else {
+    const vineKeys = ["prop_s2_vines_a", "prop_s2_vines_b"];
+    for (const cx of [5, 11, 17]) {
+      props.push({
+        key: pickOne(vineKeys, rng),
+        x: (toWorldTx(cx) + 0.5) * TILE,
+        topY: r.y * TILE,
+        anchor: "top",
+        scale: 0.38,
+      });
+    }
+    props.push({
+      key: "prop_s2_lotus",
+      x: (toWorldTx(2) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.34,
+      sinkY: 2,
+      wide: true,
+    });
+    props.push({
+      key: "prop_s2_moss_rocks",
+      x: (toWorldTx(19) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.36,
+      sinkY: 2,
+      wide: true,
     });
   }
-  props.push({
-    key: "prop_s2_lotus",
-    x: (toWorldTx(2) + 0.5) * TILE,
-    bottomY: (r.y + ph) * TILE,
-    scale: 0.34,
-    sinkY: 2,
-    wide: true,
-  });
-  props.push({
-    key: "prop_s2_moss_rocks",
-    x: (toWorldTx(19) + 0.5) * TILE,
-    bottomY: (r.y + ph) * TILE,
-    scale: 0.36,
-    sinkY: 2,
-    wide: true,
-  });
 
   const drains = [4, 17].map((cx) => ({
     x: (toWorldTx(cx) + 0.5) * TILE,
@@ -754,8 +787,9 @@ function generateWebStageLayout({
     rowsSlots.push(rowSlots);
   }
 
-  // Rising-Tide Treasury is a side vault on the final floor (Stage 2)
-  if (!isStage3) {
+  // Rising-Tide Treasury (introduced in Stage 2) is a side vault on the final floor;
+  // room types carry over into every subsequent stratum, so it also appears in Stage 3+.
+  {
     const lastRow = rowsSlots[rows - 1];
     const rtSlot = lastRow[Math.floor(rng() * lastRow.length)];
     rtSlot.sideRoom = ROOM_TYPES.RISING_TIDE;
@@ -1043,8 +1077,10 @@ export class TombGenerator {
   static generate({ seed = Date.now(), stratum = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
     const maxArrowTraps = tileConfig?.maxArrowTraps ?? 7;
-    const puzzleLength = tileConfig?.puzzleLength ?? 4;
-    const tombSteps = tileConfig?.tombSteps ?? 6;
+    // Deterministic event-room glyph counts: 3 tiles (Stratum 1), 4 (Stratum 2), 5 (Stratum 3).
+    // Each glyph is stepped exactly once; only the order varies.
+    const puzzleLength = tileConfig?.puzzleLength ?? Math.min(5, 2 + stratum);
+    const tombSteps = tileConfig?.tombSteps ?? Math.min(5, 2 + stratum);
     const tombWindow = tileConfig?.tombWindow ?? 1.65;
 
     const isStage2 = stratum === 2;
@@ -1499,7 +1535,7 @@ export class TombGenerator {
         }
         if (r.type === ROOM_TYPES.RISING_TIDE) {
           risingTideRooms.push(
-            buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng),
+            buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, isStage3),
           );
         }
         continue;
@@ -2012,41 +2048,38 @@ export class TombGenerator {
       const floorY = r.y + r.h;
       const fromLeft = r.side === "right";
       const obeliskTx = fromLeft ? r.x + 3 : r.x + r.w - 4;
-      const tileXs = fromLeft
-        ? [r.x + 6, r.x + 9.5, r.x + 13]
-        : [r.x + 3, r.x + 6.5, r.x + 10];
+      // Spread the stratum's glyph count evenly between obelisk & reward.
+      const firstTx = fromLeft ? r.x + 6 : r.x + r.w - 13;
+      const lastTx = fromLeft ? r.x + 13 : r.x + r.w - 6;
+      const tileXs = [];
+      for (let i = 0; i < puzzleLength; i++) {
+        tileXs.push(
+          puzzleLength > 1 ? firstTx + ((lastTx - firstTx) * i) / (puzzleLength - 1) : firstTx,
+        );
+      }
       const rewardTx = fromLeft ? r.x + r.w - 2.5 : r.x + 2.5;
 
-      const glyphs = [
-        {
-          index: 0,
-          name: "Sun Ankh",
-          color: "#e5a23c",
-          x: tileXs[0] * TILE,
-          y: floorY * TILE,
-          litTimer: 0,
-        },
-        {
-          index: 1,
-          name: "Verdigris Eye",
-          color: "#4db6ac",
-          x: tileXs[1] * TILE,
-          y: floorY * TILE,
-          litTimer: 0,
-        },
-        {
-          index: 2,
-          name: "Royal Scarab",
-          color: "#f2c94c",
-          x: tileXs[2] * TILE,
-          y: floorY * TILE,
-          litTimer: 0,
-        },
+      const glyphDefs = [
+        { name: "Sun Ankh", color: "#e5a23c" },
+        { name: "Verdigris Eye", color: "#4db6ac" },
+        { name: "Royal Scarab", color: "#f2c94c" },
+        { name: "Jackal Sigil", color: "#a569bd" },
+        { name: "Nile Moon", color: "#5dade2" },
       ];
+      const glyphs = glyphDefs.slice(0, puzzleLength).map((def, index) => ({
+        index,
+        name: def.name,
+        color: def.color,
+        x: tileXs[index] * TILE,
+        y: floorY * TILE,
+        litTimer: 0,
+      }));
 
-      const sequence = [];
-      for (let i = 0; i < puzzleLength; i++) {
-        sequence.push(Math.floor(rng() * 3));
+      // Every glyph lights exactly once — fixed count per stratum, shuffled order.
+      const sequence = glyphs.map((g) => g.index);
+      for (let i = sequence.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [sequence[i], sequence[j]] = [sequence[j], sequence[i]];
       }
 
       puzzleRooms.push({
@@ -2079,7 +2112,16 @@ export class TombGenerator {
       const floorY = r.y + r.h;
       const centerTx = r.x + r.w * 0.5;
       const centerX = centerTx * TILE;
-      const offsets = [-4.6, -2.5, 2.5, 4.6];
+      // Same deterministic scaling as the Obelisk puzzle: 3/4/5 glyphs by stratum,
+      // each stepped exactly once. Odd counts shift half a spacing off the
+      // sarcophagus so no glyph hides beneath it.
+      const cryptSpread = 2.3;
+      const cryptShift =
+        tombSteps % 2 === 1 ? (r.side === "right" ? cryptSpread / 2 : -cryptSpread / 2) : 0;
+      const offsets = Array.from(
+        { length: tombSteps },
+        (_, i) => (i - (tombSteps - 1) / 2) * cryptSpread + cryptShift,
+      );
       const glyphs = offsets.map((off, index) => ({
         index,
         color: "#c39bd3",
@@ -2088,13 +2130,11 @@ export class TombGenerator {
         litTimer: 0,
       }));
 
-      const sequence = [];
-      for (let i = 0; i < tombSteps; i++) {
-        let pick = Math.floor(rng() * 4);
-        if (i > 0 && pick === sequence[i - 1]) {
-          pick = (pick + 1 + Math.floor(rng() * 3)) % 4;
-        }
-        sequence.push(pick);
+      // Every glyph lights exactly once — fixed count per stratum, shuffled order.
+      const sequence = glyphs.map((g) => g.index);
+      for (let i = sequence.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [sequence[i], sequence[j]] = [sequence[j], sequence[i]];
       }
 
       braziers.push({ x: (r.x + 3) * TILE, y: (r.y + 3) * TILE });

@@ -94,12 +94,6 @@ export class SpriteAtlas {
     this.images = {};
     this._sandPattern = null;
     this._sandPatternCtx = null;
-    this._pyramidBgPattern = null;
-    this._pyramidBgPatternCtx = null;
-    this._stage2BgPattern = null;
-    this._stage2BgPatternCtx = null;
-    this._stage3BgPattern = null;
-    this._stage3BgPatternCtx = null;
     this._veiledBgCache = {};
     this._flashCanvas = null;
     this._flashCtx = null;
@@ -212,59 +206,43 @@ export class SpriteAtlas {
     return pat;
   }
 
-  _getVeiledBgImage(key, veilColor) {
-    const img = this.getImage(key);
+  // Tomb backdrops are baked once at a reduced resolution (longest side 1024)
+  // with the dark veil pre-composited, then drawn as a single screen-locked
+  // cover blit — never as a tiled/repeated pattern. The full-res source
+  // bitmap is released after baking so decoded memory stays small.
+  _getVeiledBgImage(key, veilColor, maxDim = 1024) {
+    const entry = this.images[key];
+    const img = entry && entry.loaded ? entry.img : null;
     if (!img) return null;
-    const cacheKey = `${key}|${veilColor}`;
-    const cached = this._veiledBgCache[cacheKey];
+    const cached = this._veiledBgCache[key];
     if (cached) return cached;
+    const srcW = img.naturalWidth || img.width || 1024;
+    const srcH = img.naturalHeight || img.height || 576;
+    const dimScale = Math.min(1, maxDim / Math.max(srcW, srcH));
     const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth || img.width || 1024;
-    canvas.height = img.naturalHeight || img.height || 576;
+    canvas.width = Math.max(1, Math.round(srcW * dimScale));
+    canvas.height = Math.max(1, Math.round(srcH * dimScale));
     const g = canvas.getContext("2d");
     // Bake the subtle dark veil into the backdrop texture once so each frame
-    // only needs a single opaque pattern fill instead of two full-screen passes.
+    // only needs a single opaque blit instead of two full-screen passes.
     g.drawImage(img, 0, 0, canvas.width, canvas.height);
     g.fillStyle = veilColor;
     g.fillRect(0, 0, canvas.width, canvas.height);
-    this._veiledBgCache[cacheKey] = canvas;
+    // Free the full-resolution decoded bitmap; only the baked canvas is needed.
+    entry.img = null;
+    entry.loaded = false;
+    this._veiledBgCache[key] = canvas;
     return canvas;
   }
 
-  getPyramidBgPattern(ctx) {
-    const img = this._getVeiledBgImage("pyramid_bg", "rgba(22, 24, 30, 0.56)");
-    if (!img) return null;
-    if (this._pyramidBgPattern && this._pyramidBgPatternCtx === ctx) {
-      return this._pyramidBgPattern;
+  getTombBgImage(stage) {
+    if (stage === 3) {
+      return this._getVeiledBgImage("stage3_bg", "rgba(22, 16, 12, 0.50)");
     }
-    const pat = ctx.createPattern(img, "repeat");
-    this._pyramidBgPattern = pat;
-    this._pyramidBgPatternCtx = ctx;
-    return pat;
-  }
-
-  getStage2BgPattern(ctx) {
-    const img = this._getVeiledBgImage("stage2_bg", "rgba(16, 20, 26, 0.50)");
-    if (!img) return null;
-    if (this._stage2BgPattern && this._stage2BgPatternCtx === ctx) {
-      return this._stage2BgPattern;
+    if (stage === 2) {
+      return this._getVeiledBgImage("stage2_bg", "rgba(16, 20, 26, 0.50)");
     }
-    const pat = ctx.createPattern(img, "repeat");
-    this._stage2BgPattern = pat;
-    this._stage2BgPatternCtx = ctx;
-    return pat;
-  }
-
-  getStage3BgPattern(ctx) {
-    const img = this._getVeiledBgImage("stage3_bg", "rgba(22, 16, 12, 0.50)");
-    if (!img) return null;
-    if (this._stage3BgPattern && this._stage3BgPatternCtx === ctx) {
-      return this._stage3BgPattern;
-    }
-    const pat = ctx.createPattern(img, "repeat");
-    this._stage3BgPattern = pat;
-    this._stage3BgPatternCtx = ctx;
-    return pat;
+    return this._getVeiledBgImage("pyramid_bg", "rgba(22, 24, 30, 0.56)");
   }
 
   drawFrame(ctx, sheetName, frameIdx, x, y, targetBodyH, flipX = false) {

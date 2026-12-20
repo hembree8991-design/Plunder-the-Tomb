@@ -3196,7 +3196,11 @@ export class Game {
     pr.showTimer = 0.3 * mult;
     pr.inputIndex = 0;
     pr.lastSteppedIndex = -1;
-    this.hud.toast("Obelisk awakened! Watch the 3 glyphs and step on them in order!", "info", 3200);
+    this.hud.toast(
+      `Obelisk awakened! Watch the ${pr.glyphs.length} glyphs and step on them in order!`,
+      "info",
+      3200,
+    );
   }
 
   _updatePuzzles(dt, stats) {
