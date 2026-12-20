@@ -85,6 +85,11 @@ export class Player {
     this.dampHitCooldown = 0;
     this.submerged = false;
 
+    this.burnTimer = 0;
+    this.burnTickTimer = 0;
+    this.burnDuration = 3.0;
+    this.burnTickInterval = 1.0;
+
     this.momentumPct = 0;
     this.momentumPulseTimer = 0;
     this.momentumBreakTimer = 0;
@@ -174,6 +179,11 @@ export class Player {
     this.dampHitCooldown = 0;
     this.submerged = false;
 
+    this.burnTimer = 0;
+    this.burnTickTimer = 0;
+    this.burnDuration = 3.0;
+    this.burnTickInterval = 1.0;
+
     this.momentumPct = 0;
     this.momentumPulseTimer = 0;
     this.momentumBreakTimer = 0;
@@ -216,6 +226,22 @@ export class Player {
 
   getDampSlowPct() {
     return Math.min(0.6, (this.dampStacks || 0) * 0.12);
+  }
+
+  // Censer-mummy burn: refreshes the duration, keeps the tick cadence running.
+  applyBurn(duration = 3.0) {
+    this.burnDuration = duration;
+    this.burnTimer = duration;
+    if (!(this.burnTickTimer > 0)) this.burnTickTimer = this.burnTickInterval;
+  }
+
+  // Burn ticks bypass hit invulnerability/rolls (they are a status, not a hit)
+  // but never knock the player back.
+  takeBurnDamage(amount) {
+    if (this.dead) return false;
+    this.hp = Math.max(0, this.hp - amount);
+    if (this.hp <= 0) this.dead = true;
+    return true;
   }
 
   isRolling() {

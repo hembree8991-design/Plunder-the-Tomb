@@ -844,6 +844,37 @@ export class Game {
     this._syncHud();
   }
 
+  // Censer Mummy burn: 3s DoT, 1 damage per second, applied on melee hits
+  // and on body contact (only when the underlying hit lands).
+  _applyBurn() {
+    if (this.player.dead) return;
+    this.player.applyBurn(3.0);
+    this.sound.burn();
+    this.particles.burst(this.player.cx, this.player.cy, "#ff8822", 12, 140, 0.4, 3.5);
+    this.particles.floatText(this.player.x, this.player.top - 10, "BURNING!", "#ff8822");
+    this._syncHud();
+  }
+
+  _updateBurn(dt) {
+    if (!this.player || this.player.dead || !(this.player.burnTimer > 0)) return;
+    this.player.burnTimer = Math.max(0, this.player.burnTimer - dt);
+    this.player.burnTickTimer -= dt;
+    if (this.player.burnTimer <= 0) {
+      this.player.burnTickTimer = 0;
+      return;
+    }
+    if (this.player.burnTickTimer <= 0) {
+      this.player.burnTickTimer = this.player.burnTickInterval || 1.0;
+      if (this.player.takeBurnDamage(1)) {
+        this.sound.burn();
+        this.camera.shake(3, 0.15);
+        this.particles.burst(this.player.cx, this.player.cy, "#ff6b2b", 10, 150, 0.35, 3);
+        this.particles.floatText(this.player.x, this.player.top - 12, "1 🔥", "#ff8822");
+        this._syncHud();
+      }
+    }
+  }
+
   _collectPickup(item, stats) {
     if (!item || item.collected) return false;
     let plinthGauntlet = null;
@@ -1656,6 +1687,7 @@ export class Game {
     }
 
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
+    if (this.mode === "TOMB") this._updateBurn(dt);
 
     if (this.player.onGround && Math.abs(this.player.vx) > 55 && !this.player.isRolling()) {
       const rateMult = 1 + (this.player.momentumPct || 0) * 0.7;
@@ -2516,6 +2548,9 @@ export class Game {
               if (hit && en.def.inflictsDamp) {
                 this._applyDamp(1);
               }
+              if (hit && en.def.inflictsBurn) {
+                this._applyBurn();
+              }
             }
           }
         },
@@ -2607,6 +2642,9 @@ export class Game {
               6,
             )
           ) {
+            if (s.def.inflictsBurn) {
+              this._applyBurn();
+            }
             if (s.attackAnimTimer <= 0 && !s.def.ranged && s.def.attackRange === 0) {
               s.attackAnimTimer = 0.36;
             }

@@ -108,11 +108,11 @@ const COMPENDIUM_BESTIARY = {
   },
   bastet_dancer: {
     name: "Bastet Dancer",
-    blurb: "A cat-goddess acrobat that stalks, telegraphs with a flash, then pounces. Dodge the leap and punish the landing.",
+    blurb: "Clings motionless to a wall until you get close — then telegraphs and leaps a long way onto you. Don't let it follow you up floors.",
   },
   censer_mummy: {
     name: "Censer Mummy",
-    blurb: "Swings a burning censer — fiery melee blows that hit for 3. Never trade hits with it.",
+    blurb: "Swings a burning censer — fiery melee blows that hit for 3 and ignite BURNING (1 HP/s for 3s). Running into it burns too. Never trade hits with it.",
   },
   gilded_sphinx: {
     name: "Gilded Sphinx",
@@ -120,7 +120,7 @@ const COMPENDIUM_BESTIARY = {
   },
   enhanced_bastet_dancer: {
     name: "Enhanced Bastet Dancer",
-    blurb: "Perched in the ceiling rafters with zero leash. Drops on you the instant you claim a Cursed relic — then never stops chasing.",
+    blurb: "Perched in the ceiling rafters with zero leash. Drops on you the instant you claim a Cursed relic — then never stops chasing, hopping up floors after you.",
   },
   elite_gilded_sphinx: {
     name: "Elite Gilded Sphinx",

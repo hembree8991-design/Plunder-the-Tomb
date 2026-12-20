@@ -274,8 +274,8 @@ export const ENEMY_DEFS = {
     h: 52,
     drawH: 68,
     hp: 8,
-    patrolSpeed: 64,
-    chaseSpeed: 184,
+    patrolSpeed: 102,
+    chaseSpeed: 272,
     detectX: 300,
     detectY: 124,
     damage: 2,
@@ -311,6 +311,7 @@ export const ENEMY_DEFS = {
     attackCooldown: 0.95,
     ranged: false,
     fieryMelee: true,
+    inflictsBurn: true,
     deathDuration: 0.6,
   },
   bastet_dancer: {
@@ -319,8 +320,8 @@ export const ENEMY_DEFS = {
     h: 50,
     drawH: 68,
     hp: 8,
-    patrolSpeed: 104,
-    chaseSpeed: 198,
+    patrolSpeed: 120,
+    chaseSpeed: 230,
     detectX: 350,
     detectY: 148,
     damage: 2,
@@ -333,10 +334,11 @@ export const ENEMY_DEFS = {
     attackCooldown: 0.82,
     ranged: false,
     pouncer: true,
-    pounceRange: 205,
+    pounceRange: 340,
     pounceTelegraph: 0.36,
-    pounceVx: 345,
-    pounceVy: -315,
+    pounceVx: 480,
+    pounceVy: -440,
+    startsPerched: true,
     deathDuration: 0.55,
   },
   enhanced_bastet_dancer: {
@@ -346,8 +348,8 @@ export const ENEMY_DEFS = {
     h: 54,
     drawH: 76,
     hp: 15,
-    patrolSpeed: 122,
-    chaseSpeed: 245,
+    patrolSpeed: 140,
+    chaseSpeed: 275,
     detectX: 9999,
     detectY: 9999,
     damage: 3,
@@ -360,10 +362,10 @@ export const ENEMY_DEFS = {
     attackCooldown: 0.6,
     ranged: false,
     pouncer: true,
-    pounceRange: 265,
+    pounceRange: 400,
     pounceTelegraph: 0.15, // Faster than standard bastet_dancer
-    pounceVx: 410,
-    pounceVy: -335,
+    pounceVx: 540,
+    pounceVy: -490,
     startsPerched: true,
     infiniteChase: true,
     deathDuration: 0.55,
@@ -473,21 +475,43 @@ export class Scarab {
     this.dormant = Boolean(def.startsDormant);
     this.wakingTimer = 0;
     this.perched = Boolean(def.startsPerched);
+    this._wallSnapped = false;
     this.pounceTelegraphTimer = 0;
     this.pounceActive = false;
     this.fireBreathMode = false;
     this._deathExploded = false;
   }
 
-  wakeFromPerch() {
+  wakeFromPerch(telegraphDuration = 0.08) {
     if (!this.perched) return;
     this.perched = false;
     this.chasing = true;
     this.onGround = false;
     this.vy = -120;
-    this.pounceTelegraphTimer = 0.08;
+    this.pounceTelegraphTimer = telegraphDuration;
     this.animState = "telegraph";
     this.animTime = 0;
+  }
+
+  // Regular Bastet dancers stick to the nearest wall face at body height
+  // instead of walking the floor. Snapped once, then held until triggered.
+  _snapPerchedToWall(tileMap) {
+    if (this._wallSnapped) return;
+    this._wallSnapped = true;
+    const tyMid = Math.floor((this.y - this.h * 0.5) / TILE);
+    const cxTile = Math.floor(this.x / TILE);
+    for (let dist = 1; dist <= 24; dist++) {
+      if (tileMap.isSolid(cxTile - dist, tyMid)) {
+        this.x = (cxTile - dist + 1) * TILE + this.w * 0.5 + 1;
+        this.facing = 1;
+        return;
+      }
+      if (tileMap.isSolid(cxTile + dist, tyMid)) {
+        this.x = (cxTile + dist) * TILE - this.w * 0.5 - 1;
+        this.facing = -1;
+        return;
+      }
+    }
   }
 
   get cx() {
@@ -524,7 +548,12 @@ export class Scarab {
 
   takeDamage(amount, knockX, knockY) {
     if (!this.alive) return false;
-    if (this.perched) return false;
+    if (this.perched && !this.def.enhanced) {
+      // Shooting a wall-perched Bastet dancer triggers its leap, then the hit lands.
+      this.wakeFromPerch(this.def.pounceTelegraph ?? 0.36);
+    } else if (this.perched) {
+      return false;
+    }
     if (this.dormant) {
       this.dormant = false;
       this.wakingTimer = this.def.wakeDuration || 0.4;
@@ -608,6 +637,19 @@ export class Scarab {
     if (this.perched) {
       this.vx = 0;
       this.vy = 0;
+      // Regular dancers cling to a wall face; the enhanced one stays on its
+      // rafters until its Cursed-relic trigger (wakeFromPerch).
+      if (!def.enhanced) {
+        this._snapPerchedToWall(tileMap);
+        if (
+          player &&
+          Math.abs(player.x - this.x) < def.detectX &&
+          Math.abs(player.y - this.y) < def.detectY
+        ) {
+          this.wakeFromPerch(def.pounceTelegraph ?? 0.36);
+          return;
+        }
+      }
       if (player) {
         this.facing = player.x >= this.x ? 1 : -1;
       }
@@ -665,8 +707,27 @@ export class Scarab {
       this.facing = player.x >= this.x ? 1 : -1;
       if (this.pounceTelegraphTimer <= 0) {
         this.pounceActive = true;
-        this.vx = this.facing * (def.pounceVx || 320);
-        this.vy = def.pounceVy || -310;
+        // Aim the leap at the player: reach higher floors when the player is
+        // above instead of using a fixed flat arc that stalls under platforms.
+        const dxTo = player.x - this.x;
+        const dyUp = this.y - player.y;
+        if (dxTo > 8) this.facing = 1;
+        else if (dxTo < -8) this.facing = -1;
+        this.vx =
+          Math.abs(dxTo) <= 8
+            ? this.facing * 140
+            : Math.sign(dxTo) *
+              Math.min(
+                560,
+                Math.max((def.pounceVx || 320) * 0.55, Math.abs(dxTo) * 2.4),
+              );
+        this.vy =
+          dyUp > 24
+            ? -Math.min(
+                700,
+                Math.max(Math.abs(def.pounceVy || -310), Math.sqrt(2 * 1300 * dyUp) + 90),
+              )
+            : def.pounceVy || -310;
         this.onGround = false;
         this.attackCooldownTimer = def.attackCooldown;
         this.animState = "pounce";
@@ -804,7 +865,8 @@ export class Scarab {
         }
       } else if (chasing && def.pouncer) {
         if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
-        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+        const playerAbove = target.y < this.y - 48;
+        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange && !playerAbove) {
           this.fireBreathMode = false;
           this.attackAnimTimer = def.attackDuration;
           this.attackCooldownTimer = def.attackCooldown;
@@ -814,14 +876,19 @@ export class Scarab {
           this.animTime = 0;
         } else if (
           this.attackCooldownTimer <= 0 &&
-          absDx > def.attackRange &&
           absDx <= (def.pounceRange || 190) &&
-          (def.infiniteChase || dy < 120)
+          (playerAbove || dy < 120 || def.infiniteChase)
         ) {
           this.pounceTelegraphTimer = def.pounceTelegraph ?? 0.42;
           this.vx = 0;
           this.animState = "telegraph";
           this.animTime = 0;
+        } else if (playerAbove) {
+          // Follow the player up a floor: hop toward them so a one-floor
+          // jump-up no longer breaks the chase.
+          this.vx = this.facing * def.chaseSpeed * 0.9;
+          this.vy = -460;
+          this.onGround = false;
         } else {
           this.vx = this.facing * def.chaseSpeed;
         }

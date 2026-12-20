@@ -1411,6 +1411,16 @@ body,
   background: rgba(10, 62, 74, 0.92);
 }
 
+.hud-status-burn {
+  color: #ffd9a8;
+  border-color: #ff8822;
+  background: rgba(74, 28, 8, 0.92);
+  box-shadow: 0 0 10px rgba(255, 136, 34, 0.45);
+}
+.hud-status-burn .hud-status-fill {
+  background: #ff8822;
+}
+
 .hud-status-kills {
   color: #f8dc81;
   border-color: var(--gold);

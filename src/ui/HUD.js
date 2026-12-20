@@ -70,12 +70,13 @@ export class HUD {
     const scepterReady = (player.scepterCooldownTimer || 0) <= 0 ? 1 : 0;
     const dampStacks = player.dampStacks || 0;
     const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
+    const burnStep = (player.burnTimer || 0) > 0 ? Math.ceil((player.burnTimer || 0) * 4) : 0;
     const submergedFlag = player.submerged ? 1 : 0;
     const killBonusPct = mode === "TOMB" && diveKills > 0 ? Math.round(killRarityChance * 100) : 0;
     const momentumPct = mode === "TOMB" ? Math.round((player.momentumPct || 0) * 100) : 0;
 
     const maxSpeedFlag = mode === "TOMB" && player.maxSpeedActive ? 1 : 0;
-    const statusSig = `${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}:${maxSpeedFlag}`;
+    const statusSig = `${dampStacks}:${dampStep}:${burnStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}:${maxSpeedFlag}`;
     if (statusSig !== this._lastStatusSig) {
       this._lastStatusSig = statusSig;
       const statusPills = [];
@@ -102,6 +103,15 @@ export class HUD {
         );
         statusPills.push(
           `<div class="hud-status-pill hud-status-damp"><span>💧 DAMP ×${dampStacks} (-${slowPct}%)</span><div class="hud-status-bar"><div class="hud-status-fill" style="width:${pctLeft}%"></div></div></div>`,
+        );
+      }
+      if (burnStep > 0) {
+        const pctLeft = Math.max(
+          0,
+          Math.min(100, Math.round(((player.burnTimer || 0) / (player.burnDuration || 3.0)) * 100)),
+        );
+        statusPills.push(
+          `<div class="hud-status-pill hud-status-burn"><span>🔥 BURNING (-1 HP/s)</span><div class="hud-status-bar"><div class="hud-status-fill" style="width:${pctLeft}%"></div></div></div>`,
         );
       }
       if (submergedFlag) {

@@ -930,6 +930,21 @@ export class EntityRenderer {
         ctx.restore();
       }
 
+      // Rising flame embers while burning (Censer Mummy)
+      if (player.burnTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 136, 34, 0.8)";
+        for (let i = 0; i < 4; i++) {
+          const a = time * 5 + (i * Math.PI * 2) / 4;
+          const dx = player.x + Math.cos(a) * 14;
+          const dy = player.y - 14 - ((time * 26 + i * 9) % 26);
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // Diegetic injury indicator when HP <= 2
       if (player.hp <= 2) {
         ctx.fillStyle = PALETTE.crimsonVelvetBright;
