@@ -1186,6 +1186,21 @@ export class Game {
         }
       }
 
+      // Dev-only test cheat: Shift+G grants 10,000g (auto-stripped from production builds)
+      if (
+        import.meta.env.DEV &&
+        this.input.justPressed("KeyG") &&
+        (this.input.isDown("ShiftLeft") || this.input.isDown("ShiftRight"))
+      ) {
+        this.economy.earn(10000);
+        this.sound.coin();
+        this.hud.toast("TEST CHEAT: +10,000g!", "good", 2600);
+        if (this.modals.isOpen()) {
+          this.modals.refreshCurrentView();
+        }
+        this._syncHud();
+      }
+
       if (this.modals.isOpen()) {
         this._handleModalInput();
       } else {

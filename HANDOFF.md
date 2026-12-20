@@ -122,6 +122,7 @@
   - `remove_green.py`
 
 ## 7. Known Gotchas & Decisions
+- **Dev-Only Gold Cheat:** Press `Shift+G` while running `npm run dev` to grant `+10,000g` (coin sfx + `TEST CHEAT` toast) for testing purchases like Shell Loops. Gated behind `import.meta.env.DEV`, so Vite strips it entirely from production builds — the GitHub Pages live site is unaffected.
 - **GitHub Pages 2-Job Workflow:** `.github/workflows/deploy.yml` must keep `build` and `deploy` (`needs: build`) as **separate jobs**. Putting `upload-pages-artifact` and `deploy-pages` in one job caused artifact metadata timing errors on initial runs and duplicate-artifact failures on reruns.
 - **Relative Base Path:** `vite.config.js` uses `base: "./"` and `SpriteAtlas.js` uses `import.meta.env?.BASE_URL || "./"` so assets resolve both locally and under `/Plunder-the-Tomb/` on GitHub Pages.
 - **Local Git Config:** Local `.git/config` already has the repo author configured and tracks `origin/main`.
