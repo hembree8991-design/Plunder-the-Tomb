@@ -2287,13 +2287,466 @@ async function packSwingingBladeSheet(srcPath) {
   return { outWebp, outJson, sheetW, sheetH, frameCount: cols, bytes: fs.statSync(outWebp).size };
 }
 
+// Find the tallest connected component inside one cell region; returns null if empty.
+function largestCellComponent(data, W, H, x0, x1, visited) {
+  let best = null;
+  const q = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = x0; x < x1; x++) {
+      const gi = y * W + x;
+      if (visited[gi] || data[gi * 4 + 3] < 40) continue;
+      let head = 0;
+      q.length = 0;
+      visited[gi] = 1;
+      q.push(gi);
+      let area = 0;
+      let minX = x1 - x0;
+      let maxX = -1;
+      let minY = H;
+      let maxY = -1;
+      while (head < q.length) {
+        const cur = q[head++];
+        const cy = (cur / W) | 0;
+        const cx = cur - cy * W;
+        area++;
+        const lx = cx - x0;
+        if (lx < minX) minX = lx;
+        if (lx > maxX) maxX = lx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        if (cx > x0 && !visited[cur - 1] && data[(cur - 1) * 4 + 3] >= 40) { visited[cur - 1] = 1; q.push(cur - 1); }
+        if (cx < x1 - 1 && !visited[cur + 1] && data[(cur + 1) * 4 + 3] >= 40) { visited[cur + 1] = 1; q.push(cur + 1); }
+        if (cy > 0 && !visited[cur - W] && data[(cur - W) * 4 + 3] >= 40) { visited[cur - W] = 1; q.push(cur - W); }
+        if (cy < H - 1 && !visited[cur + W] && data[(cur + W) * 4 + 3] >= 40) { visited[cur + W] = 1; q.push(cur + W); }
+      }
+      const h = maxY - minY;
+      const bw = maxX - minX + 1;
+      // Narrow blobs (sparks, debris, neighbor bleed slivers) are never the
+      // character; the main figure always spans most of the cell width.
+      if (bw < (x1 - x0) * 0.45) continue;
+      const score = h * 1000 + area;
+      if (!best || score > best.score) {
+        best = { minX, maxX, minY, maxY, h, area, score };
+      }
+    }
+  }
+  if (!best || best.maxX < 0) return null;
+  const fw = best.maxX - best.minX + 1;
+  const fh = best.maxY - best.minY + 1;
+  const buf = Buffer.alloc(fw * fh * 4);
+  for (let y = best.minY; y <= best.maxY; y++) {
+    for (let x = best.minX; x <= best.maxX; x++) {
+      const so = (y * W + x0 + x) * 4;
+      const dOff = ((y - best.minY) * fw + (x - best.minX)) * 4;
+      data.copy(buf, dOff, so, so + 4);
+    }
+  }
+  return { buf, w: fw, h: fh };
+}
+
+// Weapon attack-anim sheets (green-screen, 6 cells across). Each kept cell is
+// cleaned to its widest/tallest connected component (drops bleed slivers and
+// debris; optional per-cell cuts trim joined neighbor bleed), then foot-aligned
+// like packTownsfolkSheet. keepCells: [{ cell, cutLeft?, cutRight? }].
+async function packWeaponAnimSheet({ name, srcPath, outDir, keepCells, cellW, cellH, clips }) {
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  chromaKeyStrictGreen(data, W, H);
+
+  const cellSrcW = Math.round(W / 6);
+  const visited = new Uint8Array(W * H);
+  const rawFrames = [];
+  for (const spec of keepCells) {
+    const x0 = Math.round(spec.cell * cellSrcW) + (spec.cutLeft || 0);
+    const x1 =
+      spec.cell === 5 ? W - (spec.cutRight || 0) : Math.round((spec.cell + 1) * cellSrcW) - (spec.cutRight || 0);
+    const f = largestCellComponent(data, W, H, x0, x1, visited);
+    if (f) rawFrames.push(f);
+  }
+  if (rawFrames.length === 0) throw new Error(`${name}: no usable frames`);
+
+  const frameStats = rawFrames.map((f) => {
+    let footY = 0;
+    let sumX = 0;
+    let count = 0;
+    const bandTop = Math.max(0, f.h - Math.max(8, Math.round(f.h * 0.12)));
+    for (let y = 0; y < f.h; y++) {
+      for (let x = 0; x < f.w; x++) {
+        if (f.buf[(y * f.w + x) * 4 + 3] >= 40) {
+          if (y >= bandTop) {
+            sumX += x;
+            count++;
+          }
+          if (y > footY) footY = y;
+        }
+      }
+    }
+    const footCenterX = count > 0 ? Math.round(sumX / count) : Math.round(f.w * 0.5);
+    return { ...f, footY, footCenterX };
+  });
+
+  const halfW =
+    Math.max(...frameStats.map((f) => Math.max(f.footCenterX, f.w - f.footCenterX))) + 8;
+  const maxAbove = Math.max(...frameStats.map((f) => f.footY)) + 8;
+  const cropW = halfW * 2;
+  const cropH = maxAbove + 6;
+  const scale = Math.min((cellW - 4) / cropW, (cellH - 4) / cropH);
+  const scaledW = Math.max(1, Math.round(cropW * scale));
+  const scaledH = Math.max(1, Math.round(cropH * scale));
+  const pasteLeft = Math.floor((cellW - scaledW) * 0.5);
+  const pasteTop = cellH - 4 - Math.round(maxAbove * scale);
+
+  const anchorX = Number((cellW / 2).toFixed(2));
+  const anchorY = cellH - 4;
+  const bodyHeight = Number(
+    (Math.max(...frameStats.map((f) => f.footY)) * scale).toFixed(2),
+  );
+
+  const gridCols = frameStats.length;
+  const gridRows = 1;
+  const sheetW = gridCols * cellW;
+  const sheetH = gridRows * cellH;
+  const composites = [];
+
+  for (let i = 0; i < frameStats.length; i++) {
+    const f = frameStats[i];
+    const aligned = Buffer.alloc(cropW * cropH * 4);
+    const dxOff = halfW - f.footCenterX;
+    const dyOff = maxAbove - f.footY;
+    for (let sy = 0; sy < f.h; sy++) {
+      const dy = sy + dyOff;
+      if (dy < 0 || dy >= cropH) continue;
+      for (let sx = 0; sx < f.w; sx++) {
+        const dx = sx + dxOff;
+        if (dx < 0 || dx >= cropW) continue;
+        const srcOff = (sy * f.w + sx) * 4;
+        if (f.buf[srcOff + 3] === 0) continue;
+        const dstOff = (dy * cropW + dx) * 4;
+        aligned[dstOff] = f.buf[srcOff];
+        aligned[dstOff + 1] = f.buf[srcOff + 1];
+        aligned[dstOff + 2] = f.buf[srcOff + 2];
+        aligned[dstOff + 3] = f.buf[srcOff + 3];
+      }
+    }
+    const resized = await sharp(aligned, { raw: { width: cropW, height: cropH, channels: 4 } })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+    composites.push({ input: resized, left: i * cellW + pasteLeft, top: pasteTop });
+  }
+
+  const outWebp = path.join(outDir, `${name}.webp`);
+  await sharp({
+    create: { width: sheetW, height: sheetH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name,
+    cellW,
+    cellH,
+    cols: gridCols,
+    rows: gridRows,
+    frameCount: frameStats.length,
+    sheetW,
+    sheetH,
+    anchorX,
+    anchorY,
+    bodyHeight,
+    clips,
+  };
+  const outJson = path.join(outDir, `${name}.json`);
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: frameStats.length,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
+// max_speed.png: 4x4 grid of rainbow trail streaks on transparent bg.
+// Repacked to uniform cells, center-anchored, single once-through clip.
+async function packMaxSpeedSheet(srcPath, outDir) {
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  const cols = 4;
+  const rows = 4;
+  const srcCW = Math.round(W / cols);
+  const srcCH = Math.round(H / rows);
+
+  const stats = [];
+  for (let i = 0; i < cols * rows; i++) {
+    const x0 = (i % cols) * srcCW;
+    const y0 = Math.floor(i / cols) * srcCH;
+    let minX = srcCW;
+    let maxX = -1;
+    let minY = srcCH;
+    let maxY = -1;
+    for (let y = 0; y < srcCH; y++) {
+      for (let x = 0; x < srcCW; x++) {
+        if (data[((y0 + y) * W + x0 + x) * 4 + 3] >= 25) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < 0) {
+      minX = 0;
+      minY = 0;
+      maxX = srcCW - 1;
+      maxY = srcCH - 1;
+    }
+    stats.push({ x0, y0, minX, maxX, minY, maxY });
+  }
+
+  const maxW = Math.max(...stats.map((s) => s.maxX - s.minX + 1));
+  const maxH = Math.max(...stats.map((s) => s.maxY - s.minY + 1));
+  const cellW = 176;
+  const cellH = 100;
+  const scale = Math.min((cellW - 6) / maxW, (cellH - 6) / maxH);
+  const scaledW = Math.max(1, Math.round(maxW * scale));
+  const scaledH = Math.max(1, Math.round(maxH * scale));
+
+  const composites = [];
+  for (let i = 0; i < stats.length; i++) {
+    const s = stats[i];
+    const buf = Buffer.alloc((s.maxX - s.minX + 1) * (s.maxY - s.minY + 1) * 4);
+    const bw = s.maxX - s.minX + 1;
+    for (let y = s.minY; y <= s.maxY; y++) {
+      data.copy(
+        buf,
+        (y - s.minY) * bw * 4,
+        ((s.y0 + y) * W + s.x0 + s.minX) * 4,
+        ((s.y0 + y) * W + s.x0 + s.maxX + 1) * 4,
+      );
+    }
+    const resized = await sharp(buf, { raw: { width: bw, height: s.maxY - s.minY + 1, channels: 4 } })
+      .resize(scaledW, scaledH, { fit: "fill" })
+      .png()
+      .toBuffer();
+    composites.push({
+      input: resized,
+      left: (i % cols) * cellW + Math.floor((cellW - scaledW) * 0.5),
+      top: Math.floor(i / cols) * cellH + Math.floor((cellH - scaledH) * 0.5),
+    });
+  }
+
+  const sheetW = cols * cellW;
+  const sheetH = rows * cellH;
+  const outWebp = path.join(outDir, "max_speed.webp");
+  await sharp({
+    create: { width: sheetW, height: sheetH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "max_speed",
+    cellW,
+    cellH,
+    cols,
+    rows,
+    frameCount: stats.length,
+    sheetW,
+    sheetH,
+    anchorX: cellW / 2,
+    anchorY: cellH / 2,
+    bodyHeight: Number(scaledH.toFixed(2)),
+    clips: {
+      burst: { start: 0, count: stats.length, fps: 22, loop: "once" },
+    },
+  };
+  fs.writeFileSync(path.join(outDir, "max_speed.json"), JSON.stringify(manifest, null, 2));
+  return {
+    outWebp,
+    sheetW,
+    sheetH,
+    frameCount: stats.length,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
+// Extract the standalone starburst projectile from scepter sheet cell 5
+// (rightmost blob of the reference frame) as a single-frame sheet.
+async function packScepterBolt(srcPath, outDir) {
+  const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  chromaKeyStrictGreen(data, W, H);
+
+  const cellSrcW = Math.round(W / 6);
+  const x0 = 5 * cellSrcW;
+  const x1 = W;
+  const visited = new Uint8Array(W * H);
+  // Find components; the bolt is the tallest component in the right half.
+  let best = null;
+  const q = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = x0 + Math.round((x1 - x0) * 0.45); x < x1; x++) {
+      const gi = y * W + x;
+      if (visited[gi] || data[gi * 4 + 3] < 40) continue;
+      let head = 0;
+      q.length = 0;
+      visited[gi] = 1;
+      q.push(gi);
+      let area = 0;
+      let minX = x1 - x0;
+      let maxX = -1;
+      let minY = H;
+      let maxY = -1;
+      while (head < q.length) {
+        const cur = q[head++];
+        const cy = (cur / W) | 0;
+        const cx = cur - cy * W;
+        area++;
+        const lx = cx - x0;
+        if (lx < minX) minX = lx;
+        if (lx > maxX) maxX = lx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        if (cx > x0 && !visited[cur - 1] && data[(cur - 1) * 4 + 3] >= 40) { visited[cur - 1] = 1; q.push(cur - 1); }
+        if (cx < x1 - 1 && !visited[cur + 1] && data[(cur + 1) * 4 + 3] >= 40) { visited[cur + 1] = 1; q.push(cur + 1); }
+        if (cy > 0 && !visited[cur - W] && data[(cur - W) * 4 + 3] >= 40) { visited[cur - W] = 1; q.push(cur - W); }
+        if (cy < H - 1 && !visited[cur + W] && data[(cur + W) * 4 + 3] >= 40) { visited[cur + W] = 1; q.push(cur + W); }
+      }
+      if (!best || area > best.area) best = { minX, maxX, minY, maxY, area };
+    }
+  }
+  if (!best) throw new Error("scepter bolt: no component found");
+
+  const bw = best.maxX - best.minX + 1;
+  const bh = best.maxY - best.minY + 1;
+  const scale = 48 / bh;
+  const scaledW = Math.max(1, Math.round(bw * scale));
+  const scaledH = Math.max(1, Math.round(bh * scale));
+  const buf = Buffer.alloc(bw * bh * 4);
+  for (let y = best.minY; y <= best.maxY; y++) {
+    data.copy(
+      buf,
+      (y - best.minY) * bw * 4,
+      (y * W + x0 + best.minX) * 4,
+      (y * W + x0 + best.maxX + 1) * 4,
+    );
+  }
+  const resized = await sharp(buf, { raw: { width: bw, height: bh, channels: 4 } })
+    .resize(scaledW, scaledH, { fit: "fill" })
+    .png()
+    .toBuffer();
+
+  const pad = 4;
+  const cellW = scaledW + pad * 2;
+  const cellH = scaledH + pad * 2;
+  const outWebp = path.join(outDir, "scepter_bolt.webp");
+  await sharp({
+    create: { width: cellW, height: cellH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([{ input: resized, left: pad, top: pad }])
+    .webp({ quality: 90, alphaQuality: 98, effort: 5 })
+    .toFile(outWebp);
+
+  const manifest = {
+    name: "scepter_bolt",
+    cellW,
+    cellH,
+    cols: 1,
+    rows: 1,
+    frameCount: 1,
+    sheetW: cellW,
+    sheetH: cellH,
+    anchorX: cellW / 2,
+    anchorY: cellH / 2,
+    bodyHeight: scaledH,
+    clips: { all: { start: 0, count: 1, fps: 1, loop: "loop" } },
+  };
+  fs.writeFileSync(path.join(outDir, "scepter_bolt.json"), JSON.stringify(manifest, null, 2));
+  return {
+    outWebp,
+    sheetW: cellW,
+    sheetH: cellH,
+    frameCount: 1,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
 async function main() {
   const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const onlyNew = process.argv.includes("--only-new");
   const onlyBg = process.argv.includes("--only-bg");
   const onlyStage2 = process.argv.includes("--only-stage2");
   const onlyStage3 = process.argv.includes("--stage3");
+  const onlyWeapons = process.argv.includes("--only-weapons");
   const outputs = [];
+
+  if (onlyWeapons) {
+    console.log("Packing weapon anim sheets (pistol / scepter / max speed trail)...");
+    const pistol = await packWeaponAnimSheet({
+      name: "player_pistol",
+      srcPath: path.join(ROOT, "input/pistol.jpeg"),
+      outDir: OUT_SPRITES,
+      keepCells: [{ cell: 0 }, { cell: 1 }, { cell: 2 }, { cell: 3 }, { cell: 4 }],
+      cellW: 176,
+      cellH: 152,
+      clips: {
+        all: { start: 0, count: 5, fps: 12, loop: "once" },
+        shoot: { start: 1, count: 3, fps: 24, loop: "once" },
+        hold_run: { start: 4, count: 1, fps: 1, loop: "loop" },
+        hold_idle: { start: 0, count: 1, fps: 1, loop: "loop" },
+      },
+    });
+    outputs.push({ name: "player_pistol", ...pistol });
+
+    const scepter = await packWeaponAnimSheet({
+      name: "player_scepter",
+      srcPath: path.join(ROOT, "input/scepter.jpeg"),
+      outDir: OUT_SPRITES,
+      // Cell 2 (burst) is joined to the next frame's bleed via spark overlap
+      // and cell 3 is cut at the sheet edge, so the cast pose is the clean
+      // glowing wind-up (cell 1); the flying bolt + particles sell the attack.
+      keepCells: [{ cell: 0 }, { cell: 1 }, { cell: 4 }],
+      cellW: 176,
+      cellH: 152,
+      clips: {
+        all: { start: 0, count: 3, fps: 12, loop: "once" },
+        cast: { start: 1, count: 1, fps: 1, loop: "loop" },
+        hold_run: { start: 2, count: 1, fps: 1, loop: "loop" },
+        hold_idle: { start: 0, count: 1, fps: 1, loop: "loop" },
+      },
+    });
+    outputs.push({ name: "player_scepter", ...scepter });
+
+    const bolt = await packScepterBolt(
+      path.join(ROOT, "input/scepter.jpeg"),
+      OUT_SPRITES,
+    );
+    outputs.push({ name: "scepter_bolt", ...bolt });
+
+    const trail = await packMaxSpeedSheet(
+      path.join(ROOT, "input/max_speed.png"),
+      OUT_SPRITES,
+    );
+    outputs.push({ name: "max_speed", ...trail });
+
+    console.table(
+      outputs.map((o) => ({
+        name: o.name,
+        frames: o.frameCount,
+        sheet: `${o.sheetW}x${o.sheetH}`,
+        kb: Math.round(o.bytes / 1024),
+      })),
+    );
+    return;
+  }
 
   if (!onlyTownsfolk && !onlyNew && !onlyBg && !onlyStage2 && !onlyStage3) {
 

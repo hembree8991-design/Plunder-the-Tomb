@@ -180,6 +180,14 @@ body,
   background: linear-gradient(180deg, #f2c94c 0 32%, #c0392b 32% 100%);
 }
 
+.shell-pip.pip-bullet.shell-full {
+  background: linear-gradient(180deg, #ffe08a 0 38%, #d4af37 38% 100%);
+}
+
+.shell-dim {
+  opacity: 0.45;
+}
+
 .shell-empty {
   background: #2b1d15;
 }
@@ -1414,6 +1422,19 @@ body,
   border-color: #f2c94c;
   background: rgba(88, 56, 12, 0.92);
   box-shadow: 0 0 10px rgba(242, 201, 76, 0.45);
+}
+
+.hud-status-maxspeed {
+  color: #fff;
+  border-color: #ff6bd6;
+  background: linear-gradient(90deg, rgba(255, 89, 89, 0.85), rgba(255, 235, 59, 0.85), rgba(105, 240, 174, 0.85), rgba(79, 195, 247, 0.85), rgba(206, 147, 216, 0.85));
+  box-shadow: 0 0 12px rgba(255, 107, 214, 0.6);
+  animation: maxspeed-shimmer 1.2s linear infinite;
+}
+
+@keyframes maxspeed-shimmer {
+  0%, 100% { filter: hue-rotate(0deg); }
+  50% { filter: hue-rotate(40deg); }
 }
 
 .summary-kill-bonus {

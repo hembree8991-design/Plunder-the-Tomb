@@ -24,7 +24,7 @@ export class HUD {
       <div class="hud-top-right">
         <div class="hud-status-stack" id="hud-status"></div>
         <div class="hud-card hud-tools hud-tools-minimal">
-          <span class="tool-badge" title="Shotgun Shells">
+          <span class="tool-badge" title="Weapon Ammo (V / Y to switch)">
             <span class="shell-row" id="hud-shells"></span>
           </span>
           <span class="tool-divider"></span>
@@ -65,19 +65,28 @@ export class HUD {
     killRarityChance = 0,
   }) {
     const reloadingFlag = player.reloadTimer > 0 ? 1 : 0;
+    const weapon = player.weapon || "shotgun";
+    const pistolReloading = (player.pistolReloadTimer || 0) > 0 ? 1 : 0;
+    const scepterReady = (player.scepterCooldownTimer || 0) <= 0 ? 1 : 0;
     const dampStacks = player.dampStacks || 0;
     const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
     const submergedFlag = player.submerged ? 1 : 0;
     const killBonusPct = mode === "TOMB" && diveKills > 0 ? Math.round(killRarityChance * 100) : 0;
     const momentumPct = mode === "TOMB" ? Math.round((player.momentumPct || 0) * 100) : 0;
 
-    const statusSig = `${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}`;
+    const maxSpeedFlag = mode === "TOMB" && player.maxSpeedActive ? 1 : 0;
+    const statusSig = `${dampStacks}:${dampStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}:${maxSpeedFlag}`;
     if (statusSig !== this._lastStatusSig) {
       this._lastStatusSig = statusSig;
       const statusPills = [];
       if (mode === "TOMB" && momentumPct > 0) {
         statusPills.push(
           `<div class="hud-status-pill hud-status-speed" title="Built-up Run Speed (resets on damage)">⚡ +${momentumPct}% SPD</div>`,
+        );
+      }
+      if (maxSpeedFlag) {
+        statusPills.push(
+          `<div class="hud-status-pill hud-status-maxspeed" title="Momentum capped — extra +10% speed until you take damage!">🌈 MAX +95% SPD</div>`,
         );
       }
       if (mode === "TOMB" && diveKills > 0) {
@@ -101,15 +110,28 @@ export class HUD {
       this.statusEl.innerHTML = statusPills.join("");
     }
 
-    const shellsSig = `${player.shells}/${player.maxShells}/${reloadingFlag}`;
-    if (shellsSig !== this._lastShellsSig) {
-      this._lastShellsSig = shellsSig;
+    const ammoSig = `${mode}:${weapon}:${player.shells}/${player.maxShells}:${reloadingFlag}:${player.pistolAmmo}/${player.maxPistolAmmo}:${pistolReloading}:${scepterReady}`;
+    if (ammoSig !== this._lastShellsSig) {
+      this._lastShellsSig = ammoSig;
       let shellsHtml = "";
-      for (let i = 0; i < (player.maxShells || 2); i++) {
-        shellsHtml += `<span class="shell-pip ${i < player.shells ? "shell-full" : "shell-empty"} ${reloadingFlag ? "shell-reloading" : ""}"></span>`;
-      }
-      if (reloadingFlag) {
-        shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
+      if (mode === "TOMB" && weapon === "pistol") {
+        for (let i = 0; i < (player.maxPistolAmmo || 8); i++) {
+          shellsHtml += `<span class="shell-pip ${i < player.pistolAmmo ? "pip-bullet shell-full" : "shell-empty"} ${pistolReloading ? "shell-reloading" : ""}"></span>`;
+        }
+        if (pistolReloading) {
+          shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
+        }
+      } else if (mode === "TOMB" && weapon === "scepter") {
+        shellsHtml = scepterReady
+          ? `<span class="shell-reload-tag">🪄 READY</span>`
+          : `<span class="shell-reload-tag shell-dim">🪄 …</span>`;
+      } else {
+        for (let i = 0; i < (player.maxShells || 2); i++) {
+          shellsHtml += `<span class="shell-pip ${i < player.shells ? "shell-full" : "shell-empty"} ${reloadingFlag ? "shell-reloading" : ""}"></span>`;
+        }
+        if (reloadingFlag) {
+          shellsHtml += `<span class="shell-reload-tag">RELOAD</span>`;
+        }
       }
       this.shellsEl.innerHTML = shellsHtml;
     }

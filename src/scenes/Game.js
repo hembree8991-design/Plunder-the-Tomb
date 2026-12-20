@@ -498,6 +498,18 @@ export class Game {
       sourceLabel ? `⚡ +${pctInt}% ${sourceLabel}` : `⚡ +${pctInt}% SPD`,
       PALETTE.gold,
     );
+    if (res.hitMaxSpeed) {
+      // Momentum cap reached — rainbow burst + permanent +10% until damaged
+      this.sound.tombUnlock?.();
+      this.camera.shake(3, 0.18);
+      this.particles.floatText(
+        this.player.x,
+        this.player.top - 34,
+        "🌈 MAX SPEED! +10%",
+        "#ff6bd6",
+      );
+      this.particles.burst(this.player.cx, this.player.cy, "#ff6bd6", 14, 190, 0.4, 3);
+    }
     this._syncHud();
   }
 
@@ -618,6 +630,9 @@ export class Game {
     shakeMag = 6,
     { ignoreRoll = false } = {},
   ) {
+    // Guard: NaN knockback/amount would poison player velocity and break rendering.
+    if (!Number.isFinite(knockX)) knockX = 0;
+    if (!Number.isFinite(knockY)) knockY = 0;
     if (
       this.player.sandFormTimer > 0 ||
       (!ignoreRoll && this.player.isRolling()) ||
@@ -1416,6 +1431,65 @@ export class Game {
         this.sound.shotgunReload();
         this._syncHud();
       },
+      onShootPistol: (p, angle) => {
+        this.sound.pistolShot();
+        this.camera.shake(1.6, 0.06);
+        const muzzleX = p.cx + Math.cos(angle) * 18;
+        const muzzleY = p.y - 26 + Math.sin(angle) * 18;
+        const speed = 980;
+        this.projectiles.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 3,
+          life: 0.5,
+          damage: 1,
+          kind: "bullet",
+          fromPlayer: true,
+        });
+        this.particles.burst(muzzleX, muzzleY, "#fff3c4", 4, 130, 0.12, 2);
+        // Tiny brass casing ejects from the slide
+        this.particles.items.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: -p.facing * (50 + Math.random() * 35),
+          vy: -(90 + Math.random() * 35),
+          color: "#d4af37",
+          size: 2.2,
+          life: 0.45,
+          maxLife: 0.45,
+          gravity: 520,
+        });
+        this._syncHud();
+      },
+      onShootScepter: (p, angle) => {
+        this.sound.scepterAttack();
+        this.camera.shake(2.2, 0.1);
+        const muzzleX = p.cx + Math.cos(angle) * 20;
+        const muzzleY = p.y - 26 + Math.sin(angle) * 20;
+        const speed = 460;
+        this.projectiles.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 11,
+          life: 1.5,
+          damage: 2,
+          kind: "arcane",
+          fromPlayer: true,
+          hitIds: new Set(),
+        });
+        this.particles.burst(muzzleX, muzzleY, "#b39ddb", 8, 120, 0.25, 2.5);
+      },
+      onPistolReloadStart: () => {
+        this.sound.pistolReload();
+        this._syncHud();
+      },
+      onPistolReloaded: () => {
+        this._syncHud();
+      },
       onTossFlare: (p, dir) => {
         if (this.inventory.consumables.flare <= 0) {
           this.sound.error();
@@ -1514,6 +1588,27 @@ export class Game {
         );
       },
     };
+
+    // Gamepad weapon cycle: Y acts as interact near ropes/tombs/stations,
+    // so it doubles as the weapon switch whenever nothing is interactable.
+    if (
+      this.mode === "TOMB" &&
+      !this._transitioning &&
+      this.input.gpJustPressed("interact") &&
+      !this._nearestInteractable
+    ) {
+      this.player.cycleWeapon();
+      this.hud.toast(
+        this.player.weapon === "shotgun"
+          ? "Shotgun equipped"
+          : this.player.weapon === "pistol"
+            ? "Pistol equipped"
+            : "Scepter equipped",
+        "info",
+        1400,
+      );
+      this._syncHud();
+    }
 
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
 
@@ -2551,7 +2646,8 @@ export class Game {
         }
       }
 
-      const steps = p.kind === "pellet" || p.kind === "arrow" ? 2 : 1;
+      const steps =
+        p.kind === "pellet" || p.kind === "arrow" || p.kind === "bullet" ? 2 : 1;
       const stepDt = dt / steps;
       let removed = false;
 
@@ -2567,10 +2663,12 @@ export class Game {
           this.particles.burst(
             p.x,
             p.y,
-            p.kind === "pellet" || p.kind === "arrow"
+            p.kind === "pellet" || p.kind === "arrow" || p.kind === "bullet"
               ? PALETTE.tombSandstone
-              : "#7dff4f",
-            p.kind === "pellet" ? 4 : 6,
+              : p.kind === "arcane"
+                ? "#b39ddb"
+                : "#7dff4f",
+            p.kind === "pellet" || p.kind === "bullet" ? 4 : 6,
             95,
             0.22,
             2.5,

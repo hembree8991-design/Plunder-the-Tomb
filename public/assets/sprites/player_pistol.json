@@ -1,0 +1,39 @@
+{
+  "name": "player_pistol",
+  "cellW": 176,
+  "cellH": 152,
+  "cols": 5,
+  "rows": 1,
+  "frameCount": 5,
+  "sheetW": 880,
+  "sheetH": 152,
+  "anchorX": 88,
+  "anchorY": 148,
+  "bodyHeight": 139.89,
+  "clips": {
+    "all": {
+      "start": 0,
+      "count": 5,
+      "fps": 12,
+      "loop": "once"
+    },
+    "shoot": {
+      "start": 1,
+      "count": 3,
+      "fps": 24,
+      "loop": "once"
+    },
+    "hold_run": {
+      "start": 4,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "hold_idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    }
+  }
+}

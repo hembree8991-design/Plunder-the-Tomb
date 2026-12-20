@@ -333,7 +333,33 @@ export class EntityRenderer {
         }
       }
 
-      if (p.kind === "pellet") {
+      if (p.kind === "arcane") {
+        const ang = Math.atan2(p.vy || 0, p.vx || 1);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Soft violet glow trailing the bolt
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 16);
+        glow.addColorStop(0, "rgba(179, 157, 219, 0.55)");
+        glow.addColorStop(1, "rgba(179, 157, 219, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(ang);
+        const drewBolt = this.atlas?.drawFrame
+          ? this.atlas.drawFrame(ctx, "scepter_bolt", 0, 0, 0, 30, false)
+          : false;
+        if (!drewBolt) {
+          ctx.fillStyle = "#d1c4e9";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        continue;
+      }
+
+      if (p.kind === "pellet" || p.kind === "bullet") {
         const tailX = p.x - p.vx * 0.032;
         const tailY = p.y - p.vy * 0.032;
         ctx.strokeStyle = "rgba(243, 193, 105, 0.75)";
@@ -764,22 +790,31 @@ export class EntityRenderer {
         ctx.scale(1, 0.58);
         ctx.translate(-player.x, -player.y);
       }
-      const useShotgunSheet =
+      const weaponSheet =
+        player.weapon === "pistol"
+          ? "player_pistol"
+          : player.weapon === "scepter"
+            ? "player_scepter"
+            : "player_shotgun";
+      const useWeaponSheet =
         inTomb &&
         !player.isRolling() &&
         player.swingTimer <= 0 &&
-        (player.shootTimer > 0 || player.shotgunHoldTimer > 0 || player.reloadTimer > 0) &&
-        this.atlas?.isSheetReady("player_shotgun");
+        (player.shootTimer > 0 ||
+          player.shotgunHoldTimer > 0 ||
+          player.reloadTimer > 0 ||
+          player.pistolReloadTimer > 0) &&
+        this.atlas?.isSheetReady(weaponSheet);
 
-      if (useShotgunSheet) {
-        let clip = player.shotgunClip || "shoot";
+      if (useWeaponSheet) {
+        let clip = player.shotgunClip || (weaponSheet === "player_scepter" ? "cast" : "shoot");
         const animTime = player.shotgunAnimTime || 0;
         if (player.shootTimer <= 0) {
           clip = Math.abs(player.vx) > 25 ? "hold_run" : "hold_idle";
         }
         this.atlas.drawAnim(
           ctx,
-          "player_shotgun",
+          weaponSheet,
           clip,
           animTime,
           player.x,
@@ -815,7 +850,9 @@ export class EntityRenderer {
         const intensity = Math.min(1, player.momentumPct / 0.45);
         for (const pt of player.momentumTrail) {
           const a = Math.max(0, pt.life / pt.maxLife) * (0.28 + intensity * 0.34);
-          ctx.strokeStyle = `rgba(248, 220, 129, ${a.toFixed(2)})`;
+          ctx.strokeStyle = player.maxSpeedActive
+            ? `hsla(${Math.round((time * 480) % 360)}, 95%, 66%, ${a.toFixed(2)})`
+            : `rgba(248, 220, 129, ${a.toFixed(2)})`;
           ctx.lineWidth = 2.2;
           ctx.lineCap = "round";
           const dir = pt.facing || 1;
@@ -826,6 +863,25 @@ export class EntityRenderer {
             ctx.stroke();
           }
         }
+        ctx.restore();
+      }
+
+      // One-shot rainbow burst when the momentum cap is hit (+10% max speed)
+      if (player.maxSpeedAnimTimer > 0 && this.atlas?.isSheetReady("max_speed")) {
+        const burstDuration = 16 / 22;
+        const elapsed = burstDuration - player.maxSpeedAnimTimer;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, 0.35 + player.maxSpeedAnimTimer * 2.2);
+        this.atlas.drawAnim(
+          ctx,
+          "max_speed",
+          "burst",
+          elapsed,
+          player.cx,
+          player.cy,
+          88,
+          player.facing === -1,
+        );
         ctx.restore();
       }
 
@@ -1058,7 +1114,12 @@ export class EntityRenderer {
 
   _drawShotgunEffects(ctx, player) {
     // Brief 2-stage muzzle flash & smoke at barrel tip on shot start
-    if (player.shootTimer > 0 && player.shotgunAnimTime < 0.12) {
+    // (scepter casts skip this — its bolt projectile & particles sell the hit)
+    if (
+      player.shootTimer > 0 &&
+      player.shotgunAnimTime < 0.12 &&
+      player.weapon !== "scepter"
+    ) {
       const angle = player.aimAngle || 0;
       const mx = player.cx + Math.cos(angle) * 24;
       const my = player.y - 28 + Math.sin(angle) * 24;

@@ -41,6 +41,21 @@ export class Player {
     this.aimAngle = 0;
     this.aimTarget = null;
 
+    // Ranged weapon loadout — cycle Shotgun → Pistol → Scepter (V / 1-3 / Y)
+    this.weapons = ["shotgun", "pistol", "scepter"];
+    this.weapon = "shotgun";
+    this.pistolFireInterval = 0.14;
+    this.maxPistolAmmo = 8;
+    this.pistolAmmo = 8;
+    this.pistolReloadDuration = 1.05;
+    this.pistolReloadTimer = 0;
+    this.scepterCooldownDuration = 0.85;
+    this.scepterCooldownTimer = 0;
+
+    // Hitting the momentum cap ignites a one-shot rainbow burst & +10% speed
+    this.maxSpeedActive = false;
+    this.maxSpeedAnimTimer = 0;
+
     this.grappleZip = null; // { anchorX, anchorY, timer }
 
     this.walkCycle = 0;
@@ -124,6 +139,12 @@ export class Player {
     this.shotgunAnimTime = 0;
     this.shootCooldownTimer = 0;
     this.reloadTimer = 0;
+    this.weapon = "shotgun";
+    this.pistolAmmo = this.maxPistolAmmo;
+    this.pistolReloadTimer = 0;
+    this.scepterCooldownTimer = 0;
+    this.maxSpeedActive = false;
+    this.maxSpeedAnimTimer = 0;
     this.aimAngle = this.facing === 1 ? 0 : Math.PI;
     this.aimTarget = null;
     this.grappleZip = null;
@@ -163,7 +184,14 @@ export class Player {
     const next = this.momentumPct + added;
     this.momentumPct = uncapped ? next : Math.min(0.85, next);
     this.momentumPulseTimer = 0.55;
-    return { added, total: this.momentumPct };
+    // Reaching the momentum cap ignites the max-speed rainbow burst (+10% extra)
+    let hitMaxSpeed = false;
+    if (!uncapped && next >= 0.85 - 1e-9 && !this.maxSpeedActive) {
+      this.maxSpeedActive = true;
+      this.maxSpeedAnimTimer = 16 / 22; // one pass of the 16-frame burst clip
+      hitMaxSpeed = true;
+    }
+    return { added, total: this.momentumPct, hitMaxSpeed };
   }
 
   resetMomentum() {
@@ -172,6 +200,8 @@ export class Player {
     this.momentumPulseTimer = 0;
     this.momentumTrail = [];
     this.momentumBreakTimer = prev > 0 ? 0.45 : 0;
+    this.maxSpeedActive = false;
+    this.maxSpeedAnimTimer = 0;
     return prev;
   }
 
@@ -187,6 +217,22 @@ export class Player {
 
   isRolling() {
     return this.rollTimer > 0;
+  }
+
+  cycleWeapon() {
+    const idx = this.weapons.indexOf(this.weapon);
+    this.equipWeapon(this.weapons[(idx + 1) % this.weapons.length]);
+  }
+
+  equipWeapon(name) {
+    if (!this.weapons.includes(name) || this.weapon === name) return false;
+    this.weapon = name;
+    // Pop back to the neutral pose so the new weapon's hold anim starts fresh
+    this.shootTimer = 0;
+    this.shotgunHoldTimer = 0;
+    this.shotgunClip = name === "scepter" ? "cast" : "shoot";
+    this.shotgunAnimTime = 0;
+    return true;
   }
 
   takeDamage(amount, knockX = 0, knockY = -220, { ignoreRoll = false } = {}) {
@@ -248,11 +294,31 @@ export class Player {
       }
     } else if (
       mode === "TOMB" &&
+      this.weapon === "shotgun" &&
       this.shells === 0 &&
       this.shootCooldownTimer <= 0
     ) {
       this.reloadTimer = this.reloadDuration;
     }
+    if (this.pistolReloadTimer > 0) {
+      this.pistolReloadTimer = Math.max(0, this.pistolReloadTimer - dt);
+      if (this.pistolReloadTimer <= 0) {
+        this.pistolAmmo = this.maxPistolAmmo;
+        callbacks.onPistolReloaded?.(this);
+      }
+    } else if (
+      mode === "TOMB" &&
+      this.weapon === "pistol" &&
+      this.pistolAmmo === 0 &&
+      this.shootCooldownTimer <= 0
+    ) {
+      this.pistolReloadTimer = this.pistolReloadDuration;
+      callbacks.onPistolReloadStart?.(this);
+    }
+    if (this.scepterCooldownTimer > 0)
+      this.scepterCooldownTimer = Math.max(0, this.scepterCooldownTimer - dt);
+    if (this.maxSpeedAnimTimer > 0)
+      this.maxSpeedAnimTimer = Math.max(0, this.maxSpeedAnimTimer - dt);
     if (this.throwTimer > 0)
       this.throwTimer = Math.max(0, this.throwTimer - dt);
     if (this.dropThroughTimer > 0)
@@ -308,7 +374,7 @@ export class Player {
 
     const effectiveMoveSpeed =
       stats.moveSpeed *
-      (1 + (this.momentumPct || 0)) *
+      (1 + (this.momentumPct || 0) + (this.maxSpeedActive ? 0.1 : 0)) *
       (this.sprintBurstTimer > 0 ? 1.4 : 1) *
       (this.onSunTrail ? 1.3 : 1) *
       dampMult *
@@ -506,12 +572,31 @@ export class Player {
         this.aimAngle = targetAimAngle;
       }
 
+      // Cycle weapon (V) or direct-select (1/2/3)
+      if (input.justPressed("KeyV")) {
+        this.cycleWeapon();
+      } else if (input.justPressed("Digit1")) {
+        this.equipWeapon("shotgun");
+      } else if (input.justPressed("Digit2")) {
+        this.equipWeapon("pistol");
+      } else if (input.justPressed("Digit3")) {
+        this.equipWeapon("scepter");
+      }
+
+      const firePressed =
+        input.mouseJustPressed(2) ||
+        input.justPressed("KeyF") ||
+        input.justPressed("KeyC") ||
+        Boolean(input.gpJustPressed?.("shoot"));
+      const fireHeld =
+        input.mouseDown.has(2) ||
+        input.anyDown(["KeyF", "KeyC"]) ||
+        Boolean(input.gpDown?.("shoot"));
+
       // Fire Shotgun (Right Click, F, C, or RB) — facing direction + nearest enemy auto-aim
       if (
-        (input.mouseJustPressed(2) ||
-          input.justPressed("KeyF") ||
-          input.justPressed("KeyC") ||
-          Boolean(input.gpJustPressed?.("shoot"))) &&
+        this.weapon === "shotgun" &&
+        firePressed &&
         this.shootCooldownTimer <= 0 &&
         this.reloadTimer <= 0 &&
         this.shells > 0
@@ -536,13 +621,61 @@ export class Player {
         callbacks.onShootShotgun?.(this, angle);
       }
 
-      // Manual Shotgun Reload (R or L3)
+      // Fire Pistol (hold Right Click / F / C / RB) — fast auto-fire, 8-round mag
       if (
-        (input.justPressed("KeyR") || Boolean(input.gpJustPressed?.("reload"))) &&
-        this.shells < this.maxShells &&
+        this.weapon === "pistol" &&
+        fireHeld &&
+        this.shootCooldownTimer <= 0 &&
+        this.pistolReloadTimer <= 0 &&
+        this.reloadTimer <= 0 &&
+        this.pistolAmmo > 0
+      ) {
+        const angle = targetAimAngle;
+        this.aimAngle = angle;
+        this.pistolAmmo -= 1;
+        this.shotgunClip = "shoot";
+        this.shotgunAnimTime = 0;
+        this.shootTimer = 0.2;
+        this.shotgunHoldTimer = 0.6;
+        this.shootCooldownTimer = this.pistolFireInterval;
+        this.throwTimer = 0;
+        callbacks.onShootPistol?.(this, angle);
+      }
+
+      // Cast Scepter wave (Right Click, F, C, or RB) — no ammo, short cooldown
+      if (
+        this.weapon === "scepter" &&
+        firePressed &&
+        this.scepterCooldownTimer <= 0 &&
         this.reloadTimer <= 0
       ) {
-        this.reloadTimer = this.reloadDuration;
+        const angle = targetAimAngle;
+        this.aimAngle = angle;
+        this.shotgunClip = "cast";
+        this.shotgunAnimTime = 0;
+        this.shootTimer = 0.42;
+        this.shotgunHoldTimer = 0.7;
+        this.scepterCooldownTimer = this.scepterCooldownDuration;
+        this.throwTimer = 0;
+        callbacks.onShootScepter?.(this, angle);
+      }
+
+      // Manual Reload (R or L3) — refills the equipped weapon
+      if (input.justPressed("KeyR") || Boolean(input.gpJustPressed?.("reload"))) {
+        if (
+          this.weapon === "shotgun" &&
+          this.shells < this.maxShells &&
+          this.reloadTimer <= 0
+        ) {
+          this.reloadTimer = this.reloadDuration;
+        } else if (
+          this.weapon === "pistol" &&
+          this.pistolAmmo < this.maxPistolAmmo &&
+          this.pistolReloadTimer <= 0
+        ) {
+          this.pistolReloadTimer = this.pistolReloadDuration;
+          callbacks.onPistolReloadStart?.(this);
+        }
       }
 
       // Pickaxe swing (Left Click, J, or X/Square) — facing direction + close auto-aim

@@ -1,0 +1,21 @@
+{
+  "name": "scepter_bolt",
+  "cellW": 37,
+  "cellH": 56,
+  "cols": 1,
+  "rows": 1,
+  "frameCount": 1,
+  "sheetW": 37,
+  "sheetH": 56,
+  "anchorX": 18.5,
+  "anchorY": 28,
+  "bodyHeight": 48,
+  "clips": {
+    "all": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    }
+  }
+}

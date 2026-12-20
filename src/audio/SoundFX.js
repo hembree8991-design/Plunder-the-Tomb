@@ -89,6 +89,24 @@ const SFX_DEFS = {
     maxSegSec: 0.6,
     maxSegments: 3,
   },
+
+  // Pistol 9mm pack: 8 sounds in file order (first 4 = reloads, last 4 = shots).
+  // Ordered detection keeps file order so we can pick the 4th reload (#3) and
+  // the 4th shot (#7) instead of the loudest bursts.
+  pistol_pack: {
+    file: "Pistol Sound Effects 9mm.mp3",
+    minSilenceSec: 0.2,
+    minSegSec: 0.05,
+    maxSegSec: 1.2,
+    maxSegments: 8,
+    ordered: true,
+  },
+  scepter_attack: {
+    file: "scepter_attack.mp3",
+    minSilenceSec: 0.2,
+    maxSegSec: 1.6,
+    maxSegments: 1,
+  },
 };
 
 export class SoundFX {
@@ -400,6 +418,12 @@ export class SoundFX {
       ];
     }
 
+    // Ordered packs (e.g. the pistol SFX collection) keep candidates in file
+    // order so callers can address sounds by their position in the source file.
+    if (opts.ordered) {
+      return candidates.slice(0, maxSegments);
+    }
+
     // Sort strongest / largest portions first and discard weak secondary fragments
     candidates.sort((a, b) => b.energy - a.energy);
     const best = candidates[0];
@@ -665,6 +689,38 @@ export class SoundFX {
     if (this._playSample("shotgun_reload", { gain: 0.42 })) return;
     this._tone(420, 0.05, "square", 0.06, 620);
     this._tone(680, 0.06, "triangle", 0.07, 520, 0.08);
+  }
+
+  pistolShot() {
+    // 4th shot in the 9mm pack (file order)
+    if (
+      this._playSample("pistol_pack", {
+        segmentIndex: 7,
+        gain: 0.95,
+        rate: 1.02,
+        rateJitter: 0.05,
+        cooldownMs: 45,
+      })
+    ) {
+      return;
+    }
+    this._noise(0.09, 0.16, 1600);
+    this._noise(0.05, 0.1, 3200);
+    this._tone(180, 0.09, "sine", 0.12, 60);
+  }
+
+  pistolReload() {
+    // 4th reload in the 9mm pack (file order)
+    if (this._playSample("pistol_pack", { segmentIndex: 3, gain: 0.55, rateJitter: 0.03 })) return;
+    this._tone(500, 0.05, "square", 0.05, 700);
+    this._tone(760, 0.06, "triangle", 0.06, 560, 0.1);
+  }
+
+  scepterAttack() {
+    if (this._playSample("scepter_attack", { gain: 0.8, rateJitter: 0.03 })) return;
+    this._tone(620, 0.3, "sine", 0.1, 1240);
+    this._tone(930, 0.24, "triangle", 0.07, 1860, 0.05);
+    this._noise(0.18, 0.06, 2600);
   }
 
   flareToss() {

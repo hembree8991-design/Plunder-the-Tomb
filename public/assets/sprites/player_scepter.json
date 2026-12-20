@@ -1,0 +1,39 @@
+{
+  "name": "player_scepter",
+  "cellW": 176,
+  "cellH": 152,
+  "cols": 3,
+  "rows": 1,
+  "frameCount": 3,
+  "sheetW": 528,
+  "sheetH": 152,
+  "anchorX": 88,
+  "anchorY": 148,
+  "bodyHeight": 139.28,
+  "clips": {
+    "all": {
+      "start": 0,
+      "count": 3,
+      "fps": 12,
+      "loop": "once"
+    },
+    "cast": {
+      "start": 1,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "hold_run": {
+      "start": 2,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "hold_idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    }
+  }
+}

@@ -3103,8 +3103,9 @@ export class Modals {
             <li><b>W / ↑ / Space</b> — Jump / Air Boost</li>
             <li><b>S / ↓ + Space</b> — Drop through scaffold</li>
             <li><b>Shift / K</b> — Dodge-roll (i-frames)</li>
-            <li><b>RMB / F / C</b> — Shotgun (auto-aim)</li>
-            <li><b>R</b> — Reload Shotgun</li>
+            <li><b>RMB / F / C</b> — Fire equipped weapon (auto-aim)</li>
+            <li><b>V</b> — Cycle weapon • <b>1 / 2 / 3</b> — Shotgun / Pistol / Scepter</li>
+            <li><b>R</b> — Reload (Shotgun shells / Pistol mag)</li>
             <li><b>LMB / J</b> — Pickaxe swing</li>
             <li><b>Q</b> — Toss Flare • <b>G / MMB</b> — Grapple</li>
             <li><b>E</b> — Interact / Start station batch</li>
@@ -3120,9 +3121,9 @@ export class Modals {
             <li><b>A / ✕</b> — Jump / Confirm</li>
             <li><b>Down + A / ✕</b> — Drop platform</li>
             <li><b>B / ○</b> — Dodge-roll / Close menu</li>
-            <li><b>RB / R1</b> — Shotgun • <b>L3</b> — Reload</li>
+            <li><b>RB / R1</b> — Fire equipped weapon • <b>L3</b> — Reload</li>
             <li><b>X / □</b> — Pickaxe / Hire / Sell Common</li>
-            <li><b>Y / △</b> — Interact / Start station batch</li>
+            <li><b>Y / △</b> — Interact / Switch weapon (when nothing nearby)</li>
             <li><b>LB / RB</b> — Switch menu tabs</li>
             <li><b>LT / RT</b> — Flare / Grapple</li>
             <li><b>View</b> — Inventory • <b>Menu</b> — Pause • <b>R3</b> — Mute</li>
