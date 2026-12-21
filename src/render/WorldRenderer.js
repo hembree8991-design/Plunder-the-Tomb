@@ -1787,7 +1787,6 @@ export class WorldRenderer {
     // Stage 3 Brazier Flame-Grates & Swinging Bronze Pendulums
     this._drawFlameGrates(ctx, tomb, rect, time);
     this._drawPendulums(ctx, tomb, rect, time);
-    this._drawStage4Hazards(ctx, tomb, rect, time);
 
     // Extraction Rope & Sunlight Beam
     const rope = tomb.extractionRope;
@@ -1916,6 +1915,10 @@ export class WorldRenderer {
 
     // Red-telegraphed Arrow Traps / Wave Sluice Traps
     this._drawArrowTraps(ctx, tomb.arrowTraps || [], rect, time);
+
+    // Stage 4 hazards sit above the cached masonry: wall-mounted effigies must
+    // not disappear into walls, and floor plates are drawn recessed below.
+    this._drawStage4Hazards(ctx, tomb, rect, time);
 
     // Room status badges
     for (const fr of tomb.fightRooms) {
@@ -3048,25 +3051,43 @@ export class WorldRenderer {
         ) {
           continue;
         }
+        // Recess the plate into the floor like the Stage 2 water pits. The
+        // sprite anchor is the bottom of its idle glyph, so placing that anchor
+        // one body-height below floorY puts the glyph's top at floorY. Clip the
+        // taller trigger frames as well, keeping every pixel inside the floor.
+        const plateBodyH = 26;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plate.x - TILE, plate.floorY, TILE * 2, TILE);
+        ctx.clip();
         if (ready) {
           const frame =
             plate.triggerTimer > 0
               ? Math.min(5, Math.floor((plate.animTime || 0) * 10))
               : 0;
-          this.atlas.drawFrame(ctx, "curse_trigger", frame, plate.x, plate.floorY + 2, 26, false);
+          this.atlas.drawFrame(
+            ctx,
+            "curse_trigger",
+            frame,
+            plate.x,
+            plate.floorY + plateBodyH,
+            plateBodyH,
+            false,
+          );
         } else {
           ctx.fillStyle =
             plate.triggerTimer > 0 ? "rgba(179, 157, 219, 0.9)" : "rgba(110, 80, 150, 0.55)";
-          ctx.fillRect(plate.x - 18, plate.floorY - 4, 36, 6);
+          ctx.fillRect(plate.x - 18, plate.floorY + 2, 36, 6);
         }
-        // Quiet violet shimmer while armed
+        // Quiet violet shimmer while armed, also contained by the floor clip.
         if (plate.triggerTimer <= 0 && plate.cooldownTimer <= 0) {
           const pulse = 0.25 + 0.15 * Math.sin(time * 5 + plate.x * 0.05);
           ctx.fillStyle = `rgba(142, 68, 173, ${pulse.toFixed(2)})`;
           ctx.beginPath();
-          ctx.ellipse(plate.x, plate.floorY - 2, 20, 5, 0, 0, Math.PI * 2);
+          ctx.ellipse(plate.x, plate.floorY + 8, 20, 5, 0, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
       }
     }
 

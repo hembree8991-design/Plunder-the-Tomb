@@ -866,7 +866,10 @@ function generateWebStageLayout({
   // room types carry over into every subsequent level, so it also appears in Stage 3+.
   {
     const lastRow = rowsSlots[rows - 1];
-    const rtSlot = lastRow[Math.floor(rng() * lastRow.length)];
+    // Keep the side vault on an outer room. Shorter webs can have a center
+    // drop on the final row, and a drop chute is not a side-vault host.
+    const outerSlots = lastRow.filter((slot) => slot.lane !== "C");
+    const rtSlot = outerSlots[Math.floor(rng() * outerSlots.length)];
     rtSlot.sideRoom = ROOM_TYPES.RISING_TIDE;
     rtSlot.special = true;
   }
@@ -1118,8 +1121,8 @@ function generateWebStageLayout({
   return { rooms, shafts, lineIds };
 }
 
-// Stage 2 — 7 descent floors (Stage 1 has 5; +2 floors). Two center drop rooms on floors 3 & 6.
-const STAGE2_WEB_ROWS = 7;
+// Stage 2 — 6 descent floors (Stage 1 has 5; +1 floor). Two center drop rooms on floors 3 & 6.
+const STAGE2_WEB_ROWS = 6;
 const STAGE2_WEB_CENTER_ROWS = new Set([2, 5]);
 
 function generateStage2Layout({ rng, levelPool }) {
@@ -1132,9 +1135,9 @@ function generateStage2Layout({ rng, levelPool }) {
   });
 }
 
-// Stage 3 — 9 descent floors (+2 floors over Stage 2). Center floors: 2 (drop), 5 (Plinth Gauntlet), 8 (drop).
-const STAGE3_WEB_ROWS = 9;
-const STAGE3_WEB_CENTER_ROWS = new Set([1, 4, 7]);
+// Stage 3 — 7 descent floors (+1 floor over Stage 2). Center floors: 2 (drop), 5 (Plinth Gauntlet), 7 (drop).
+const STAGE3_WEB_ROWS = 7;
+const STAGE3_WEB_CENTER_ROWS = new Set([1, 4, 6]);
 const STAGE3_GAUNTLET_ROW = 4;
 
 function generateStage3Layout({ rng, levelPool }) {
@@ -1148,8 +1151,8 @@ function generateStage3Layout({ rng, levelPool }) {
   });
 }
 
-// Stage 4 — 11 descent floors (+2 floors over Stage 3). Center floors: 2 (drop), 5 (Plinth Gauntlet), 8 (drop).
-const STAGE4_WEB_ROWS = 11;
+// Stage 4 — 8 descent floors (+1 floor over Stage 3). Center floors: 2 (drop), 5 (Plinth Gauntlet), 8 (drop).
+const STAGE4_WEB_ROWS = 8;
 const STAGE4_WEB_CENTER_ROWS = new Set([1, 4, 7]);
 const STAGE4_GAUNTLET_ROW = 4;
 

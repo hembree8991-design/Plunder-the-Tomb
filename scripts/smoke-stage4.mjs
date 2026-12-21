@@ -51,7 +51,7 @@ console.log(
 if ((t3.cursePlates || []).length !== 0 || (t3.weepingMasks || []).length !== 0) failures++;
 if ((t3.flameGrates || []).length === 0) failures++;
 
-// Regression: Stage 1 & 2 unchanged shape
+// Regression: Stage 1 & 2 retain their own trap identities
 for (const lvl of [1, 2]) {
   const cfg = levels.levels.find((l) => l.index === lvl).tileConfig;
   const t = TombGenerator.generate({ seed: 7, level: lvl, tileConfig: cfg });
