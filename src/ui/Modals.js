@@ -1,5 +1,7 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
 import { ENEMY_DEFS } from "../entities/Scarab.js";
+import relicsBatch1 from "../data/relics_batch1.json";
+import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
 import {
   SHOP_RARITY_WEIGHTS,
   isPassiveRarity,
@@ -391,6 +393,12 @@ export class Modals {
     this._lostData = null;
     this._menuContext = null;
 
+    this._relicLabReturnTo = "title";
+    this._relicLabFilter = "all";
+    this._relicLabSelectedId = null;
+    this._relicLabMarks = this._loadRelicLabMarks();
+    this._relicLabRaf = null;
+
     this._focusActive = true;
     this._gamepadFocusActive = true;
     this._focusIndex = 0;
@@ -659,10 +667,10 @@ export class Modals {
   // direction. Works even when the focused element (header/footer buttons)
   // lives outside the scrollable body, so hold-down keeps scrolling the page.
   _findModalScroller(el) {
-    const direct = el.closest?.(".modal-body, .pedestal-pane-scroll, .inv-scroll-body");
+    const direct = el.closest?.(".modal-body, .pedestal-pane-scroll, .inv-scroll-body, .relic-lab-list");
     if (direct && direct.scrollHeight > direct.clientHeight + 2) return direct;
     const candidates = Array.from(
-      this.modalLayer.querySelectorAll(".modal-body, .pedestal-pane-scroll, .inv-scroll-body"),
+      this.modalLayer.querySelectorAll(".modal-body, .pedestal-pane-scroll, .inv-scroll-body, .relic-lab-list"),
     ).filter((n) => n.scrollHeight > n.clientHeight + 2);
     return candidates[0] || null;
   }
@@ -738,6 +746,8 @@ export class Modals {
       this.openCredits();
     } else if (this.activeType === "compendium") {
       this.openCompendium({ returnTo: this._compReturnTo });
+    } else if (this.activeType === "relicLab") {
+      this.openRelicLab({ returnTo: this._relicLabReturnTo });
     } else {
       return;
     }
@@ -760,6 +770,7 @@ export class Modals {
 
   close() {
     this._stopTitleSmoke();
+    this._stopRelicLabPreview();
     this.activeType = null;
     this.locked = false;
     this._openedFromMenu = false;
@@ -773,6 +784,399 @@ export class Modals {
     this.modalLayer.classList.remove("open", "title-screen-mode");
     this.modalLayer.innerHTML = "";
     this.onStateChange?.();
+  }
+
+  // ==================== Relic Lab (Batch 1 Art Curation) ====================
+
+  static RELIC_LAB_MARKS_KEY = "ptt_relic_lab_marks_v1";
+  static RELIC_LAB_MARK_LABELS = { like: "Like", dislike: "Dislike", approve: "Approve" };
+
+  _loadRelicLabMarks() {
+    try {
+      const raw = localStorage.getItem(Modals.RELIC_LAB_MARKS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _saveRelicLabMarks() {
+    try {
+      localStorage.setItem(
+        Modals.RELIC_LAB_MARKS_KEY,
+        JSON.stringify(this._relicLabMarks),
+      );
+    } catch {
+      // Storage unavailable (private mode etc.) — marks stay session-only.
+    }
+  }
+
+  _relicLabEntries() {
+    const relics = relicsBatch1.relics.map((r) => ({ ...r, kind: "relic" }));
+    const pending = (relicsBatch1.artPending || []).map((r, i) => ({
+      ...r,
+      id: `pending_${i}`,
+      kind: "pending",
+      boostLabel: "Effect drafted in relics_update.md — icon/VFX art not generated yet.",
+      cooldown: null,
+      comboTags: [],
+      icon: null,
+      vfx: null,
+    }));
+    return [...relics, ...pending];
+  }
+
+  _relicLabVisibleEntries() {
+    const entries = this._relicLabEntries();
+    const filter = this._relicLabFilter;
+    if (filter === "all") return entries;
+    if (filter === "pending") return entries.filter((e) => e.kind === "pending");
+    if (filter === "unmarked") {
+      return entries.filter((e) => e.kind === "relic" && !this._relicLabMarks[e.id]);
+    }
+    return entries.filter((e) => this._relicLabMarks[e.id] === filter);
+  }
+
+  _relicLabSelected() {
+    const entries = this._relicLabEntries();
+    return entries.find((e) => e.id === this._relicLabSelectedId) || entries[0] || null;
+  }
+
+  _setRelicLabMark(id, mark) {
+    if (this._relicLabMarks[id] === mark) {
+      delete this._relicLabMarks[id];
+    } else {
+      this._relicLabMarks[id] = mark;
+    }
+    this._saveRelicLabMarks();
+  }
+
+  _downloadTextFile(filename, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  _exportRelicLab(format) {
+    const entries = this._relicLabEntries();
+    const marked = entries.filter((e) => this._relicLabMarks[e.id]);
+    const counts = { like: 0, dislike: 0, approve: 0 };
+    for (const e of marked) counts[this._relicLabMarks[e.id]] += 1;
+
+    if (format === "json") {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        summary: {
+          totalRelics: entries.filter((e) => e.kind === "relic").length,
+          artPending: entries.filter((e) => e.kind === "pending").length,
+          marked: marked.length,
+          ...counts,
+        },
+        marks: Object.fromEntries(
+          marked.map((e) => [
+            e.id,
+            { name: e.name, mark: this._relicLabMarks[e.id], rarity: e.rarity, boundItem: e.boundItem },
+          ]),
+        ),
+      };
+      this._downloadTextFile("relic_lab_marks.json", JSON.stringify(payload, null, 2), "application/json");
+      return;
+    }
+
+    const glyph = { like: "👍", dislike: "👎", approve: "⭐" };
+    const lines = [
+      "# Relic Lab — Batch 1 Curation Marks",
+      "",
+      `_Exported ${new Date().toLocaleString()}_`,
+      "",
+      `**Marked:** ${marked.length} / ${entries.filter((e) => e.kind === "relic").length} relics ` +
+        `(👍 ${counts.like} · 👎 ${counts.dislike} · ⭐ ${counts.approve})`,
+      "",
+      "| Mark | Relic | Rarity | Bound Item |",
+      "| --- | --- | --- | --- |",
+    ];
+    for (const e of marked.sort((a, b) => a.name.localeCompare(b.name))) {
+      lines.push(
+        `| ${glyph[this._relicLabMarks[e.id]]} | ${e.name} | ${e.rarity} | ${e.boundItem} |`,
+      );
+    }
+    if (marked.length === 0) lines.push("| — | _no marks yet_ | — | — |");
+    this._downloadTextFile("relic_lab_marks.md", lines.join("\n"), "text/markdown");
+  }
+
+  openRelicLab({ returnTo = "title" } = {}) {
+    this._stopTitleSmoke();
+    this._stopRelicLabPreview();
+    this.activeType = "relicLab";
+    this.locked = false;
+    this._returnTo = returnTo;
+    this._openedFromMenu = returnTo === "menu";
+    this._relicLabReturnTo = returnTo;
+    this._onFocusChanged = null;
+
+    const entries = this._relicLabEntries();
+    if (!entries.some((e) => e.id === this._relicLabSelectedId)) {
+      this._relicLabSelectedId = entries[0]?.id || null;
+    }
+    // Warm the sheet cache for everything currently visible.
+    for (const e of this._relicLabVisibleEntries()) {
+      if (e.icon) relicSheetLibrary.load(e.icon.sheet);
+      if (e.vfx) relicSheetLibrary.load(e.vfx.sheet);
+    }
+
+    this._renderRelicLab();
+    this.onStateChange?.();
+  }
+
+  _renderRelicLab() {
+    const entries = this._relicLabVisibleEntries();
+    if (entries.length > 0 && !entries.some((e) => e.id === this._relicLabSelectedId)) {
+      this._relicLabSelectedId = entries[0].id;
+    }
+    const sel = this._relicLabSelected();
+    const mark = sel ? this._relicLabMarks[sel.id] : null;
+
+    const FILTERS = [
+      { id: "all", label: "All" },
+      { id: "like", label: "👍 Liked" },
+      { id: "dislike", label: "👎 Disliked" },
+      { id: "approve", label: "⭐ Approved" },
+      { id: "unmarked", label: "Unmarked" },
+      { id: "pending", label: "Art Pending" },
+    ];
+    const markGlyph = { like: "👍", dislike: "👎", approve: "⭐" };
+
+    const tabsHtml = FILTERS.map(
+      (f) => `
+        <button type="button" class="relic-lab-tab ${this._relicLabFilter === f.id ? "is-active" : ""}"
+          data-focus-key="lab-filter-${f.id}" data-relic-lab-filter="${f.id}">${f.label}</button>`,
+    ).join("");
+
+    const listHtml =
+      entries.length === 0
+        ? `<p class="muted relic-lab-empty">No relics match this filter.</p>`
+        : entries
+            .map((e) => {
+              const m = this._relicLabMarks[e.id];
+              const isSel = sel && e.id === sel.id;
+              return `
+                <button type="button" class="relic-lab-row ${isSel ? "is-selected" : ""} ${e.kind === "pending" ? "is-pending" : ""}"
+                  data-focus-key="lab-relic-${escapeAttr(e.id)}" data-relic-lab-select="${escapeAttr(e.id)}" role="option" aria-selected="${isSel}">
+                  <span class="relic-lab-row-name">${escapeAttr(e.name)}</span>
+                  <span class="relic-lab-row-meta">${e.kind === "pending" ? "ART PENDING" : escapeAttr(e.rarity)}</span>
+                  ${m ? `<span class="relic-lab-row-mark" aria-hidden="true">${markGlyph[m]}</span>` : ""}
+                </button>`;
+            })
+            .join("");
+
+    const vfxName = sel?.vfx ? relicSheetLibrary.rowName(sel.vfx.sheet, sel.vfx.row) : null;
+    const metaHtml = sel
+      ? `
+        <div class="relic-lab-meta-top">
+          <h3 class="relic-lab-name">${escapeAttr(sel.name)}</h3>
+          <span class="relic-lab-rarity rarity-${escapeAttr(sel.rarity)}">${rarityLabel(sel.rarity)}</span>
+        </div>
+        <p class="relic-lab-bind">Bound: <strong>${escapeAttr(sel.boundItem || "universal")}</strong>
+          ${vfxName ? ` &bull; VFX: ${escapeAttr(vfxName)}` : sel.kind === "relic" ? " &bull; VFX: none" : ""}</p>
+        <p class="relic-lab-effect-text">${escapeAttr(sel.boostLabel || "")}</p>
+        ${sel.cooldown ? `<p class="relic-lab-cooldown">⏱ ${escapeAttr(sel.cooldown)}</p>` : ""}
+        ${sel.comboTags?.length ? `<p class="relic-lab-tags">${sel.comboTags.map((t) => `<span class="relic-lab-tag">${escapeAttr(t)}</span>`).join(" ")}</p>` : ""}
+        ${sel.builtInCurse ? `<p class="relic-lab-curse">☠ ${escapeAttr(sel.curseName || "Curse")}: ${escapeAttr(sel.curseDescription || "")}</p>` : ""}
+      `
+      : `<p class="muted">Select a relic to preview its icon and VFX.</p>`;
+
+    const marksHtml =
+      sel && sel.kind === "relic"
+        ? `
+          <div class="relic-lab-marks">
+            ${["like", "dislike", "approve"]
+              .map(
+                (m) => `
+              <button type="button" class="relic-lab-mark ${mark === m ? "is-active" : ""}"
+                data-focus-key="lab-mark-${m}" data-relic-lab-mark="${m}" aria-pressed="${mark === m}">
+                ${markGlyph[m]} ${Modals.RELIC_LAB_MARK_LABELS[m]}${mark === m ? " ✓" : ""}
+              </button>`,
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    const body = `
+      <div class="relic-lab-layout">
+        <div class="relic-lab-list-pane">
+          <div class="relic-lab-tabs">${tabsHtml}</div>
+          <div class="relic-lab-list" role="listbox" aria-label="Batch 1 relics">${listHtml}</div>
+        </div>
+        <div class="relic-lab-preview-pane">
+          <div class="relic-lab-canvases">
+            <div class="relic-lab-canvas-box">
+              <canvas id="relic-lab-icon-canvas" aria-label="Relic icon preview"></canvas>
+              <span class="relic-lab-canvas-label">Icon</span>
+            </div>
+            <div class="relic-lab-canvas-box">
+              <canvas id="relic-lab-vfx-canvas" aria-label="Relic VFX preview"></canvas>
+              <span class="relic-lab-canvas-label">VFX Loop</span>
+            </div>
+          </div>
+          <div class="relic-lab-meta">${metaHtml}</div>
+          ${marksHtml}
+        </div>
+      </div>
+    `;
+
+    const footer = `
+      ${scrollBtnHtml({
+        id: "relic-lab-export-json-btn",
+        img: "btn_scroll_blank.webp",
+        label: "EXPORT JSON",
+        focusKey: "lab-export-json",
+      })}
+      ${scrollBtnHtml({
+        id: "relic-lab-export-md-btn",
+        img: "btn_scroll_blank.webp",
+        label: "EXPORT MARKDOWN",
+        focusKey: "lab-export-md",
+      })}
+      ${scrollBtnHtml({
+        id: "relic-lab-back-btn",
+        img: "btn_exit.webp",
+        focusKey: "lab-back",
+      })}
+    `;
+
+    const key = this._focusedKey;
+    const idx = this._focusIndex;
+    this._showFrame(
+      "RELIC LAB",
+      "Batch 1 clean relics &bull; preview art, mark your picks",
+      body,
+      footer,
+      { cardClass: "relic-lab-card" },
+    );
+    this._focusedKey = key;
+    this._focusIndex = idx;
+    this._applyFocusClass({ scroll: false });
+
+    const layer = this.modalLayer;
+    layer.querySelectorAll("[data-relic-lab-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._relicLabFilter = btn.getAttribute("data-relic-lab-filter");
+        this._focusedKey = btn.getAttribute("data-focus-key");
+        this._renderRelicLab();
+      });
+    });
+    layer.querySelectorAll("[data-relic-lab-select]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._relicLabSelectedId = btn.getAttribute("data-relic-lab-select");
+        this._focusedKey = btn.getAttribute("data-focus-key");
+        const selEntry = this._relicLabSelected();
+        if (selEntry?.icon) relicSheetLibrary.load(selEntry.icon.sheet);
+        if (selEntry?.vfx) relicSheetLibrary.load(selEntry.vfx.sheet);
+        this._renderRelicLab();
+      });
+    });
+    layer.querySelectorAll("[data-relic-lab-mark]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const selEntry = this._relicLabSelected();
+        if (!selEntry || selEntry.kind !== "relic") return;
+        this._setRelicLabMark(selEntry.id, btn.getAttribute("data-relic-lab-mark"));
+        this._focusedKey = btn.getAttribute("data-focus-key");
+        this._renderRelicLab();
+      });
+    });
+    layer.querySelector("#relic-lab-export-json-btn")?.addEventListener("click", () => {
+      this._exportRelicLab("json");
+    });
+    layer.querySelector("#relic-lab-export-md-btn")?.addEventListener("click", () => {
+      this._exportRelicLab("md");
+    });
+    layer.querySelector("#relic-lab-back-btn")?.addEventListener("click", () => {
+      if (this._relicLabReturnTo === "menu" || this._openedFromMenu) {
+        this.onOpenMainMenu?.();
+      } else {
+        this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+      }
+    });
+
+    this._startRelicLabPreview();
+  }
+
+  _stopRelicLabPreview() {
+    if (this._relicLabRaf !== null) {
+      cancelAnimationFrame(this._relicLabRaf);
+      this._relicLabRaf = null;
+    }
+  }
+
+  _drawPreviewPlaceholder(ctx, w, h, text) {
+    ctx.fillStyle = "rgba(20, 16, 10, 0.55)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(201, 154, 62, 0.5)";
+    ctx.setLineDash([6, 5]);
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#c9b98a";
+    ctx.font = `${Math.max(11, Math.floor(w / 22))}px Georgia, serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, w / 2, h / 2, w - 16);
+  }
+
+  _startRelicLabPreview() {
+    this._stopRelicLabPreview();
+    const iconCanvas = this.modalLayer.querySelector("#relic-lab-icon-canvas");
+    const vfxCanvas = this.modalLayer.querySelector("#relic-lab-vfx-canvas");
+    if (!iconCanvas || !vfxCanvas) return;
+    const startTs = performance.now();
+
+    const render = () => {
+      if (this.activeType !== "relicLab" || !iconCanvas.isConnected) {
+        this._stopRelicLabPreview();
+        return;
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const sel = this._relicLabSelected();
+
+      for (const [canvas, draw] of [
+        [iconCanvas, (ctx, w, h) => {
+          if (sel?.icon) {
+            const ok = relicSheetLibrary.drawIcon(ctx, sel.icon.sheet, sel.icon.cell, 0, 0, w, h);
+            if (!ok) this._drawPreviewPlaceholder(ctx, w, h, relicSheetLibrary.isMissing(sel.icon.sheet) ? "ART MISSING" : "LOADING…");
+          } else {
+            this._drawPreviewPlaceholder(ctx, w, h, sel ? "ART PENDING" : "NO SELECTION");
+          }
+        }],
+        [vfxCanvas, (ctx, w, h) => {
+          if (sel?.vfx) {
+            const elapsed = (performance.now() - startTs) / 1000;
+            const ok = relicSheetLibrary.drawVfxLoop(ctx, sel.vfx.sheet, sel.vfx.row, elapsed, 0, 0, w, h);
+            if (!ok) this._drawPreviewPlaceholder(ctx, w, h, relicSheetLibrary.isMissing(sel.vfx.sheet) ? "ART MISSING" : "LOADING…");
+          } else {
+            this._drawPreviewPlaceholder(ctx, w, h, sel ? "NO VFX ROW" : "NO SELECTION");
+          }
+        }],
+      ]) {
+        const cw = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const ch = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        draw(ctx, canvas.width, canvas.height);
+      }
+
+      this._relicLabRaf = requestAnimationFrame(render);
+    };
+    this._relicLabRaf = requestAnimationFrame(render);
   }
 
   // ==================== Title Screen & Smoke Animation ====================
@@ -933,6 +1337,12 @@ export class Modals {
               focusKey: "title-compendium",
             })}
             ${scrollBtnHtml({
+              id: "title-relic-lab-btn",
+              img: "btn_scroll_blank.webp",
+              label: "RELIC LAB",
+              focusKey: "title-relic-lab",
+            })}
+            ${scrollBtnHtml({
               id: "title-options-btn",
               img: "btn_options.webp",
               focusKey: "title-options",
@@ -989,6 +1399,9 @@ export class Modals {
     });
     this.modalLayer.querySelector("#title-compendium-btn")?.addEventListener("click", () => {
       this.openCompendium({ returnTo: "title" });
+    });
+    this.modalLayer.querySelector("#title-relic-lab-btn")?.addEventListener("click", () => {
+      this.openRelicLab({ returnTo: "title" });
     });
     this.modalLayer.querySelector("#title-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "title" });
@@ -1619,6 +2032,12 @@ export class Modals {
           focusKey: "menu-compendium",
         })}
         ${scrollBtnHtml({
+          id: "menu-relic-lab-btn",
+          img: "btn_scroll_blank.webp",
+          label: "RELIC LAB",
+          focusKey: "menu-relic-lab",
+        })}
+        ${scrollBtnHtml({
           id: "menu-options-btn",
           img: "btn_options.webp",
           focusKey: "menu-options",
@@ -1683,6 +2102,9 @@ export class Modals {
     });
     this.modalLayer.querySelector("#menu-compendium-btn")?.addEventListener("click", () => {
       this.openCompendium({ returnTo: "menu" });
+    });
+    this.modalLayer.querySelector("#menu-relic-lab-btn")?.addEventListener("click", () => {
+      this.openRelicLab({ returnTo: "menu" });
     });
     this.modalLayer.querySelector("#menu-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "menu" });

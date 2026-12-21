@@ -1088,7 +1088,11 @@ export class Game {
     if (stats.keepBestOnDeath && this.inventory.satchel.length > 0) {
       keptRelic = this.inventory.removeHighestValueSatchelRelic();
       if (keptRelic) {
-        this.inventory.dirtyVault.push(keptRelic);
+        if (keptRelic.source === "batch1") {
+          this.inventory.revealedVault.push(keptRelic);
+        } else {
+          this.inventory.dirtyVault.push(keptRelic);
+        }
       }
     }
     const lost = this.inventory.loseSatchel();
@@ -3183,7 +3187,7 @@ export class Game {
           }
           this.sound.doorOpen();
           const levelId = this._getCurrentLevelId();
-          const reward = this.inventory.rollRandomLoot(levelId);
+          const reward = this.inventory.rollBatch1Loot(levelId);
           this.pickups.push(new LootPickup(fr.rewardPos.x, fr.rewardPos.y, reward));
           this.particles.burst(fr.rewardPos.x, fr.rewardPos.y - 12, PALETTE.gold, 16, 170, 0.5, 4);
           this._awardMomentum(0.08, "FIGHT");
@@ -3368,7 +3372,7 @@ export class Game {
               pr.state = "solved";
               this.sound.puzzleWin();
               const levelId = this._getCurrentLevelId();
-              const reward = this.inventory.rollRandomLoot(levelId, {
+              const reward = this.inventory.rollBatch1Loot(levelId, {
                 minRarity: "royal",
               });
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
@@ -3582,6 +3586,17 @@ export class Game {
         if (rt.wasInside && !rt.escapedRewarded) {
           rt.escapedRewarded = true;
           this._awardMomentum(0.12, "TIDE ESCAPE");
+          const levelId = this._getCurrentLevelId();
+          const tideReward = this.inventory.rollBatch1Loot(levelId);
+          this.pickups.push(
+            new LootPickup(this.player.cx, this.player.y - 6, tideReward),
+          );
+          this.particles.burst(this.player.cx, this.player.y - 14, "#48dbfb", 14, 160, 0.5, 4);
+          this.hud.toast(
+            `Tide escaped! A clean ${tideReward.name} surfaces with you!`,
+            "good",
+            3200,
+          );
         }
         rt.wasInside = false;
         rt.drownTimer = 0;
@@ -3712,6 +3727,16 @@ export class Game {
                 ? 0.12
                 : 0.08;
           this._awardMomentum(bonus, "GAUNTLET");
+          const levelId = this._getCurrentLevelId();
+          const gauntletReward = this.inventory.rollBatch1Loot(levelId);
+          this.pickups.push(
+            new LootPickup(this.player.cx, this.player.y - 6, gauntletReward),
+          );
+          this.hud.toast(
+            `Gauntlet survived! A clean ${gauntletReward.name} drops at your feet!`,
+            "good",
+            3200,
+          );
         }
       }
     }
@@ -4299,12 +4324,10 @@ export class Game {
           // Solving the trial fills momentum to the cap — instant max speed.
           this._awardMomentum(0.15, "TOMB", { toCap: true });
           const levelId = this._getCurrentLevelId();
-          const r1 = this.inventory.rollRandomLoot(levelId, {
+          const r1 = this.inventory.rollBatch1Loot(levelId, {
             minRarity: "royal",
           });
-          const r2 = this.inventory.rollRandomLoot(levelId, {
-            gildedChance: 0.25,
-          });
+          const r2 = this.inventory.rollBatch1Loot(levelId);
           this.pickups.push(
             new LootPickup(lt.sarcophagus.x - 22, lt.sarcophagus.y - 44, r1),
           );

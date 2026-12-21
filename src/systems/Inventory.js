@@ -1,3 +1,5 @@
+import relicsBatch1 from "../data/relics_batch1.json";
+
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
 const NEXT_RARITY = { common: "gilded", gilded: "royal", royal: "mythic" };
@@ -33,6 +35,7 @@ export class Inventory {
     this.relicsData = relicsData;
     this.gearData = gearData;
     this.levelsData = levelsData;
+    this.batch1Data = relicsBatch1;
 
     this.maxSatchelSlots = Infinity;
     this.satchel = [];
@@ -320,6 +323,105 @@ export class Inventory {
     });
   }
 
+  // ==================== Batch 1 (Clean Event-Drop Relics) ====================
+
+  getBatch1Pool() {
+    return this.batch1Data?.relics || [];
+  }
+
+  /**
+   * Batch-1 relics drop from event rooms fully revealed: clean, known effect,
+   * no Cleaning Station / Identifier Desk visit. The `source: "batch1"` marker
+   * routes extraction banking and kill-rarity upgrades through the batch-1 pool.
+   */
+  createBatch1Instance(relicDef, levelDef, rng = Math.random) {
+    const condition = this._rollCondition(rng);
+    const cleanSeconds =
+      this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
+    const value = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
+    return {
+      uid: `rel_${this._nextUid++}`,
+      defId: relicDef.id,
+      name: relicDef.name,
+      rarity: relicDef.rarity,
+      level: relicDef.level,
+      slots: relicDef.slots || 1,
+      cleanTime: relicDef.cleanTime,
+      cleanSeconds,
+      cleanProgress: 1,
+      state: "revealed",
+      source: "batch1",
+      conditionId: condition.id,
+      conditionLabel: condition.label,
+      value,
+      category: relicDef.category,
+      group: relicDef.group || null,
+      boostLabel: relicDef.boostLabel,
+      effect: relicDef.effect || null,
+      cooldown: relicDef.cooldown || null,
+      boundItem: relicDef.boundItem || "universal",
+      comboTags: relicDef.comboTags || [],
+      curseEffect: relicDef.curseEffect || null,
+      builtInCurse: Boolean(relicDef.builtInCurse),
+      setTag: relicDef.setTag,
+      curseEligible: Boolean(relicDef.curseEligible),
+      cursed: Boolean(relicDef.builtInCurse),
+      curseId: relicDef.builtInCurse ? relicDef.id : null,
+      curseName: relicDef.builtInCurse ? relicDef.curseName : null,
+      curseSeverity: relicDef.builtInCurse ? "Forbidden" : null,
+      curseDescription: relicDef.builtInCurse
+        ? relicDef.curseDescription
+        : null,
+    };
+  }
+
+  rollBatch1Loot(
+    levelId = "outer_sand",
+    { minRarity = null, rng = Math.random } = {},
+  ) {
+    const levelDef = this.getLevelDef(levelId);
+    const all = this.getBatch1Pool();
+    if (all.length === 0) return this.rollRandomLoot(levelId, { rng });
+
+    const weights = { common: 44, gilded: 30, royal: 17, mythic: 7, cursed: 2 };
+    let pool = all;
+    if (minRarity && RARITY_RANK[minRarity] !== undefined) {
+      const minRank = RARITY_RANK[minRarity];
+      pool = all.filter(
+        (r) => (RARITY_RANK[r.rarity] ?? 0) >= minRank && r.rarity !== "cursed",
+      );
+      if (pool.length === 0) {
+        pool = all.filter((r) => r.rarity !== "cursed");
+      }
+    }
+
+    const tiers = ["common", "gilded", "royal", "mythic", "cursed"];
+    const allowed = tiers.filter((t) => pool.some((r) => r.rarity === t));
+    if (allowed.length === 0) {
+      allowed.push(...new Set(pool.map((r) => r.rarity)));
+    }
+
+    let roll = rng() * allowed.reduce((sum, t) => sum + weights[t], 0);
+    let tier = allowed[allowed.length - 1];
+    for (const t of allowed) {
+      roll -= weights[t];
+      if (roll <= 0) {
+        tier = t;
+        break;
+      }
+    }
+
+    let tierPool = pool.filter((r) => r.rarity === tier);
+    if (tierPool.length === 0) {
+      for (const t of allowed) {
+        tierPool = pool.filter((r) => r.rarity === t);
+        if (tierPool.length > 0) break;
+      }
+    }
+    const def = tierPool[Math.floor(rng() * tierPool.length)];
+    return this.createBatch1Instance(def, levelDef, rng);
+  }
+
   getSatchelUsedSlots() {
     return this.satchel.reduce((sum, item) => sum + (item.slots || 1), 0);
   }
@@ -364,11 +466,16 @@ export class Inventory {
       const nextRarity = NEXT_RARITY[item.rarity];
       if (!nextRarity || rng() >= upgradeChance) continue;
 
-      const candidates = pool.filter((r) => r.rarity === nextRarity);
+      // Batch-1 relics upgrade within the batch-1 pool and stay revealed.
+      const isBatch1 = item.source === "batch1";
+      const sourcePool = isBatch1 ? this.getBatch1Pool() : pool;
+      const candidates = sourcePool.filter((r) => r.rarity === nextRarity);
       if (candidates.length === 0) continue;
 
       const def = candidates[Math.floor(rng() * candidates.length)];
-      const upgraded = this.createRelicInstance(def, levelDef, rng);
+      const upgraded = isBatch1
+        ? this.createBatch1Instance(def, levelDef, rng)
+        : this.createRelicInstance(def, levelDef, rng);
       if (item.cursed) {
         upgraded.cursed = true;
         upgraded.curseId = item.curseId;
@@ -387,7 +494,12 @@ export class Inventory {
   bankSatchel() {
     if (this.satchel.length === 0) return [];
     const banked = [...this.satchel];
-    this.dirtyVault.push(...banked);
+    // Batch-1 event relics arrive clean & revealed — they skip the
+    // dirty -> clean -> identify flow and bank straight into the vault.
+    const batch1 = banked.filter((r) => r.source === "batch1");
+    const dirty = banked.filter((r) => r.source !== "batch1");
+    this.dirtyVault.push(...dirty);
+    this.revealedVault.push(...batch1);
     this.satchel = [];
     return banked;
   }

@@ -22,3 +22,7 @@ venv/
 # Raw art/video staging folders (large generated assets)
 input/
 sliced vireo output/
+
+# Raw Gemini relic art sheets — local-only until curated & packed
+# (run `npm run pack-assets` after Relic Lab approval; docs stay tracked)
+public/assets/relics_animations/icon_animations/
