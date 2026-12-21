@@ -167,6 +167,7 @@ export class Game {
     this._lastTs = 0;
     this._transitioning = false;
     this._nearestInteractable = null;
+    this._weaponTap = null;
     this._lastInputMode = "keyboard";
     this._lastTilePulseAt = -1;
 
@@ -435,14 +436,6 @@ export class Game {
         this._transitioning = false;
       }, 120);
     }, 240);
-  }
-
-  _openInventoryModal() {
-    if (this.modals.isOpen() || this._transitioning) return;
-    const gpMode = this.input.inputMode === "gamepad";
-    this.input.clearAll();
-    this.modals.openInventory({ mode: this.mode });
-    this.modals.setGamepadFocus(gpMode);
   }
 
   _playTilePulse() {
@@ -1139,30 +1132,6 @@ export class Game {
     else if (this.input.navJustPressed("up")) this.modals.navigate("up");
     else if (this.input.navJustPressed("down")) this.modals.navigate("down");
 
-    if (this.modals.activeType === "inventory") {
-      if (
-        this.input.justPressed("KeyI") ||
-        this.input.justPressed("Tab") ||
-        this.input.gpJustPressed("inventory")
-      ) {
-        if (this.modals._returnTo === "menu" || this.modals._openedFromMenu) {
-          this._openMainMenu();
-        } else {
-          this.modals.close();
-        }
-        this.input.clearAll();
-        return;
-      }
-      if (this.input.gpJustPressed("tabPrev")) {
-        this.modals.cycleInventoryTab(-1);
-        return;
-      }
-      if (this.input.gpJustPressed("tabNext")) {
-        this.modals.cycleInventoryTab(1);
-        return;
-      }
-    }
-
     if (this.modals.activeType === "market") {
       if (this.input.gpJustPressed("tabPrev")) {
         this.modals.cycleMarketTab(-1);
@@ -1173,7 +1142,7 @@ export class Game {
         return;
       }
       if (this.input.gpJustPressed("attack")) {
-        this.modals.clickBySelector("#sell-all-common");
+        this.modals.clickBySelector("#sell-all-treasure");
         return;
       }
     }
@@ -1267,12 +1236,6 @@ export class Game {
       } else {
         if (this.input.justPressed("Escape") || this.input.gpJustPressed("menu")) {
           this._openMainMenu();
-        } else if (
-          this.input.justPressed("KeyI") ||
-          this.input.justPressed("Tab") ||
-          this.input.gpJustPressed("inventory")
-        ) {
-          this._openInventoryModal();
         } else {
           this._updateGameplay(dt);
         }
@@ -1286,6 +1249,75 @@ export class Game {
     this.input.endFrame();
     this._updateAdaptiveResolution(rawDt);
     requestAnimationFrame((next) => this._loop(next));
+  }
+
+  // Quick D-Pad Left/Right tap in town = cycle main weapon. The tap window is
+  // short (<= 0.2s) and only starts while the player is standing still on the
+  // surface; if the direction is held past the window it becomes a normal walk.
+  // Returns the horizontal direction to ignore this frame (-1, 0, 1) so the
+  // tap doesn't scoot the player around.
+  _updateSurfaceWeaponTap(dt) {
+    const TAP_MAX_SEC = 0.2;
+    const p = this.player;
+    const owned = this.inventory.getOwnedWeapons();
+    const eligible =
+      this.mode === "SURFACE" &&
+      !this._transitioning &&
+      Boolean(p) &&
+      !p.dead &&
+      owned.length > 1;
+
+    const tap = this._weaponTap;
+    if (tap) {
+      if (!eligible) {
+        this._weaponTap = null;
+        return 0;
+      }
+      const dirName = tap.dir < 0 ? "dpadLeft" : "dpadRight";
+      if (this.input.gpJustReleased(dirName)) {
+        this._weaponTap = null;
+        if (tap.t <= TAP_MAX_SEC) {
+          this._cycleMainWeapon(tap.dir);
+        }
+        return 0;
+      }
+      if (!this.input.gpDown(dirName)) {
+        this._weaponTap = null;
+        return 0;
+      }
+      tap.t += dt;
+      if (tap.t > TAP_MAX_SEC) {
+        // Held past the tap window: treat it as walking from now on.
+        this._weaponTap = null;
+        return 0;
+      }
+      return tap.dir;
+    }
+
+    if (!eligible) return 0;
+    if (!p.onGround || p.isRolling() || p.grappleZip || Math.abs(p.vx) > 30) return 0;
+    if (this.input.gpJustPressed("dpadLeft")) {
+      this._weaponTap = { dir: -1, t: 0 };
+      return -1;
+    }
+    if (this.input.gpJustPressed("dpadRight")) {
+      this._weaponTap = { dir: 1, t: 0 };
+      return 1;
+    }
+    return 0;
+  }
+
+  _cycleMainWeapon(dir) {
+    const owned = this.inventory.getOwnedWeapons();
+    if (owned.length <= 1) return;
+    const idx = owned.indexOf(this.inventory.selectedWeapon);
+    const next = owned[(Math.max(0, idx) + dir + owned.length) % owned.length];
+    if (this.inventory.selectMainWeapon(next)) {
+      const label = next === "pistol" ? "Pistol" : next === "scepter" ? "Scepter" : "Shotgun";
+      this.sound.pickup?.();
+      this.hud.toast(`${label} equipped — locked in for your next dive`, "info", 1400);
+      this._syncHud();
+    }
   }
 
   _updateGameplay(dt) {
@@ -1566,32 +1598,10 @@ export class Game {
       },
     };
 
-    // Gamepad weapon cycle (surface only): Y acts as interact near
-    // ropes/tombs/stations, so it doubles as the weapon switch whenever
-    // nothing is interactable. Inside a dive the weapon is locked.
-    if (
-      this.mode === "SURFACE" &&
-      !this._transitioning &&
-      this.input.gpJustPressed("interact") &&
-      !this._nearestInteractable
-    ) {
-      const owned = this.inventory.getOwnedWeapons();
-      if (owned.length > 1) {
-        const next = owned[(owned.indexOf(this.inventory.selectedWeapon) + 1) % owned.length];
-        if (this.inventory.selectMainWeapon(next)) {
-          this.hud.toast(
-            next === "pistol"
-              ? "Pistol equipped — locked in for your next dive"
-              : next === "scepter"
-                ? "Scepter equipped — locked in for your next dive"
-                : "Shotgun equipped — locked in for your next dive",
-            "info",
-            1400,
-          );
-          this._syncHud();
-        }
-      }
-    }
+    // Surface-only D-pad weapon swap: a quick tap of D-Pad Left/Right while
+    // standing still cycles the main weapon; holding walks normally. During a
+    // dive (and during transitions) the weapon stays locked.
+    callbacks.blockMoveDir = this._updateSurfaceWeaponTap(dt);
 
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
     if (this.mode === "TOMB") this._updateBurn(dt);
@@ -1897,7 +1907,7 @@ export class Game {
             3.5,
           );
           this.hud.toast(
-            `Collected ${collected.length} cleaned relic${collected.length > 1 ? "s" : ""} into your Inventory!`,
+            `Collected ${collected.length} cleaned relic${collected.length > 1 ? "s" : ""} into your Vault!`,
             "good",
             2800,
           );

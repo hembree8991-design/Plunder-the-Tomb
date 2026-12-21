@@ -183,6 +183,10 @@ export class Input {
       if (lx > GAMEPAD_STICK_DEADZONE || isBtn(15)) current.add("right");
       if (ly < -GAMEPAD_STICK_DEADZONE || isBtn(12)) current.add("up");
       if (ly > GAMEPAD_STICK_DEADZONE || isBtn(13)) current.add("down");
+      // D-pad-only actions (stick excluded) so the surface weapon-swap tap
+      // only reacts to the D-pad and not an analog stick flick.
+      if (isBtn(14)) current.add("dpadLeft");
+      if (isBtn(15)) current.add("dpadRight");
       if (isBtn(0)) {
         current.add("jump");
         current.add("confirm");

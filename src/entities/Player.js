@@ -423,10 +423,15 @@ export class Player {
       dampMult *
       waterMoveMult;
 
+    // D-pad weapon tap (surface only): Game passes blockMoveDir = -1/1 while a
+    // D-Pad Left/Right tap is being measured so the tap doesn't nudge the player.
+    const blockDir = callbacks?.blockMoveDir || 0;
     const moveLeft =
-      input.anyDown(["KeyA", "ArrowLeft"]) || Boolean(input.gpDown?.("left"));
+      blockDir !== -1 &&
+      (input.anyDown(["KeyA", "ArrowLeft"]) || Boolean(input.gpDown?.("left")));
     const moveRight =
-      input.anyDown(["KeyD", "ArrowRight"]) || Boolean(input.gpDown?.("right"));
+      blockDir !== 1 &&
+      (input.anyDown(["KeyD", "ArrowRight"]) || Boolean(input.gpDown?.("right")));
     const moveDir = (moveRight ? 1 : 0) - (moveLeft ? 1 : 0);
     const holdingDown =
       input.anyDown(["KeyS", "ArrowDown"]) || Boolean(input.gpDown?.("down"));

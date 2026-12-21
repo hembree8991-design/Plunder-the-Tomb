@@ -1,5 +1,6 @@
 import relicsBatch1 from "../data/relics_batch1.json";
 import enchantingData from "../data/enchanting.json";
+import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
@@ -704,6 +705,17 @@ export class Inventory {
     if (idx === -1) return null;
     const [removed] = this.revealedVault.splice(idx, 1);
     return removed;
+  }
+
+  // A relic is "gold only" (treasure) when it has no effect payload or none
+  // of its effect keys are wired into gameplay yet. The Antiquities Buyer
+  // bulk-sells treasure in one click; relics with real effects are sold
+  // individually. As combat hooks get implemented (IMPLEMENTED_EFFECT_KEYS),
+  // those relics automatically leave the treasure group.
+  isGoldOnlyRelic(relic) {
+    const effect = relic?.effect;
+    if (!effect || typeof effect !== "object") return true;
+    return !Object.keys(effect).some((key) => IMPLEMENTED_EFFECT_KEYS.has(key));
   }
 
   getOwnedUpgradeTierCount() {

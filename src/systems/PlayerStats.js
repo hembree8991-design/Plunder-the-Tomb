@@ -1,5 +1,59 @@
 import enchantingData from "../data/enchanting.json";
 
+// Effect keys that `applyFx` below actually reads. Relic effect payloads use
+// their own combat-hook vocabulary (see relics_batch1.json); until a hook is
+// wired into gameplay its key does not appear here. `Inventory.isGoldOnlyRelic`
+// uses this set to decide whether a relic is pure gold treasure (bulk-sellable)
+// or a real effect relic (individual sale only). When you implement a new relic
+// hook, add its effect key(s) here so those relics leave the treasure group.
+export const IMPLEMENTED_EFFECT_KEYS = new Set([
+  "moveSpeedPct",
+  "tombMoveSpeedPct",
+  "jumpVelocityPct",
+  "extraJumps",
+  "extraRolls",
+  "pickaxeDamage",
+  "pickaxeKnockbackPct",
+  "maxHpBonus",
+  "shotgunDamagePct",
+  "shellBonus",
+  "flareStunRadiusPct",
+  "cleanSpeedPct",
+  "identifySpeedPct",
+  "saleTipChancePct",
+  "theftReductionPct",
+  "puzzleShowPct",
+  "tileLitPct",
+  "extraDiveSeconds",
+  "grappleRangePct",
+  "grappleSpeedPct",
+  "trapSpeedPct",
+  "pendulumSpeedPct",
+  "flameDormantBonus",
+  "eventGraceBonus",
+  "freeMissedTile",
+  "timerMult",
+  "stalkerSpeedPct",
+  "sellCommonRareBonus",
+  "sellRarePlusBonus",
+  "sellRoyalMythicBonus",
+  "sellAllBonus",
+  "marketDiscountPct",
+  "extraMarketSlots",
+  "dailyVaultInterest",
+  "fightRoomExtraEnemies",
+  "timerPauseInEventRooms",
+  "freezeEarlyTimer",
+  "noStalkersEarly",
+  "deathBailout",
+  "keepBestOnDeath",
+  "openFightRoom",
+  "extractionEarlier",
+  "doubleSpillwayRelics",
+  "refreshEveryRun",
+  "passive",
+]);
+
 export class PlayerStats {
   constructor(gearData) {
     this.gearData = gearData;
