@@ -2906,20 +2906,27 @@ export class Game {
             h: this.player.bottom - this.player.top - 4,
           };
           if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
-            if (p.kind === "solar_fire") {
-              this.sound.burn();
+            if (p.kind === "crescent") {
+              // Heavy spectral launch — the crescent hurls the player clear
+              this._damagePlayer(
+                p.damage,
+                Math.sign(p.vx || 1) * 520,
+                -320,
+                PALETTE.curseViolet,
+                12,
+              );
+            } else {
+              if (p.kind === "solar_fire") {
+                this.sound.burn();
+              }
+              this._damagePlayer(
+                p.damage,
+                Math.sign(p.vx || 1) * 200,
+                -200,
+                p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
+                5,
+              );
             }
-            this._damagePlayer(
-              p.damage,
-              Math.sign(p.vx || 1) * 200,
-              -200,
-              p.kind === "arrow"
-                ? "#e74c3c"
-                : p.kind === "crescent"
-                  ? PALETTE.curseViolet
-                  : "#7dff4f",
-              5,
-            );
             removed = true;
             break;
           }
@@ -3923,21 +3930,22 @@ export class Game {
       if (mask.cooldownTimer > 0 || this.player.dead) continue;
 
       const dx = this.player.cx - mask.x;
-      const dy = this.player.cy - (mask.y - 24);
+      const dy = this.player.cy - (mask.y - 48);
       const dist = Math.hypot(dx, dy);
       if (dist > 430 || dist < 46) continue;
       // Effigies only face their mounting side — close shots hit regardless
       if (Math.sign(dx) !== mask.dir && dist > 150) continue;
-      if (!this._hasClearShot(mask.x, mask.y - 24, this.player.cx, this.player.cy)) continue;
+      if (!this._hasClearShot(mask.x, mask.y - 48, this.player.cx, this.player.cy))
+        continue;
 
       const ang = Math.atan2(dy, dx);
       const speed = 250;
       this.projectiles.push({
-        x: mask.x + mask.dir * 18,
-        y: mask.y - 24,
+        x: mask.x + mask.dir * 30,
+        y: mask.y - 48,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
-        radius: 17,
+        radius: 64,
         life: 2.8,
         damage: 1,
         kind: "crescent",
@@ -3945,7 +3953,7 @@ export class Game {
       });
       mask.cooldownTimer = 3.4;
       mask.animTimer = 0.6;
-      this.particles.burst(mask.x + mask.dir * 14, mask.y - 24, "#8e44ad", 8, 120, 0.3, 3);
+      this.particles.burst(mask.x + mask.dir * 24, mask.y - 48, "#8e44ad", 12, 150, 0.32, 3.5);
     }
   }
 

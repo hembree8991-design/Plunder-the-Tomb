@@ -298,13 +298,14 @@ export class EntityRenderer {
 
       if (p.kind === "crescent") {
         if (this.atlas?.isSheetReady("spirit_crescent")) {
+          // Big spectral crescent (~160px / 5 tiles) to match its 64px hit radius
           this.atlas.drawFrame(
             ctx,
             "spirit_crescent",
             Math.floor((p.animTime || 0) * 10) % 6,
             p.x,
-            p.y + 24,
-            48,
+            p.y + 80,
+            160,
             p.vx < 0,
           );
           continue;
@@ -557,7 +558,32 @@ export class EntityRenderer {
       const sprites = this._ensureAuraSprites();
       ctx.drawImage(stunned ? sprites.stalkerStunned : sprites.stalker, x - 36, y - 36);
 
-      // Tattered Anubis-wraith silhouette
+      // Packed wraith art (input/curse_chase.jpeg): crouching gibbering
+      // ghoul with a pink mane that faces LEFT in the sheet, so flip when
+      // it hunts to the right. Stun frames flare violet.
+      if (this.atlas?.isSheetReady("curse_chase")) {
+        const drew = this.atlas.drawAnim(
+          ctx,
+          "curse_chase",
+          stunned ? "stun" : "chase",
+          st.animTimer,
+          x,
+          st.y + hover,
+          stunned ? 68 : 80,
+          st.facing > 0,
+        );
+        if (drew) {
+          if (stunned) {
+            ctx.fillStyle = PALETTE.tombAmberBright;
+            ctx.font = "bold 10px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("STUNNED", x, y - 40);
+          }
+          continue;
+        }
+      }
+
+      // Tattered Anubis-wraith silhouette (fallback while the sheet loads)
       ctx.fillStyle = stunned ? "#5c3d75" : "#3a1b4d";
       ctx.strokeStyle = stunned ? PALETTE.tombAmberBright : PALETTE.curseEmerald;
       ctx.lineWidth = 2.2;

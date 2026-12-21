@@ -1383,6 +1383,126 @@ async function extractStrictGreenRect(srcRelPath, rect, outRelPath, maxDim) {
   };
 }
 
+// Slice a combined green-screen prop sheet into individual cutouts.
+// Keys + despills the WHOLE sheet first (background green is contiguous, so
+// the edge flood-fill works sheet-wide and the broad despill kills the dark
+// green JPEG fringe left along art outlines), then finds connected components
+// globally and assigns each to the grid cell containing its centroid. Small
+// stray fragments (neighbour-cell bleed slivers, debris) are dropped by size.
+async function sliceGreenScreenSheet({ srcRelPath, cells, minFrac = 0.1, minPixels = 500 }) {
+  const srcPath = path.join(ROOT, srcRelPath);
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+
+  chromaKeyStrictGreen(data, W, H);
+
+  // Broad green despill on every remaining pixel
+  for (let p = 0; p < W * H; p++) {
+    const o = p * 4;
+    if (data[o + 3] === 0) continue;
+    const r = data[o];
+    const g = data[o + 1];
+    const b = data[o + 2];
+    const maxRB = Math.max(r, b);
+    const excess = g - maxRB;
+    if (excess > 12) {
+      data[o + 3] = Math.round(data[o + 3] * Math.max(0, 1 - (excess - 12) / 44));
+      data[o + 1] = Math.min(g, maxRB + 10);
+    }
+  }
+
+  // Global 4-connected components over opaque pixels
+  const seen = new Uint8Array(W * H);
+  const stack = new Int32Array(W * H);
+  const comps = [];
+  for (let start = 0; start < W * H; start++) {
+    if (seen[start] || data[start * 4 + 3] === 0) continue;
+    let sp = 0;
+    stack[sp++] = start;
+    seen[start] = 1;
+    const comp = { size: 0, minX: W, maxX: -1, minY: H, maxY: -1, sx: 0, sy: 0 };
+    while (sp > 0) {
+      const idx = stack[--sp];
+      const x = idx % W;
+      const y = (idx - x) / W;
+      comp.size++;
+      comp.sx += x;
+      comp.sy += y;
+      if (x < comp.minX) comp.minX = x;
+      if (x > comp.maxX) comp.maxX = x;
+      if (y < comp.minY) comp.minY = y;
+      if (y > comp.maxY) comp.maxY = y;
+      if (x > 0 && !seen[idx - 1] && data[(idx - 1) * 4 + 3] > 0) {
+        seen[idx - 1] = 1;
+        stack[sp++] = idx - 1;
+      }
+      if (x < W - 1 && !seen[idx + 1] && data[(idx + 1) * 4 + 3] > 0) {
+        seen[idx + 1] = 1;
+        stack[sp++] = idx + 1;
+      }
+      if (y > 0 && !seen[idx - W] && data[(idx - W) * 4 + 3] > 0) {
+        seen[idx - W] = 1;
+        stack[sp++] = idx - W;
+      }
+      if (y < H - 1 && !seen[idx + W] && data[(idx + W) * 4 + 3] > 0) {
+        seen[idx + W] = 1;
+        stack[sp++] = idx + W;
+      }
+    }
+    comp.cx = comp.sx / comp.size;
+    comp.cy = comp.sy / comp.size;
+    comps.push(comp);
+  }
+
+  const results = [];
+  for (const cell of cells) {
+    const inCell = comps.filter(
+      (c) =>
+        c.cx >= cell.left &&
+        c.cx < cell.left + cell.width &&
+        c.cy >= cell.top &&
+        c.cy < cell.top + cell.height,
+    );
+    if (inCell.length === 0) {
+      console.warn(`No prop found for ${cell.outRelPath}`);
+      results.push(null);
+      continue;
+    }
+    const largest = Math.max(...inCell.map((c) => c.size));
+    const keepMin = Math.max(minPixels, largest * minFrac);
+    const keep = inCell.filter((c) => c.size >= keepMin);
+    if (keep.length === 0) keep.push(...inCell.filter((c) => c.size === largest));
+    console.log(
+      `${cell.outRelPath}: ${inCell.length} comps, largest=${largest}px, kept=${keep.length}`,
+    );
+    const minX = Math.min(...keep.map((c) => c.minX));
+    const maxX = Math.max(...keep.map((c) => c.maxX));
+    const minY = Math.min(...keep.map((c) => c.minY));
+    const maxY = Math.max(...keep.map((c) => c.maxY));
+    const cropW = maxX - minX + 1;
+    const cropH = maxY - minY + 1;
+
+    const outPath = path.join(OUT_SPRITES, cell.outRelPath);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    const trimmed = await sharp(data, { raw: { width: W, height: H, channels: 4 } })
+      .extract({ left: minX, top: minY, width: cropW, height: cropH })
+      .resize(cell.maxDim, cell.maxDim, { fit: "inside" })
+      .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+      .toFile(outPath);
+    results.push({
+      outPath,
+      width: trimmed.width,
+      height: trimmed.height,
+      bytes: fs.statSync(outPath).size,
+    });
+  }
+  return results;
+}
+
 async function packStage2GridSheet({
   name,
   srcPath,
@@ -2726,6 +2846,8 @@ async function main() {
   const onlyStage3 = process.argv.includes("--stage3");
   const onlyStage4 = process.argv.includes("--only-stage4") || process.argv.includes("--stage4");
   const onlyWeapons = process.argv.includes("--only-weapons");
+  const onlyCurseChase =
+    process.argv.includes("--only-cursechase") || process.argv.includes("--cursechase");
   const onlyMainChar = process.argv.includes("--only-mainchar");
   const outputs = [];
 
@@ -2860,6 +2982,47 @@ async function main() {
     return;
   }
 
+  if (onlyCurseChase) {
+    // Pursuing Curse wraith (all stages + Stage 4 curse-plate events).
+    // Green-screen 6x2 sheet: top row = 6 chase frames, bottom row =
+    // 2 flare-stun frames (violet glow) + 4 shatter/dissolve frames.
+    console.log("Packing curse_chase sprite sheet...");
+    const cc = await packStage2GridSheet({
+      name: "curse_chase",
+      srcPath: path.join(ROOT, "input/curse_chase.jpeg"),
+      gridCols: 6,
+      gridRows: 2,
+      // Half-res cells: wraiths render ~56px tall on screen, so 224x378
+      // still leaves plenty of native-to-screen pixel headroom.
+      cellW: 224,
+      cellH: 378,
+      refFrame: 0,
+      dropSmallFragments: true,
+      clips: {
+        chase: { start: 0, count: 6, fps: 8, loop: "loop" },
+        stun: { start: 6, count: 2, fps: 3, loop: "loop" },
+        dissolve: { start: 8, count: 4, fps: 6, loop: "once" },
+        // Engine-state aliases (CurseStalker uses chase loop / stun hold)
+        walk: { start: 0, count: 6, fps: 8, loop: "loop" },
+        idle: { start: 0, count: 6, fps: 8, loop: "loop" },
+        attack: { start: 6, count: 2, fps: 3, loop: "loop" },
+      },
+    });
+    outputs.push({
+      rel: "public/assets/sprites/curse_chase.webp",
+      info: `${cc.frameCount} frames, ${cc.sheetW}x${cc.sheetH}`,
+      bytes: cc.bytes,
+    });
+    console.table(
+      outputs.map((o) => ({
+        name: o.rel,
+        info: o.info,
+        kb: Math.round(o.bytes / 1024),
+      })),
+    );
+    return;
+  }
+
   if (onlyStage4) {
     // Level 4: The Hollowed Court — raw green-screen sheets live in
     // input/stage4/ (gitignored). All are 6-column grids: enemies 2 rows
@@ -2967,31 +3130,58 @@ async function main() {
         bytes: res.bytes,
       });
     }
-    // Dedicated Hollowed Court floor props (green-screen JPEGs in input/stage4/)
-    const stage4Props = [
-      ["prop_s4_obsidian_stele.jpeg", "props/prop_s4_obsidian_stele.webp", 150],
-      ["prop_s4_court_throne.jpeg", "props/prop_s4_court_throne.webp", 170],
-      ["prop_s4_offering_table.jpeg", "props/prop_s4_offering_table.webp", 200],
-      ["prop_s4_ossuary_pile.jpeg", "props/prop_s4_ossuary_pile.webp", 200],
-    ];
-    for (const [file, outName, maxDim] of stage4Props) {
-      const srcAbs = path.join(ROOT, "input/stage4", file);
-      if (!fs.existsSync(srcAbs)) {
-        console.warn(`Skipping prop ${outName}: missing ${srcAbs}`);
-        continue;
-      }
-      console.log(`Extracting ${outName}...`);
-      const res = await extractGreenScreenProp(
-        path.join("input/stage4", file),
-        outName,
-        maxDim,
-        maxDim,
-      );
-      outputs.push({
-        rel: `public/assets/sprites/${outName}`,
-        info: `${res.width}x${res.height}`,
-        bytes: res.bytes,
+    // Dedicated Hollowed Court props: one combined green-screen sheet
+    // (input/stage4/stage4_props_sheet.jpeg, 2688x1512 = 5 cols x 3 rows of
+    // 537.6x504 cells) sliced into individual prop cutouts. The spilled
+    // vessel (row 0, col 3) and chained stele (row 0, col 4) are deliberately
+    // skipped — vessel/pedestal silhouettes stay exclusive to the detonating
+    // vessel hazard so players never confuse decor with the blast trap.
+    const stage4PropSheet = path.join(ROOT, "input/stage4/stage4_props_sheet.jpeg");
+    if (!fs.existsSync(stage4PropSheet)) {
+      console.warn(`Skipping Stage 4 props: missing ${stage4PropSheet}`);
+    } else {
+      // Props aren't on a strict column grid — assignment rects below cover
+      // the nominal 537.6px columns (plus a merged col 3-4 span for the
+      // broken bolt, whose two halves straddle the boundary). Components are
+      // assigned by centroid, so edge bleed never cuts a prop in half.
+      const colX = [0, 538, 1075, 1613, 2150];
+      const colW = [538, 537, 538, 537, 538];
+      const rowY = [0, 504, 1008];
+      const rowH = 504;
+      // [left, top, width, outName, maxDim]
+      const stage4Props = [
+        [colX[0], rowY[0], colW[0], "props/prop_s4_shrouded_sarcophagus.webp", 320],
+        [colX[1], rowY[0], colW[1], "props/prop_s4_broken_canopic.webp", 280],
+        [colX[2], rowY[0], colW[2], "props/prop_s4_pharaoh_bust.webp", 280],
+        [colX[0], rowY[1], colW[0], "props/prop_s4_door_ring_plate.webp", 200],
+        [colX[1], rowY[1], colW[1], "props/prop_s4_banner.webp", 280],
+        [colX[2], rowY[1], colW[2], "props/prop_s4_incense_bracket.webp", 220],
+        [colX[3], rowY[1], colW[3] + colW[4], "props/prop_s4_broken_bolt.webp", 240],
+        [colX[0], rowY[2], colW[0], "props/prop_s4_hanging_chains.webp", 260],
+        [colX[1], rowY[2], colW[1], "props/prop_s4_hanging_bell.webp", 240],
+        [colX[2], rowY[2], colW[2], "props/prop_s4_drape.webp", 300],
+        [colX[4], rowY[2], colW[4], "props/prop_s4_rubble_corner.webp", 280],
+      ];
+      const sliceResults = await sliceGreenScreenSheet({
+        srcRelPath: path.join("input/stage4", "stage4_props_sheet.jpeg"),
+        cells: stage4Props.map(([left, top, width, outRelPath, maxDim]) => ({
+          left,
+          top,
+          width,
+          height: rowH,
+          outRelPath,
+          maxDim,
+        })),
       });
+      for (let i = 0; i < sliceResults.length; i++) {
+        const res = sliceResults[i];
+        if (!res) continue;
+        outputs.push({
+          rel: `public/assets/sprites/${stage4Props[i][3]}`,
+          info: `${res.width}x${res.height}`,
+          bytes: res.bytes,
+        });
+      }
     }
     console.table(
       outputs.map((o) => ({

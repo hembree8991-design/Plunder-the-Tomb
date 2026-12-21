@@ -84,10 +84,20 @@ const PROP_FILES = {
   prop_s3_chandelier: "assets/sprites/props/prop_s3_chandelier.webp",
   prop_s3_gold_chains: "assets/sprites/props/prop_s3_gold_chains.webp",
   prop_s3_crimson_drape: "assets/sprites/props/prop_s3_crimson_drape.webp",
-  prop_s4_obsidian_stele: "assets/sprites/props/prop_s4_obsidian_stele.webp",
-  prop_s4_court_throne: "assets/sprites/props/prop_s4_court_throne.webp",
-  prop_s4_offering_table: "assets/sprites/props/prop_s4_offering_table.webp",
-  prop_s4_ossuary_pile: "assets/sprites/props/prop_s4_ossuary_pile.webp",
+  // Hollowed Court prop sheet (input/stage4/stage4_props_sheet.jpeg).
+  // Vessel/pedestal-looking cells are deliberately NOT packed so decor
+  // never gets confused with the detonating vessel hazard.
+  prop_s4_shrouded_sarcophagus: "assets/sprites/props/prop_s4_shrouded_sarcophagus.webp",
+  prop_s4_broken_canopic: "assets/sprites/props/prop_s4_broken_canopic.webp",
+  prop_s4_pharaoh_bust: "assets/sprites/props/prop_s4_pharaoh_bust.webp",
+  prop_s4_door_ring_plate: "assets/sprites/props/prop_s4_door_ring_plate.webp",
+  prop_s4_banner: "assets/sprites/props/prop_s4_banner.webp",
+  prop_s4_incense_bracket: "assets/sprites/props/prop_s4_incense_bracket.webp",
+  prop_s4_broken_bolt: "assets/sprites/props/prop_s4_broken_bolt.webp",
+  prop_s4_hanging_chains: "assets/sprites/props/prop_s4_hanging_chains.webp",
+  prop_s4_hanging_bell: "assets/sprites/props/prop_s4_hanging_bell.webp",
+  prop_s4_drape: "assets/sprites/props/prop_s4_drape.webp",
+  prop_s4_rubble_corner: "assets/sprites/props/prop_s4_rubble_corner.webp",
 };
 
 export class SpriteAtlas {
@@ -158,6 +168,8 @@ export class SpriteAtlas {
     this._loadSheet("spirit_crescent", "assets/sprites/spirit_crescent");
     this._loadSheet("curse_trigger", "assets/sprites/curse_trigger");
     this._loadSheet("vessel_plinth", "assets/sprites/vessel_plinth");
+    // Pursuing Curse wraith (all stages; packed via --only-cursechase)
+    this._loadSheet("curse_chase", "assets/sprites/curse_chase");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
     this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");

@@ -490,9 +490,9 @@ function buildRisingTideInterior(
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
 
   if (isStage4) {
-    // Hollowed Court: obsidian steles & offering table flank the flooded vault
+    // Hollowed Court: pharaoh bust & shrouded sarcophagus flank the flooded vault
     props.push({
-      key: "prop_s4_obsidian_stele",
+      key: "prop_s4_pharaoh_bust",
       x: (toWorldTx(2) + 0.5) * TILE,
       bottomY: (r.y + ph) * TILE,
       scale: 0.4,
@@ -500,20 +500,20 @@ function buildRisingTideInterior(
       wide: false,
     });
     props.push({
-      key: "prop_s4_offering_table",
+      key: "prop_s4_shrouded_sarcophagus",
       x: (toWorldTx(19) + 0.5) * TILE,
       bottomY: (r.y + ph) * TILE,
-      scale: 0.38,
+      scale: 0.42,
       sinkY: 1,
       wide: true,
     });
     props.push({
-      key: "prop_s4_ossuary_pile",
+      key: "prop_s4_broken_canopic",
       x: (toWorldTx(11) + 0.5) * TILE,
       bottomY: (r.y + ph) * TILE,
       scale: 0.4,
       sinkY: 1,
-      wide: true,
+      wide: false,
     });
   } else if (hasFlameGrates) {
     const ceilingKeys = [
@@ -734,14 +734,14 @@ function buildPlinthGauntletRoom(
   });
 
   // Decorate the Treasure Gauntlet chamber: Stage 3 gets noble banners &
-  // chandeliers; Stage 4 (Hollowed Court) gets obsidian steles instead.
+  // chandeliers; Stage 4 (Hollowed Court) gets pharaoh busts instead.
   braziers.push({ x: (r.x + 7) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 19) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 35) * TILE, y: (r.y + 4) * TILE });
 
   if (isStage4) {
     props.push({
-      key: "prop_s4_obsidian_stele",
+      key: "prop_s4_pharaoh_bust",
       x: (r.x + 6.5) * TILE,
       bottomY: floorTy * TILE,
       scale: 0.4,
@@ -749,7 +749,7 @@ function buildPlinthGauntletRoom(
       wide: false,
     });
     props.push({
-      key: "prop_s4_obsidian_stele",
+      key: "prop_s4_pharaoh_bust",
       x: (r.x + r.w - 6.5) * TILE,
       bottomY: floorTy * TILE,
       scale: 0.4,
@@ -1519,13 +1519,18 @@ export class TombGenerator {
     let spawn = { x: 0, y: 0 };
     let extractionRope = { x: 0, topY: 0, bottomY: 0 };
 
-    // Stage 4: dedicated obsidian/bone Hollowed Court decor (packed from input/stage4/prop_s4_*.jpeg)
+    // Stage 4: dedicated Hollowed Court decor, sliced from the combined
+    // prop sheet (input/stage4/stage4_props_sheet.jpeg). Vessel/plinth
+    // silhouettes are intentionally absent — they'd be confused with the
+    // detonating vessel hazard.
     const propChoices = isStage4
       ? [
-          { key: "prop_s4_obsidian_stele", scale: 0.4, sinkY: 1, wide: false },
-          { key: "prop_s4_court_throne", scale: 0.38, sinkY: 1, wide: false },
-          { key: "prop_s4_offering_table", scale: 0.38, sinkY: 1, wide: true },
-          { key: "prop_s4_ossuary_pile", scale: 0.4, sinkY: 1, wide: true },
+          { key: "prop_s4_shrouded_sarcophagus", scale: 0.4, sinkY: 1, wide: true },
+          { key: "prop_s4_broken_canopic", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s4_pharaoh_bust", scale: 0.38, sinkY: 1, wide: false },
+          { key: "prop_s4_door_ring_plate", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s4_incense_bracket", scale: 0.38, sinkY: 1, wide: false },
+          { key: "prop_s4_broken_bolt", scale: 0.4, sinkY: 1, wide: false },
         ]
       : isStage3
       ? [
@@ -2313,7 +2318,7 @@ export class TombGenerator {
       const farWallTx = r.side === "right" ? r.x + r.w - 2 : r.x + 2;
       props.push({
         key: isStage4
-          ? "prop_s4_obsidian_stele"
+          ? "prop_s4_pharaoh_bust"
           : isStage3
             ? "prop_s3_brazier_stand"
             : isStage2
@@ -2323,11 +2328,11 @@ export class TombGenerator {
         bottomY: floorY * TILE,
         scale: isStage4 ? 0.4 : isStage3 ? 0.42 : isStage2 ? 0.42 : 0.46,
         sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
-        wide: isStage2 || isStage4,
+        wide: isStage2,
       });
       props.push({
         key: isStage4
-          ? "prop_s4_ossuary_pile"
+          ? "prop_s4_broken_canopic"
           : isStage3
             ? "prop_s3_canopic_trio"
             : isStage2
@@ -2337,16 +2342,21 @@ export class TombGenerator {
         bottomY: floorY * TILE,
         scale: isStage4 ? 0.4 : isStage3 ? 0.36 : isStage2 ? 0.34 : 0.38,
         sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
-        wide: isStage2 || isStage4,
+        wide: isStage2,
       });
     }
 
     // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2+)
-    // & locked tombs. Level 4's dedicated hanging decor (obsidian pennants,
-    // bone chandeliers) hasn't been packed yet, so the Hollowed Court keeps
-    // bare ceilings for now rather than reusing Stage 3 banners.
+    // & locked tombs. Level 4 hangs chains, bells, drapes, banners & crumbled
+    // masonry corners from the Hollowed Court prop sheet.
     const ceilingChoices = isStage4
-      ? []
+      ? [
+          { key: "prop_s4_hanging_chains", scale: 0.4 },
+          { key: "prop_s4_hanging_bell", scale: 0.38 },
+          { key: "prop_s4_drape", scale: 0.44 },
+          { key: "prop_s4_banner", scale: 0.4 },
+          { key: "prop_s4_rubble_corner", scale: 0.42 },
+        ]
       : isStage3
         ? [
             { key: "prop_s3_chandelier", scale: 0.42 },
@@ -2783,33 +2793,38 @@ export class TombGenerator {
             Math.abs(p.bottomY - floorY) < TILE,
         );
 
-      // Curse trigger plates — up to 2 per room, spread across the level
+      // Curse trigger plates — fully randomized across the whole level: all
+      // hazard-room floor spots go into one shuffled pool (rooms no longer
+      // get a per-room 2-cap), so plate locations vary wildly seed to seed.
+      const platePool = [];
       for (const r of hazardRooms) {
-        if (cursePlates.length >= maxCursePlates) break;
         const floorY = (r.y + r.h) * TILE;
-        let roomCount = 0;
         for (const tx of floorSpotsFor(r)) {
-          if (roomCount >= 2 || cursePlates.length >= maxCursePlates) break;
-          const px = (tx + 0.5) * TILE;
-          if (propBlocks(px, floorY)) continue;
-          if (
-            cursePlates.some(
-              (c) =>
-                Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
-            )
-          ) {
-            continue;
-          }
-          roomCount++;
-          cursePlates.push({
-            id: `plate_${cursePlates.length}`,
-            x: px,
-            floorY,
-            triggerTimer: 0,
-            animTime: 0,
-            cooldownTimer: 1.2 + rng() * 2.4,
-          });
+          platePool.push({ px: (tx + 0.5) * TILE, floorY });
         }
+      }
+      shuffle(platePool, rng);
+      for (const spot of platePool) {
+        if (cursePlates.length >= maxCursePlates) break;
+        const px = spot.px;
+        const floorY = spot.floorY;
+        if (propBlocks(px, floorY)) continue;
+        if (
+          cursePlates.some(
+            (c) =>
+              Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
+          )
+        ) {
+          continue;
+        }
+        cursePlates.push({
+          id: `plate_${cursePlates.length}`,
+          x: px,
+          floorY,
+          triggerTimer: 0,
+          animTime: 0,
+          cooldownTimer: 1.2 + rng() * 2.4,
+        });
       }
 
       // Detonating vessel plinths — 1 per room at most, well away from plates

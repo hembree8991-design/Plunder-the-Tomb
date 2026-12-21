@@ -1,0 +1,51 @@
+{
+  "name": "curse_chase",
+  "cellW": 224,
+  "cellH": 378,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1344,
+  "sheetH": 756,
+  "anchorX": 112,
+  "anchorY": 374,
+  "bodyHeight": 156.63,
+  "clips": {
+    "chase": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "stun": {
+      "start": 6,
+      "count": 2,
+      "fps": 3,
+      "loop": "loop"
+    },
+    "dissolve": {
+      "start": 8,
+      "count": 4,
+      "fps": 6,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 6,
+      "count": 2,
+      "fps": 3,
+      "loop": "loop"
+    }
+  }
+}
