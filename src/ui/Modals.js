@@ -413,6 +413,19 @@ export class Modals {
     this._smokeRaf = null;
     this._smokeStartTs = 0;
 
+    // Relic sheet art loads async — when a sheet finishes loading, re-render
+    // the icon-heavy modals so <img>/canvas icons swap in over their SVG
+    // placeholders.
+    relicSheetLibrary.onLoaded(() => {
+      if (!this.isOpen()) return;
+      if (this.activeType === "market") this._renderMarket();
+      else if (this.activeType === "inventory") this._renderInventory();
+      else if (this.activeType === "pedestals") this._renderPedestals();
+      else if (this.activeType === "compendium") {
+        this.openCompendium({ returnTo: this._compReturnTo });
+      } else if (this.activeType === "relicLab") this._renderRelicLab();
+    });
+
     this.modalLayer.addEventListener("click", (e) => {
       if (e.target === this.modalLayer && !this.locked && this.activeType !== "title") {
         if (this._returnTo === "title") {

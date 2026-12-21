@@ -1,32 +1,33 @@
 {
-  "note": "Runtime map of raw Gemini relic/VFX sheet JPEGs. Raw files live in public/assets/relics_animations/icon_animations/ and are gitignored (local-only until curated + packed via npm run pack-assets). RelicSheetLibrary.js chroma-keys the green background at runtime and slices uniform grids. status: spec = matches relic_update_expanded.md; extra = unmatched variant sheet (bonus gallery pool); excluded = not relic art.",
+  "note": "Runtime map of Gemini relic/VFX sheet art. Packed runtime files (chroma-keyed webp, tracked in git) live in public/assets/relic_icons/ and are produced by `npm run pack-relic-art` from the raw green-screen JPEGs in public/assets/relics_animations/icon_animations/ (gitignored, local-only). RelicSheetLibrary.js prefers the packed file and only chroma-keys raw JPEGs at runtime as a local-dev fallback. status: spec = matches relic_update_expanded.md; extra = unmatched variant sheet (bonus gallery pool); excluded = not relic art.",
   "chromaKey": "#00FF00",
   "basePath": "assets/relics_animations/icon_animations/",
+  "packedBasePath": "assets/relic_icons/",
   "sheets": {
-    "icon_1": { "file": "Gemini_Generated_Image_88bd9c3485b59c09.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 1", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
-    "icon_2": { "file": "Gemini_Generated_Image_5e046a956d79f7d9.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 2", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
-    "icon_3": { "file": "Gemini_Generated_Image_dd0f4766d04e34fe.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 3", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
-    "icon_4": { "file": "Gemini_Generated_Image_997308c8114f128a.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 4", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
-    "icon_5": { "file": "Gemini_Generated_Image_4dc9bd0838c240ec.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 5", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
-    "icon_6": { "file": "Gemini_Generated_Image_e52b4d0d75327837.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 6", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
-    "icon_7": { "file": "Gemini_Generated_Image_9df0ed57cc1bec76.jpeg", "kind": "icon", "source": "Inventory Icon Sheet 7", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
+    "icon_1": { "file": "Gemini_Generated_Image_88bd9c3485b59c09.jpeg", "packedFile": "icon_1.webp", "kind": "icon", "source": "Inventory Icon Sheet 1", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
+    "icon_2": { "file": "Gemini_Generated_Image_5e046a956d79f7d9.jpeg", "packedFile": "icon_2.webp", "kind": "icon", "source": "Inventory Icon Sheet 2", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_3": { "file": "Gemini_Generated_Image_dd0f4766d04e34fe.jpeg", "packedFile": "icon_3.webp", "kind": "icon", "source": "Inventory Icon Sheet 3", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_4": { "file": "Gemini_Generated_Image_997308c8114f128a.jpeg", "packedFile": "icon_4.webp", "kind": "icon", "source": "Inventory Icon Sheet 4", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_5": { "file": "Gemini_Generated_Image_4dc9bd0838c240ec.jpeg", "packedFile": "icon_5.webp", "kind": "icon", "source": "Inventory Icon Sheet 5", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_6": { "file": "Gemini_Generated_Image_e52b4d0d75327837.jpeg", "packedFile": "icon_6.webp", "kind": "icon", "source": "Inventory Icon Sheet 6", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_7": { "file": "Gemini_Generated_Image_9df0ed57cc1bec76.jpeg", "packedFile": "icon_7.webp", "kind": "icon", "source": "Inventory Icon Sheet 7", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
     "vfx_1": {
-      "file": "Gemini_Generated_Image_ee2f9025a47ee10a.jpeg", "kind": "vfx", "source": "VFX Sprite Sheet 1",
+      "file": "Gemini_Generated_Image_ee2f9025a47ee10a.jpeg", "packedFile": "vfx_1.webp", "kind": "vfx", "source": "VFX Sprite Sheet 1",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
       "rowNames": ["Sun-Lance Beam-Scar", "Dragon-Breath Ember Cone", "Overcharge Scepter Wave", "Brittle Status Overlay & Shatter", "Mirage-Dust Haze"]
     },
     "vfx_2": {
-      "file": "Gemini_Generated_Image_07a2d592cd3c9ad9.jpeg", "kind": "vfx", "source": "VFX Sprite Sheet 2",
+      "file": "Gemini_Generated_Image_07a2d592cd3c9ad9.jpeg", "packedFile": "vfx_2.webp", "kind": "vfx", "source": "VFX Sprite Sheet 2",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
       "rowNames": ["Oasis-Dew Splash & Puddle", "Brimstone Ignition Ring", "Thermal-Shock Steam Detonation", "Shatter-Cleaver Pick Slash", "Arc-Conduit Chain Bolt"]
     },
     "vfx_3": {
-      "file": "Gemini_Generated_Image_88b048c92fafacd9.jpeg", "kind": "vfx", "source": "VFX Sprite Sheet 3",
+      "file": "Gemini_Generated_Image_88b048c92fafacd9.jpeg", "packedFile": "vfx_3.webp", "kind": "vfx", "source": "VFX Sprite Sheet 3",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
       "rowNames": ["Flash-Pop Flare Detonation", "Spite-Plate Reflective Nova", "Flood-Skimmer Water Wake", "Glyph-Echo Golden Halo", "Pendulum-Parry Spark & Pogo Burst"]
     },
     "vfx_4": {
-      "file": "Gemini_Generated_Image_8997ca4f4306b158.jpeg", "kind": "vfx", "source": "VFX Sprite Sheet 4",
+      "file": "Gemini_Generated_Image_8997ca4f4306b158.jpeg", "packedFile": "vfx_4.webp", "kind": "vfx", "source": "VFX Sprite Sheet 4",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
       "rowNames": ["Mask-Breaker Stone Shatter", "Beacon-Sprint Light Trail", "Phase-Step Ghost Blur", "Frenzy-Flare Shockwave", "Executioner's Pick Slash"]
     }

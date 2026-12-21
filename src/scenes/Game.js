@@ -25,6 +25,8 @@ import { Camera } from "../render/Camera.js";
 import { SpriteAtlas } from "../render/SpriteAtlas.js";
 import { WorldRenderer } from "../render/WorldRenderer.js";
 import { EntityRenderer } from "../render/EntityRenderer.js";
+import { registerRelicDefs } from "../render/RelicIcons.js";
+import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
 
 import { HUD } from "../ui/HUD.js";
 import { Modals } from "../ui/Modals.js";
@@ -74,6 +76,11 @@ export class Game {
     });
     this.economy = new Economy(100000);
     this.inventory = new Inventory(relicsData, gearData, levelsData);
+    // The icon-sheet roster is the whole game now: register the defs so both
+    // the HTML and canvas icon paths can resolve sheet cells, and warm the
+    // sheet cache while the title screen is up.
+    registerRelicDefs(this.inventory.relicsData.relics);
+    relicSheetLibrary.preloadIconSheets();
     this.playerStats = new PlayerStats(gearData);
     this.diveTimer = new DiveTimer();
     this.sound = new SoundFX();

@@ -2838,6 +2838,75 @@ async function packScepterBolt(srcPath, outDir) {
   };
 }
 
+// ==================== Relic Sheet Art (icons + VFX) ====================
+
+/**
+ * Exact replica of the runtime chromaKeyCanvas rule in RelicSheetLibrary.js,
+ * so packed sheets look pixel-identical to the runtime-keyed raw JPEGs:
+ * green-dominant pixels are cleared, greenish spill is suppressed.
+ */
+function relicSheetChromaKey(data) {
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const maxRB = Math.max(r, b);
+    if (g > 90 && g > maxRB * 1.45) {
+      data[i + 3] = 0;
+    } else if (g > 70 && g > maxRB * 1.1) {
+      data[i + 1] = maxRB;
+      const spill = Math.min(1, (g - maxRB) / 120);
+      data[i + 3] = Math.round(data[i + 3] * (1 - spill * 0.85));
+    }
+  }
+}
+
+/**
+ * Pack the spec relic icon + VFX sheets (relic_sheets_manifest.json `sheets`)
+ * from the local-only raw green-screen JPEGs into tracked chroma-keyed webp
+ * files under public/assets/relic_icons/. Keeps the full sheet grid intact —
+ * RelicSheetLibrary slices uniform grids (icons: sheet+cell, vfx: sheet+row).
+ */
+async function packRelicSheetArt() {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "src/data/relic_sheets_manifest.json"), "utf8"),
+  );
+  const RAW_DIR = path.join(ROOT, "public/assets/relics_animations/icon_animations");
+  const OUT_DIR = path.join(ROOT, "public/assets/relic_icons");
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const rows = [];
+  for (const [id, def] of Object.entries(manifest.sheets)) {
+    const src = path.join(RAW_DIR, def.file);
+    if (!fs.existsSync(src)) {
+      console.warn(`[relic-art] skip ${id}: raw sheet missing (${def.file})`);
+      continue;
+    }
+    const { data, info } = await sharp(src)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    relicSheetChromaKey(data);
+    const outName = `${id}.webp`;
+    const outFile = path.join(OUT_DIR, outName);
+    await sharp(data, {
+      raw: { width: info.width, height: info.height, channels: 4 },
+    })
+      .webp({ quality: 80 })
+      .toFile(outFile);
+    rows.push({
+      sheet: id,
+      out: `relic_icons/${outName}`,
+      dims: `${info.width}x${info.height}`,
+      kb: Math.round(fs.statSync(outFile).size / 1024),
+    });
+  }
+  if (rows.length > 0) console.table(rows);
+  const totalMb = rows.reduce((s, r) => s + r.kb, 0) / 1024;
+  console.log(
+    `Packed ${rows.length}/${Object.keys(manifest.sheets).length} relic sheets -> public/assets/relic_icons/ (${totalMb.toFixed(2)} MB total)`,
+  );
+}
+
 async function main() {
   const onlyTownsfolk = process.argv.includes("--only-townsfolk");
   const onlyNew = process.argv.includes("--only-new");
@@ -2850,7 +2919,15 @@ async function main() {
   const onlyCurseChase =
     process.argv.includes("--only-cursechase") || process.argv.includes("--cursechase");
   const onlyMainChar = process.argv.includes("--only-mainchar");
+  const onlyRelicSheets =
+    process.argv.includes("--only-relicsheets") || process.argv.includes("--relicsheets");
   const outputs = [];
+
+  if (onlyRelicSheets) {
+    console.log("Packing relic icon + VFX sheets (green-screen keyed webp)...");
+    await packRelicSheetArt();
+    return;
+  }
 
   if (onlyWeapons) {
     console.log("Packing weapon anim sheets (pistol / scepter / max speed trail)...");

@@ -53,19 +53,34 @@ function loadImage(url) {
   });
 }
 
+/** Copy an already-transparent image onto a canvas without chroma keying. */
+function keyCanvasPlain(source) {
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.getContext("2d").drawImage(source, 0, 0);
+  return canvas;
+}
+
 class RelicSheetLibrary {
   constructor() {
     const rawBase = import.meta.env?.BASE_URL || "./";
     this.baseUrl = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     this.sheets = new Map(); // id -> { promise, canvas, cols, rows, cellW, cellH, fps, rowNames }
     this.missing = new Set();
+    this._loadedListeners = new Set();
   }
 
   _sheetDef(sheetId) {
     return sheetManifest.sheets[sheetId] || null;
   }
 
-  /** Resolve a sheet descriptor, or null if unknown/missing. Caches the load promise. */
+  /**
+   * Resolve a sheet descriptor, or null if unknown/missing. Caches the load
+   * promise. Prefers the packed (chroma-keyed, tracked) webp from
+   * `npm run pack-relic-art` so deployed builds get real art; falls back to
+   * the raw local-only green-screen JPEG when no packed file exists.
+   */
   load(sheetId) {
     if (this.missing.has(sheetId)) return Promise.resolve(null);
     if (this.sheets.has(sheetId)) return this.sheets.get(sheetId).promise;
@@ -74,7 +89,11 @@ class RelicSheetLibrary {
       this.missing.add(sheetId);
       return Promise.resolve(null);
     }
-    const url = `${this.baseUrl}${sheetManifest.basePath}${def.file}`;
+    const packedBase = sheetManifest.packedBasePath || "";
+    const packedUrl = def.packedFile
+      ? `${this.baseUrl}${packedBase}${def.packedFile}`
+      : null;
+    const rawUrl = `${this.baseUrl}${sheetManifest.basePath}${def.file}`;
     const entry = {
       canvas: null,
       cols: def.cols,
@@ -84,19 +103,82 @@ class RelicSheetLibrary {
       fps: def.fps || 10,
       rowNames: def.rowNames || null,
       kind: def.kind,
+      iconUrls: new Map(), // cell -> data URL (lazily sliced)
     };
-    entry.promise = loadImage(url)
-      .then((img) => {
-        entry.canvas = chromaKeyCanvas(img);
-        return entry;
-      })
-      .catch(() => {
-        this.missing.add(sheetId);
-        this.sheets.delete(sheetId);
-        return null;
+    const finish = (img, preKeyed) => {
+      // Packed sheets are already chroma-keyed at pack time; raw sheets get
+      // keyed at runtime.
+      entry.canvas = preKeyed ? keyCanvasPlain(img) : chromaKeyCanvas(img);
+      this._loadedListeners.forEach((cb) => {
+        try {
+          cb(sheetId);
+        } catch {
+          /* listener errors never break loading */
+        }
       });
+      return entry;
+    };
+    entry.promise = (packedUrl
+      ? loadImage(packedUrl)
+          .then((img) => finish(img, true))
+          .catch(() => loadImage(rawUrl).then((img) => finish(img, false)))
+      : loadImage(rawUrl).then((img) => finish(img, false))
+    ).catch(() => {
+      this.missing.add(sheetId);
+      this.sheets.delete(sheetId);
+      return null;
+    });
     this.sheets.set(sheetId, entry);
     return entry.promise;
+  }
+
+  /** Subscribe to sheet-load completions. Returns an unsubscribe function. */
+  onLoaded(cb) {
+    this._loadedListeners.add(cb);
+    return () => this._loadedListeners.delete(cb);
+  }
+
+  /** Kick off loading every icon sheet listed in the manifest. */
+  preloadIconSheets() {
+    for (const id of Object.keys(sheetManifest.sheets)) {
+      if (id.startsWith("icon_")) this.load(id);
+    }
+  }
+
+  /**
+   * Synchronous data-URL for one icon cell (for <img> tags in HTML UI).
+   * Returns null while the sheet is still loading or missing — the caller
+   * should keep its SVG fallback and re-render via onLoaded().
+   */
+  iconUrl(sheetId, cell) {
+    const entry = this.sheets.get(sheetId);
+    if (!entry) {
+      this.load(sheetId);
+      return null;
+    }
+    if (!entry.canvas) return null;
+    if (entry.iconUrls.has(cell)) return entry.iconUrls.get(cell);
+    const col = cell % entry.cols;
+    const row = Math.floor(cell / entry.cols);
+    const c = document.createElement("canvas");
+    c.width = Math.round(entry.cellW);
+    c.height = Math.round(entry.cellH);
+    c
+      .getContext("2d")
+      .drawImage(
+        entry.canvas,
+        col * entry.cellW,
+        row * entry.cellH,
+        entry.cellW,
+        entry.cellH,
+        0,
+        0,
+        c.width,
+        c.height,
+      );
+    const url = c.toDataURL("image/png");
+    entry.iconUrls.set(cell, url);
+    return url;
   }
 
   isLoaded(sheetId) {

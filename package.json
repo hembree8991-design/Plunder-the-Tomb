@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "pack-assets": "node scripts/pack-assets.mjs",
-    "pack-stage5": "node scripts/pack-assets.mjs --only-stage5"
+    "pack-stage5": "node scripts/pack-assets.mjs --only-stage5",
+    "pack-relic-art": "node scripts/pack-assets.mjs --only-relicsheets"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

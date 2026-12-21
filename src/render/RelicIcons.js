@@ -1,3 +1,15 @@
+import { relicSheetLibrary } from "./RelicSheetLibrary.js";
+
+// defId -> relic def registry, populated once at game start so icon lookups
+// (sheet icon cells) work from both HTML and canvas render paths.
+const relicDefRegistry = new Map();
+
+export function registerRelicDefs(defs) {
+  for (const def of defs || []) {
+    if (def?.id) relicDefRegistry.set(def.id, def);
+  }
+}
+
 const ICON_BODIES = {
   sun_disc_mirror: `
     <circle cx="32" cy="24" r="15" fill="#e5a23c" stroke="#1e1610" stroke-width="2.5"/>
@@ -184,6 +196,18 @@ const UNKNOWN_SVG = `
 `;
 
 export function getRelicIconSvg(defId, { state = "revealed", size = 48 } = {}) {
+  // Sheet-art relics (the full roster) render their chroma-keyed icon cell
+  // as an <img> once the sheet is loaded; SVG bodies are the fallback while
+  // sheets load or when art is missing.
+  if (state === "revealed") {
+    const def = relicDefRegistry.get(defId);
+    if (def?.icon) {
+      const url = relicSheetLibrary.iconUrl(def.icon.sheet, def.icon.cell);
+      if (url) {
+        return `<img class="relic-icon-img" src="${url}" width="${size}" height="${size}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;image-rendering:auto;vertical-align:middle;" />`;
+      }
+    }
+  }
   let body = ICON_BODIES[defId] || ICON_BODIES.terracotta_shard;
   if (state === "dirty") body = DIRTY_SVG;
   else if (state === "unknown") body = UNKNOWN_SVG;
@@ -195,6 +219,15 @@ export function drawRelicMiniOnCanvas(ctx, defId, x, y, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
+
+  // Sheet-art relics draw their chroma-keyed icon cell (legacy SVG shapes
+  // span roughly a 26x26 box centered on the origin).
+  const def = relicDefRegistry.get(defId);
+  if (def?.icon && relicSheetLibrary.drawIcon(ctx, def.icon.sheet, def.icon.cell, -13, -13, 26, 26)) {
+    ctx.restore();
+    return;
+  }
+
   ctx.lineWidth = 2;
   ctx.strokeStyle = "#1e1610";
 

@@ -38,6 +38,14 @@ export class Inventory {
     this.levelsData = levelsData;
     this.batch1Data = relicsBatch1;
 
+    // The sheet-art roster (relics_batch1.json) fully replaces the legacy
+    // relic defs: every relic in the game — drops, shop stock, compendium,
+    // kill-rarity upgrades — is a Batch 1 relic with sheet/VFX art.
+    // relics.json still supplies shared `conditions` / `cleanDurations`.
+    if (this.batch1Data?.relics?.length) {
+      this.relicsData = { ...relicsData, relics: this.batch1Data.relics };
+    }
+
     this.maxSatchelSlots = Infinity;
     this.satchel = [];
     this.dirtyVault = [];
@@ -187,8 +195,7 @@ export class Inventory {
     if (!def) return { ok: false };
     const cost = this.getShopRelicCost(def);
     if (!economy.spend(cost)) return { ok: false, reason: "gold" };
-    const relic = this.createRelicInstance(def, null);
-    relic.state = "revealed"; // shop stock skips the dirty -> clean -> identify flow
+    const relic = this.createBatch1Instance(def, null);
     this.revealedVault.push(relic);
     return { ok: true, def, relic, cost };
   }
