@@ -105,19 +105,143 @@ function pickStage5Enemy(rng, tier = 1) {
   return "weld_skitter";
 }
 
-function canSupportFloorProp(tileMap, tx, floorTy, wide = false) {
+// Measured ink widths (px) of every floor-prop sprite, keyed by prop key.
+// Regenerate with `node scripts/measure-prop-widths.mjs` when prop art
+// changes. Lets canSupportFloorProp reject placements whose drawn footprint
+// (width × scale, centered on the prop) would overhang a ledge or platform.
+const PROP_INK_WIDTHS = {
+  // Legacy Stage 1 tomb sprites
+  tomb_pots: 78,
+  tomb_crates: 120,
+  tomb_sarcophagus: 65,
+  tomb_mummy_niche: 88,
+  tomb_canopic: 110,
+  tomb_torch: 50,
+  // Legacy / shared props
+  prop_anubis_sarcophagus: 67,
+  prop_anubis_statue: 75,
+  prop_banner: 96,
+  prop_broken_pillar: 108,
+  prop_broken_pot: 120,
+  prop_canopic_chest: 140,
+  prop_canteens: 86,
+  prop_chains: 68,
+  prop_chair: 126,
+  prop_chest_large: 150,
+  prop_chest_small: 120,
+  prop_cobweb_beam: 160,
+  prop_coiled_rope: 62,
+  prop_cot: 170,
+  prop_gold_pile: 150,
+  prop_hoist_bucket: 111,
+  prop_horus_statue: 108,
+  prop_mummy_statue: 67,
+  prop_obelisk: 84,
+  prop_portcullis: 125,
+  prop_pots_cluster: 150,
+  prop_rope_ladder: 56,
+  prop_rubble_blocks: 160,
+  prop_sifter: 123,
+  prop_skeleton: 150,
+  prop_sphinx: 200,
+  prop_stone_table: 170,
+  prop_supply_sacks: 150,
+  prop_surveyor: 83,
+  prop_tent: 220,
+  prop_tool_basket: 114,
+  prop_wall_lantern: 75,
+  prop_wall_sconce: 59,
+  prop_wheelbarrow: 170,
+  prop_wood_ladder: 69,
+  prop_work_table: 180,
+  // Stage 2 flora
+  prop_s2_cattail: 86,
+  prop_s2_fern: 200,
+  prop_s2_grass_clump: 200,
+  prop_s2_leaf_bush: 200,
+  prop_s2_lotus: 200,
+  prop_s2_marsh_patch: 200,
+  prop_s2_moss_bush: 200,
+  prop_s2_moss_rocks: 200,
+  prop_s2_papyrus: 114,
+  prop_s2_reed_clump: 199,
+  prop_s2_reed_pair: 111,
+  prop_s2_reed_tall: 96,
+  prop_s2_tree_stump: 200,
+  prop_s2_vines_a: 200,
+  prop_s2_vines_b: 200,
+  prop_s2_vine_bush: 200,
+  // Stage 3 noble decor
+  prop_s3_banquet_table: 200,
+  prop_s3_brazier_stand: 118,
+  prop_s3_broken_amphorae: 200,
+  prop_s3_canopic_trio: 200,
+  prop_s3_chandelier: 171,
+  prop_s3_chests_baskets: 200,
+  prop_s3_crimson_drape: 200,
+  prop_s3_gold_chains: 200,
+  prop_s3_lotus_sconce: 88,
+  prop_s3_royal_banner: 147,
+  prop_s3_royal_stool: 200,
+  prop_s3_weapon_rack: 178,
+  // Stage 4 Hollowed Court decor
+  prop_s4_banner: 239,
+  prop_s4_broken_bolt: 240,
+  prop_s4_broken_canopic: 280,
+  prop_s4_door_ring_plate: 150,
+  prop_s4_drape: 300,
+  prop_s4_hanging_bell: 149,
+  prop_s4_hanging_chains: 225,
+  prop_s4_incense_bracket: 92,
+  prop_s4_pharaoh_bust: 203,
+  prop_s4_rubble_corner: 280,
+  prop_s4_shrouded_sarcophagus: 320,
+  // Stage 5 Uncharted Hull decor
+  prop_s5_arch_truss: 340,
+  prop_s5_cable_bundle: 300,
+  prop_s5_ceiling_light: 320,
+  prop_s5_ceiling_rail: 320,
+  prop_s5_claw_arm: 248,
+  prop_s5_hatch_round: 300,
+  prop_s5_incubator_pod: 242,
+  prop_s5_nav_console: 239,
+  prop_s5_pipe_bundle: 320,
+  prop_s5_piston_actuator: 95,
+  prop_s5_signal_strip: 70,
+  prop_s5_supply_crate: 320,
+  prop_s5_workbench: 320,
+};
+
+// Pixels of per-side slack ignored when computing the footprint — a few px
+// of transparent edge never reads as "sticking off", and demanding a whole
+// extra supported tile for them would gut prop density.
+const PROP_EDGE_SLACK = 8;
+
+// `prop` is { key, scale, wide }: the floor prop must have EVERY tile under
+// its drawn footprint supported (solid or platform) with clear headroom, so
+// props never hang off a ledge or sit half-on a small platform. Unmeasured
+// keys fall back to the legacy center ± wide check. `centerPx` overrides the
+// assumed tile-center x for hand-placed props at arbitrary offsets.
+function canSupportFloorProp(tileMap, tx, floorTy, prop = {}, centerPx = null) {
+  const { key, scale = 0.5, wide = false } = prop || {};
   const supported = (x, y) => tileMap.isSolid(x, y) || tileMap.isPlatform(x, y);
-  if (!supported(tx, floorTy)) return false;
-  if (tileMap.isSolid(tx, floorTy - 1) || tileMap.isWaterPit(tx, floorTy - 1)) {
-    return false;
+  const clearAbove = (x) =>
+    !tileMap.isSolid(x, floorTy - 1) && !tileMap.isWaterPit(x, floorTy - 1);
+  if (!supported(tx, floorTy) || !clearAbove(tx)) return false;
+
+  let halfPx;
+  const ink = PROP_INK_WIDTHS[key];
+  if (ink) {
+    halfPx = Math.max(0, (ink * scale) / 2 - PROP_EDGE_SLACK);
+  } else {
+    halfPx = wide ? TILE : 0;
   }
-  if (wide) {
-    for (const nx of [tx - 1, tx + 1]) {
-      if (!supported(nx, floorTy)) return false;
-      if (tileMap.isSolid(nx, floorTy - 1) || tileMap.isWaterPit(nx, floorTy - 1)) {
-        return false;
-      }
-    }
+  const cx = centerPx ?? (tx + 0.5) * TILE;
+  const txL = Math.floor((cx - halfPx) / TILE);
+  const txR = Math.floor((cx + halfPx) / TILE);
+  for (let x = txL; x <= txR; x++) {
+    if (x === tx) continue;
+    if (!supported(x, floorTy) || !clearAbove(x)) return false;
   }
   return true;
 }
@@ -2000,6 +2124,10 @@ export class TombGenerator {
           }
         }
         const chosen = pickOne(propChoices, rng);
+        // Only rest the prop where its full drawn footprint is supported —
+        // small platforms & ledge edges get no prop rather than an
+        // overhanging one.
+        if (!canSupportFloorProp(tileMap, lp.tx, floorTy, chosen)) continue;
         props.push({
           key: chosen.key,
           x: (lp.tx + 0.5) * TILE,
@@ -2128,7 +2256,7 @@ export class TombGenerator {
         for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx += 9) {
           if (rng() > 0.55) continue;
           const chosen = pickOne(propChoices, rng);
-          if (canSupportFloorProp(tileMap, tx, floorTy, Boolean(chosen.wide))) {
+          if (canSupportFloorProp(tileMap, tx, floorTy, chosen)) {
             props.push({
               key: chosen.key,
               x: (tx + 0.5) * TILE,
@@ -2713,7 +2841,7 @@ export class TombGenerator {
         for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx += step) {
           if (rng() > placeOdds) continue;
           const chosen = pickOne(propChoices, rng);
-          if (canSupportFloorProp(tileMap, tx, floorTy, Boolean(chosen.wide))) {
+          if (canSupportFloorProp(tileMap, tx, floorTy, chosen)) {
             props.push({
               key: chosen.key,
               x: (tx + 0.5) * TILE,
@@ -3265,8 +3393,11 @@ export class TombGenerator {
       }
     }
 
-    // Post-carve Stage 2+ prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
-    if (isStage2 || isStage3 || isStage4 || isStage5) {
+    // Post-carve prop footprint validation (prevent overhanging shafts, pits
+    // & narrow ledges) — every stage: a floor prop whose drawn footprint
+    // isn't fully supported (or a wide prop that can't shrink to a narrow
+    // one that is) gets removed.
+    {
       const narrowChoices = propChoices.filter((p) => !p.wide);
       for (let i = props.length - 1; i >= 0; i--) {
         const p = props[i];
@@ -3282,13 +3413,20 @@ export class TombGenerator {
           }
         } else {
           const floorTy = Math.round(p.bottomY / TILE);
-          if (!canSupportFloorProp(tileMap, tx, floorTy, Boolean(p.wide))) {
-            if (p.wide && narrowChoices.length > 0 && canSupportFloorProp(tileMap, tx, floorTy, false)) {
-              const rep = pickOne(narrowChoices, rng);
-              p.key = rep.key;
-              p.scale = rep.scale;
-              p.sinkY = rep.sinkY || 0;
-              p.wide = false;
+          if (!canSupportFloorProp(tileMap, tx, floorTy, p, p.x)) {
+            if (p.wide && narrowChoices.length > 0) {
+              // Try narrower replacements until one's footprint fits.
+              const rep = shuffle([...narrowChoices], rng).find(
+                (c) => canSupportFloorProp(tileMap, tx, floorTy, c, p.x),
+              );
+              if (rep) {
+                p.key = rep.key;
+                p.scale = rep.scale;
+                p.sinkY = rep.sinkY || 0;
+                p.wide = false;
+              } else {
+                props.splice(i, 1);
+              }
             } else {
               props.splice(i, 1);
             }
