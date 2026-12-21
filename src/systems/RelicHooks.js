@@ -1,0 +1,180 @@
+// Shared helpers for the 52 Batch-1 relic combat hooks.
+// Everything here is pure (no DOM / Phaser / Phaser-like imports) so the same
+// functions can be unit-tested in Node via scripts/test-relics.mjs.
+
+import { hasVenom } from "./StatusEffects.js";
+
+export const PISTOL_CRIT_CHANCE = 0.2;
+export const PISTOL_CRIT_BASE_MULT = 1.5;
+
+export function relicFx(stats, id) {
+  return stats?.activeRelics?.[id] || null;
+}
+
+export function hasRelic(stats, id) {
+  return Boolean(stats?.activeRelics?.[id]);
+}
+
+/** True when a 1-based shot/cast counter is on the relic's Nth trigger. */
+export function everyNth(count, n) {
+  return n > 0 && count > 0 && count % n === 0;
+}
+
+export function rollCrit(rng = Math.random, chance = PISTOL_CRIT_CHANCE) {
+  return rng() < chance;
+}
+
+export function pistolCritChance() {
+  return PISTOL_CRIT_CHANCE;
+}
+
+export function pistolCritMultiplier(stats) {
+  return PISTOL_CRIT_BASE_MULT + (relicFx(stats, "hollow_point_brass")?.critDamagePct || 0);
+}
+
+/** Rough "Gold value" of an enemy, used by Soul-Tax Scepter (and cursed sales). */
+export function enemyGoldValue(enemy) {
+  if (!enemy) return 0;
+  const hp = Math.max(1, enemy.maxHp || enemy.hp || 1);
+  return Math.max(2, Math.round(hp * 15 + (enemy.isElite ? 60 : 0)));
+}
+
+/**
+ * Shotgun pellet damage falloff. Full damage out to `falloffStart` (170px),
+ * tapering to 70% at max travel range (~340px). Grave-Iron Choke pushes the
+ * falloff start out by `spreadRangePct` (25%) and tightens pellet spread.
+ */
+export function shotgunFalloffMult(distance, fx) {
+  const start = 170 * (1 + (fx?.spreadRangePct ?? 0));
+  const end = 340 * (1 + (fx?.spreadRangePct ?? 0));
+  if (!(distance > start)) return 1;
+  const t = Math.max(0, Math.min(1, (distance - start) / Math.max(1, end - start)));
+  return 1 - t * 0.3;
+}
+
+/** Metronome timing for Mining-Rhythm Pick: on-beat near each beat pulse. */
+export function isOnBeat(time, { period = 0.6, window = 0.12 } = {}) {
+  const phase = ((time % period) + period) % period;
+  return phase <= window || phase >= period - window;
+}
+
+/** Flash-Pop Grenade stun: full duration to regular enemies, half to elites. */
+export function flashStunDuration(enemy, fx) {
+  const base = fx?.flashStunDuration ?? 1.2;
+  return enemy?.isElite ? base * 0.5 : base;
+}
+
+export function isMaskedElite(enemy) {
+  return Boolean(enemy?.isElite);
+}
+
+/**
+ * Compute the final damage of a single player hit against an enemy, folding in
+ * every damage-amplifying relic and status on the target. Pure: does NOT consume
+ * Exposed (the caller does that after the hit lands).
+ *
+ * `source` is one of: "shotgun" | "pistol" | "scepter" | "pickaxe" | "flare" | "other"
+ */
+export function computeEnemyHit({ base, target, stats, source = "other" }) {
+  let dmg = Number(base) || 0;
+  if (dmg <= 0 || !target) return dmg;
+  const st = target.statuses;
+
+  // Brittle stacks (Alkali-Salt Cartridge): +ampPerStack damage taken per stack.
+  if (st?.brittle && st.brittle.stacks > 0) {
+    dmg *= 1 + st.brittle.stacks * st.brittle.ampPerStack;
+  }
+
+  // Exposed (Solar-Brand Prism / Glyph-Echo Stone): next hit only.
+  if (st?.exposed) {
+    dmg *= 1 + (st.exposed.amp || 0);
+  }
+
+  // Tether-Curse Hook: yanked enemies take +25% from all sources.
+  if (target.yankAmpTimer > 0) {
+    dmg *= 1 + (relicFx(stats, "tether_curse_hook")?.yankAmpPct ?? 0.25);
+  }
+
+  // Venom-Etched Barrel: pistol shots vs Venom-primed targets.
+  if (source === "pistol" && hasRelic(stats, "venom_etched_barrel") && hasVenom(target)) {
+    dmg *= 1 + (relicFx(stats, "venom_etched_barrel")?.venomSynergyAmpPct ?? 0.2);
+  }
+
+  // Mask-Breaker Choke: +60% to masked elites.
+  if (hasRelic(stats, "mask_breaker_choke") && isMaskedElite(target)) {
+    dmg *= 1 + (relicFx(stats, "mask_breaker_choke")?.effigyAmpPct ?? 0.6);
+  }
+
+  if (source === "pickaxe") {
+    // Shatter-Cleaver Pick: +50% pick damage to Brittle targets.
+    if (st?.brittle && st.brittle.stacks > 0 && hasRelic(stats, "shatter_cleaver_pick")) {
+      dmg *= 1 + (relicFx(stats, "shatter_cleaver_pick")?.brittleSlashAmpPct ?? 0.5);
+    }
+    // Executioner's Pick: +100% pick damage below 30% HP.
+    const exec = relicFx(stats, "executioners_pick");
+    if (exec && target.maxHp > 0 && target.hp / target.maxHp <= (exec.executeThresholdHpPct ?? 0.3)) {
+      dmg *= 1 + (exec.executeAmpPct ?? 1);
+    }
+  }
+
+  return Math.max(0.05, dmg);
+}
+
+/** Round damage for display / float text without losing fractional damage. */
+export function fmtDmg(n) {
+  return (Math.round(n * 100) / 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+export function pointBlank(dist, threshold = 110) {
+  return dist <= threshold;
+}
+
+/** The room (pixel-rect) containing a point, or null when in a corridor. */
+export function findRoomAt(tomb, x, y) {
+  if (!tomb?.rooms) return null;
+  for (const r of tomb.rooms) {
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+  }
+  return null;
+}
+
+/** Up to `count` nearest living enemies, excluding `excludeIds`. */
+export function nearestEnemies(enemies, x, y, { excludeIds = null, maxDist = 400, count = 1 } = {}) {
+  const out = [];
+  for (const e of enemies || []) {
+    if (!e || !e.alive) continue;
+    if (excludeIds && excludeIds.has(e.id)) continue;
+    const d = Math.hypot(e.cx - x, e.cy - y);
+    if (d <= maxDist) out.push({ enemy: e, dist: d });
+  }
+  out.sort((a, b) => a.dist - b.dist);
+  return out.slice(0, count);
+}
+
+/** Map an [0,1] roll to a relic condition multiplier (used by Express Runner). */
+export function expressRunStacks(timer, { stackInterval = 5, maxStacks = 3 } = {}) {
+  return Math.max(0, Math.min(maxStacks, Math.floor(timer / stackInterval)));
+}
+
+/** Arc-Conduit Focus chain target count. */
+export function arcTargets(fx) {
+  return Math.max(0, Math.floor(fx?.arcTargets ?? 2));
+}
+
+/** Sun-Lance total damage of one scar. */
+export function sunLanceScarTotal(boltDamage, fx) {
+  return (Number(boltDamage) || 0) * (fx?.scarDamagePct ?? 0.6);
+}
+
+/** Overcharge Capacitor slam damage. */
+export function overchargeBoltDamage(boltDamage, fx) {
+  return (Number(boltDamage) || 0) * (fx?.overchargeDamageMult ?? 1.5);
+}
+
+/** Flare frenzy damage split: 1.0 base x1.5, of which outer ring is 60%. */
+export function frenzyFlareDamage(fx) {
+  const amp = 1 + (fx?.flareDamagePct ?? 0.5);
+  const inner = 1 * amp;
+  const outer = 1 * (fx?.frenzyShockwavePct ?? 0.6);
+  return { inner, outer, extraInner: Math.max(0, inner - outer) };
+}

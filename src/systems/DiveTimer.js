@@ -38,11 +38,20 @@ export class DiveTimer {
     this.stalkersSpawned = 0;
     this.active = true;
     this.stallTimer = 0;
+    this.slowTimer = 0;
+    this.slowPct = 0;
   }
 
   stall(seconds) {
     if (!this.active) return;
     this.stallTimer = Math.max(this.stallTimer, Math.max(0, seconds));
+  }
+
+  // Relic hook (Salvage-Flare Beacon): slow the hidden timer's escalation.
+  slowEscalation(pct, seconds) {
+    if (!this.active) return;
+    this.slowPct = Math.max(0, Math.min(0.9, pct || 0));
+    this.slowTimer = Math.max(this.slowTimer, Math.max(0, seconds || 0));
   }
 
   advance(seconds) {
@@ -61,7 +70,12 @@ export class DiveTimer {
       this.stallTimer = Math.max(0, this.stallTimer - dt);
       return [];
     }
-    this.elapsed += dt;
+    let step = dt;
+    if (this.slowTimer > 0) {
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
+      step = dt * (1 - this.slowPct);
+    }
+    this.elapsed += step;
     const events = [];
     const ratio = this.elapsed / this.duration;
 

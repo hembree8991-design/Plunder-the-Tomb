@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "pack-assets": "node scripts/pack-assets.mjs",
     "pack-stage5": "node scripts/pack-assets.mjs --only-stage5",
-    "pack-relic-art": "node scripts/pack-assets.mjs --only-relicsheets"
+    "pack-relic-art": "node scripts/pack-assets.mjs --only-relicsheets",
+    "audit:relics": "node scripts/audit-relics.mjs",
+    "test:relics": "node scripts/test-relics.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

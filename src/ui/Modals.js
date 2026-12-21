@@ -2511,6 +2511,10 @@ export class Modals {
 
     let tabBody = "";
     const calcSellPrice = (r) => {
+      const act = stats.activeRelics || {};
+      const stampFx = act["curators_stamp"];
+      const soulFx = act["soul_tax_scepter"];
+      const fenceFx = act["quick_fence_holster"];
       let mult = 1 + (stats.sellAllBonus || 0);
       if (r.rarity === "common" || r.rarity === "gilded") {
         mult += stats.sellCommonRareBonus || 0;
@@ -2521,6 +2525,14 @@ export class Modals {
       if (r.rarity === "royal" || r.rarity === "mythic" || r.rarity === "cursed") {
         mult += stats.sellRoyalMythicBonus || 0;
       }
+      // Batch-1 sell modifiers
+      if (stampFx) mult += stampFx.showroomYieldPct ?? 0.1;
+      if (r.cursed) {
+        if (soulFx) mult -= soulFx.cursedSellPenaltyPct ?? 0.1;
+        if (fenceFx) mult += fenceFx.cursedSellBonusPct ?? 0.3;
+      }
+      if (r.goldBonusPct) mult += r.goldBonusPct;
+      if (r.appraisedPct) mult += r.appraisedPct;
       return Math.max(5, Math.round(r.value * mult));
     };
 

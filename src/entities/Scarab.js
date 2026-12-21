@@ -924,10 +924,47 @@ export class Scarab {
     this.pounceActive = false;
     this.fireBreathMode = false;
     this._deathExploded = false;
+    // Relic status state (see systems/StatusEffects.js and systems/RelicHooks.js)
+    this.statuses = null;
+    this.slowTimer = 0;
+    this.slowPct = 0;
+    this.yankAmpTimer = 0;
+    this.steamIcd = 0;
+    this.lastHitSource = null;
+
     // Stage 5 flyer state: patrol altitude & Rail-Cutter dive flag
     this.homeY = y;
     this._diving = false;
     this._blinkTimer = def.blinkCooldown || 0;
+  }
+
+  /** Apply a movement slow (strongest active slow wins). */
+  applySlow(pct, duration) {
+    if (!this.alive) return;
+    this.slowPct = Math.max(this.slowTimer > 0 ? this.slowPct : 0, pct);
+    this.slowTimer = Math.max(this.slowTimer || 0, duration);
+  }
+
+  /**
+   * Damage-over-time tick: bypasses knockback and hit reactions, still kills.
+   * Returns true when this tick killed the enemy.
+   */
+  takeDotDamage(amount) {
+    if (!this.alive || !(amount > 0)) return false;
+    if (this.dormant) {
+      this.dormant = false;
+      this.wakingTimer = this.def.wakeDuration || 0.4;
+      this.animState = "wake";
+      this.animTime = 0;
+    }
+    this.hp -= amount;
+    this.hurtFlash = Math.max(this.hurtFlash || 0, 0.1);
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this._beginDeath();
+      return true;
+    }
+    return false;
   }
 
   wakeFromPerch(telegraphDuration = 0.08) {
@@ -1035,6 +1072,12 @@ export class Scarab {
     if (this.hurtFlash > 0) this.hurtFlash = Math.max(0, this.hurtFlash - dt);
     if (this.bowlingTimer > 0) this.bowlingTimer = Math.max(0, this.bowlingTimer - dt);
     if (this.burnCooldown > 0) this.burnCooldown = Math.max(0, this.burnCooldown - dt);
+    if (this.slowTimer > 0) {
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
+      if (this.slowTimer <= 0) this.slowPct = 0;
+    }
+    if (this.yankAmpTimer > 0) this.yankAmpTimer = Math.max(0, this.yankAmpTimer - dt);
+    if (this.steamIcd > 0) this.steamIcd = Math.max(0, this.steamIcd - dt);
     if (this._shrapnelCooldown > 0) {
       this._shrapnelCooldown = Math.max(0, this._shrapnelCooldown - dt);
     }
@@ -1533,9 +1576,10 @@ export class Scarab {
       this.vy = Math.min(760, this.vy + 1300 * dt);
     }
 
-    // Horizontal collision
+    // Horizontal collision (slowed enemies cover less ground per frame)
     const halfW = this.w * 0.5;
-    this.x += this.vx * dt;
+    const slowMoveMult = this.slowTimer > 0 ? Math.max(0.2, 1 - this.slowPct) : 1;
+    this.x += this.vx * dt * slowMoveMult;
     const tyTop = Math.floor((this.y - this.h + 2) / TILE);
     const tyBot = Math.floor((this.y - 2) / TILE);
 

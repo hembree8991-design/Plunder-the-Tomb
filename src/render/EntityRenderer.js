@@ -755,6 +755,33 @@ export class EntityRenderer {
         ctx.beginPath();
         ctx.ellipse(tr.x, tr.y - 2, 14, 4, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (tr.kind === "dew") {
+        // Oasis-Dew Insoles puddle
+        const r = tr.radius || 40;
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.fillStyle = "#3ac6e8";
+        ctx.beginPath();
+        ctx.ellipse(tr.x, tr.y - 2, r, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = alpha * 0.85;
+        ctx.strokeStyle = "#9ff3ff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(tr.x, tr.y - 2, r * 0.7, r * 0.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (tr.kind === "wake") {
+        // Flood-Skimmer Soles dragging wake
+        const r = tr.radius || 28;
+        ctx.strokeStyle = "#a7e8ff";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(tr.x, tr.y - 2, r, r * 0.26, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (tr.kind === "steam") {
+        ctx.fillStyle = "#e8f6ff";
+        ctx.beginPath();
+        ctx.ellipse(tr.x, tr.y - 12, 30, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
       } else {
         const flicker = Math.sin(time * 18 + tr.x * 0.1) * 3;
         ctx.fillStyle = "#ff7f50";
@@ -775,9 +802,15 @@ export class EntityRenderer {
   renderDecoys(ctx, decoys) {
     for (const d of decoys) {
       ctx.save();
-      ctx.globalAlpha = Math.min(0.9, d.life / 1.2);
-      ctx.fillStyle = PALETTE.surfaceSandMid;
-      ctx.strokeStyle = PALETTE.ink;
+      ctx.globalAlpha = d.ghost
+        ? Math.min(0.55, d.life / 1.5) * (0.6 + 0.4 * Math.sin(d.life * 30))
+        : d.mirage
+          ? Math.min(0.5, d.life / 1.2) * (0.7 + 0.3 * Math.sin(d.life * 20))
+          : Math.min(0.9, d.life / 1.2);
+      if (d.ghost) ctx.fillStyle = "#b39ddb";
+      else if (d.mirage) ctx.fillStyle = "#7ef9ff";
+      else ctx.fillStyle = PALETTE.surfaceSandMid;
+      ctx.strokeStyle = d.mirage ? "#c8fdff" : PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.fillRect(d.x - 10, d.y - 34, 20, 34);
       ctx.strokeRect(d.x - 10, d.y - 34, 20, 34);
@@ -785,7 +818,7 @@ export class EntityRenderer {
       ctx.arc(d.x, d.y - 40, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = PALETTE.gold;
+      ctx.fillStyle = d.mirage ? "#ffd166" : PALETTE.gold;
       ctx.fillRect(d.x - 6, d.y - 28, 12, 4);
       ctx.restore();
     }

@@ -1,4 +1,4 @@
-import enchantingData from "../data/enchanting.json";
+import enchantingData from "../data/enchanting.json" with { type: "json" };
 
 // Effect keys that `applyFx` below actually reads. Relic effect payloads use
 // their own combat-hook vocabulary (see relics_batch1.json); until a hook is
@@ -52,6 +52,107 @@ export const IMPLEMENTED_EFFECT_KEYS = new Set([
   "doubleSpillwayRelics",
   "refreshEveryRun",
   "passive",
+  // Batch-1: Scepter
+  "sunLanceEveryShots",
+  "scarDamagePct",
+  "scarDuration",
+  "waveWidthPct",
+  "overchargeEveryCasts",
+  "overchargeDamageMult",
+  "arcTargets",
+  "arcDamagePct",
+  "echoExposedAmpPct",
+  "castFallSlowPct",
+  "ghostBlurDuration",
+  "soulTaxGoldPct",
+  "cursedSellPenaltyPct",
+  // Batch-1: Shotgun
+  "pelletBurnDuration",
+  "spreadRangePct",
+  "brittlePerHit",
+  "brittleMaxStacks",
+  "brittleAmpPct",
+  "exposedAmpPct",
+  "exposedDuration",
+  "brandIcd",
+  "effigyAmpPct",
+  "maskShardDamagePct",
+  "airRecoilDashMult",
+  "appraisedSellPct",
+  // Batch-1: Pistol
+  "fanHammerEveryShots",
+  "burstShots",
+  "fireRatePct",
+  "critDamagePct",
+  "piercePenaltyTiles",
+  "venomOnCrit",
+  "venomDuration",
+  "venomMaxStacks",
+  "venomSynergyAmpPct",
+  "venomKillMomentum",
+  "plateJamDuration",
+  "plateJamIcd",
+  "swapSpeedPct",
+  "reloadSpeedPct",
+  "stackedFireRatePct",
+  "maxStacks",
+  "decaySeconds",
+  // Batch-1: Flare
+  "mirageDuration",
+  "miragesPerRoom",
+  "flashStunRadius",
+  "flashStunDuration",
+  "litSprintSpeedPct",
+  "litSprintDuration",
+  "frenzyShockwavePct",
+  "flareDamagePct",
+  "beaconTimerSlowPct",
+  "beaconDuration",
+  // Batch-1: Grapple
+  "tetherSlowPct",
+  "tetherDuration",
+  "tetherVenomInterval",
+  "fallDamageImmune",
+  "swingBrakePct",
+  "wallKickJumpsPerLatch",
+  "yankAmpPct",
+  "yankAmpDuration",
+  // Batch-1: Boots
+  "puddleDuration",
+  "puddleCooldown",
+  "wakeKnockbackCone",
+  "wakeIcd",
+  "waterSpeedPct",
+  "jumpHeightPct",
+  "highLandMomentum",
+  "extractedSellPct",
+  "stackedMoveSpeedPct",
+  "stackInterval",
+  // Batch-1: Vest
+  "ringRadius",
+  "ringBurnDuration",
+  "steamBurstAmpPct",
+  "steamIcd",
+  "reflectEveryHits",
+  "reflectDamagePct",
+  "curseSeverityReductionPct",
+  "cursedMomentumPenaltyPct",
+  "fallSpeedReductionPct",
+  "emberAuraRadius",
+  "burnDamageTakenPct",
+  "fireDamageReductionPct",
+  "grateDormantBonus",
+  // Batch-1: Pickaxe
+  "brittleSlashAmpPct",
+  "parryWindow",
+  "onBeatAmpPct",
+  "executeThresholdHpPct",
+  "executeAmpPct",
+  "gemChipBonus",
+  // Batch-1: Universal
+  "showroomYieldPct",
+  "pickupRadiusPct",
+  "cursedSellBonusPct",
 ]);
 
 export class PlayerStats {
@@ -216,10 +317,21 @@ export class PlayerStats {
 
     // Socketed enchantments: identified relics installed in gear slots.
     // Only their positive `effect` applies (built-in curse effects are inert).
+    // Batch-1 relics carry their own effect vocabulary; keep the whole payload
+    // keyed by relic def id so gameplay hooks can query every socketed relic.
+    const activeRelics = {};
     for (const relic of enchantments) {
       if (!relic) continue;
       applyFx(relic.effect);
+      const id = relic.defId || relic.id;
+      if (id && relic.effect && typeof relic.effect === "object") {
+        activeRelics[id] = relic.effect;
+      }
     }
+
+    // Batch-1 passives that fold into the existing stat fields.
+    const grateFx = activeRelics.grate_quencher_coil;
+    if (grateFx) flameDormantBonus += grateFx.grateDormantBonus ?? 2;
 
     const grappleRange = Math.round(350 * (1 + grappleRangePct));
     const grappleSpeed = Math.round(780 * (1 + grappleSpeedPct));
@@ -294,6 +406,10 @@ export class PlayerStats {
       doubleSpillwayRelics,
       refreshEveryRun,
       passives,
+      // Batch-1 relic lookup: id -> effect payload, plus helpers.
+      activeRelics,
+      hasRelic: (id) => Boolean(activeRelics[id]),
+      relicFx: (id) => activeRelics[id] || null,
     };
   }
 }

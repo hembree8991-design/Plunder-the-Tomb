@@ -95,6 +95,20 @@ export class Player {
     this.momentumBreakTimer = 0;
     this.momentumTrail = [];
     this._momentumTrailTimer = 0;
+
+    // Batch-1 relic state (see systems/RelicHooks.js)
+    this.fanHammerFastShots = 0;
+    this.pistolShotCounter = 0;
+    this.overclockStacks = 0;
+    this.runnerTimer = 0;
+    this.runnerStacks = 0;
+    this.beaconSprintTimer = 0;
+    this.castFallSlowTimer = 0;
+    this.wallKickCharges = 0;
+    this.wallKickDir = 0;
+    this.swingParryTimer = 0;
+    this.featherRoomKey = null;
+    this._rollKickPending = false;
   }
 
   get cx() {
@@ -189,6 +203,18 @@ export class Player {
     this.momentumBreakTimer = 0;
     this.momentumTrail = [];
     this._momentumTrailTimer = 0;
+    this.fanHammerFastShots = 0;
+    this.pistolShotCounter = 0;
+    this.overclockStacks = 0;
+    this.runnerTimer = 0;
+    this.runnerStacks = 0;
+    this.beaconSprintTimer = 0;
+    this.castFallSlowTimer = 0;
+    this.wallKickCharges = 0;
+    this.wallKickDir = 0;
+    this.swingParryTimer = 0;
+    this.featherRoomKey = null;
+    this._rollKickPending = false;
   }
 
   addMomentum(pct, uncapped = false) {
@@ -281,6 +307,9 @@ export class Player {
     this.grappleZip = null;
     this.vx = knockX;
     this.vy = knockY;
+    // Express-Runner Boots: sprint stacks reset when hit.
+    this.runnerTimer = 0;
+    this.runnerStacks = 0;
     if (this.hp <= 0) {
       this.dead = true;
     }
@@ -306,8 +335,21 @@ export class Player {
       this.equipWeapon(stats.selectedWeapon);
     }
     if (stats.pistolFireInterval) this.pistolFireInterval = stats.pistolFireInterval;
-    if (stats.pistolReloadDuration) this.pistolReloadDuration = stats.pistolReloadDuration;
+    // Relic lookup + snap-draw-holster reload speed (first reload after swap / dive entry included).
+    const relicFx = (id) => stats.relicFx?.(id) || null;
+    const hasRelic = (id) => Boolean(stats.activeRelics?.[id]);
+    const snapFx = relicFx("snap_draw_holster");
+    const relicReloadMult = snapFx ? Math.max(0.25, 1 - (snapFx.reloadSpeedPct ?? 0.25)) : 1;
+    this.reloadDuration = 0.85 * relicReloadMult;
+    if (stats.pistolReloadDuration) this.pistolReloadDuration = stats.pistolReloadDuration * relicReloadMult;
     if (stats.scepterCooldownDuration) this.scepterCooldownDuration = stats.scepterCooldownDuration;
+
+    if (this.castFallSlowTimer > 0)
+      this.castFallSlowTimer = Math.max(0, this.castFallSlowTimer - dt);
+    if (this.beaconSprintTimer > 0)
+      this.beaconSprintTimer = Math.max(0, this.beaconSprintTimer - dt);
+    if (this.swingParryTimer > 0)
+      this.swingParryTimer = Math.max(0, this.swingParryTimer - dt);
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     const maxRolls = 1 + (stats.extraRolls || 0);
@@ -410,16 +452,43 @@ export class Player {
       }
     }
 
+    // Express-Runner Boots: +10% move speed per 5s of continuous movement, max 3 stacks.
+    const expressFx = relicFx("express_runner_boots");
+    if (expressFx) {
+      if (this.onGround && Math.abs(this.vx) > 60) this.runnerTimer += dt;
+      const maxS = expressFx.maxStacks ?? 3;
+      const interval = expressFx.stackInterval ?? 5;
+      this.runnerStacks = Math.max(0, Math.min(maxS, Math.floor(this.runnerTimer / interval)));
+    } else {
+      this.runnerTimer = 0;
+      this.runnerStacks = 0;
+    }
+    const runnerMult = 1 + this.runnerStacks * (expressFx?.stackedMoveSpeedPct ?? 0.1);
+    const beaconFx = relicFx("beacon_sprint_flare");
+    const beaconMult =
+      beaconFx && this.beaconSprintTimer > 0 ? 1 + (beaconFx.litSprintSpeedPct ?? 0.15) : 1;
+    const skimmerFx = relicFx("flood_skimmer_soles");
+
     const dampMult = 1 - this.getDampSlowPct();
-    const waterMoveMult = this.submerged ? 0.62 : 1;
+    const waterMoveMult = this.submerged
+      ? 0.62 * (skimmerFx ? 1 + (skimmerFx.waterSpeedPct ?? 0.18) : 1)
+      : 1;
     const waterJumpMult = this.submerged ? 0.80 : 1;
     const waterGravityMult = this.submerged ? 0.85 : 1;
+
+    // Vault-Strider Greaves: +12% jump height (v^2 scale => sqrt multiplier).
+    const vaultFx = relicFx("vault_strider_greaves");
+    const jumpVel =
+      (stats.jumpVelocity || -520) *
+      (vaultFx ? Math.sqrt(1 + (vaultFx.jumpHeightPct ?? 0.12)) : 1);
 
     const effectiveMoveSpeed =
       stats.moveSpeed *
       (1 + (this.momentumPct || 0) + (this.maxSpeedActive ? 0.1 : 0)) *
       (this.sprintBurstTimer > 0 ? 1.4 : 1) *
       (this.onSunTrail ? 1.3 : 1) *
+      runnerMult *
+      beaconMult *
       dampMult *
       waterMoveMult;
 
@@ -463,6 +532,7 @@ export class Player {
       this.rollTimer = stats.rollDuration;
       this.rollCooldownTimer = stats.rollCooldown;
       this.rollsLeft -= 1;
+      this._rollKickPending = true;
       const rollDir = moveDir !== 0 ? moveDir : this.facing;
       this.facing = rollDir;
       const rollSlowMult =
@@ -486,6 +556,17 @@ export class Player {
         this.coyoteTimer = 0;
         this.jumpBufferTimer = 0;
         this.plungeHopTimer = 0;
+        callbacks.onJump?.(this, true);
+      } else if (this.wallKickCharges > 0 && !this.onGround && mode === "TOMB") {
+        // Wall-Kick Claws: one wall-kick jump off vertical surfaces per latch.
+        this.wallKickCharges -= 1;
+        this.vx = (this.wallKickDir || -this.facing) * 430;
+        this.vy = jumpVel * 0.95;
+        this.facing = this.wallKickDir || this.facing;
+        this.onGround = false;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        callbacks.onWallKick?.(this);
         callbacks.onJump?.(this, true);
       } else if (holdingDown && this.onGround && mode === "TOMB") {
         this.dropThroughTimer = 0.22;
@@ -549,13 +630,13 @@ export class Player {
       // Jump execution (ground / coyote OR extra mid-air boost)
       if (this.jumpBufferTimer > 0) {
         if (this.coyoteTimer > 0) {
-          this.vy = stats.jumpVelocity * waterJumpMult;
+          this.vy = jumpVel * waterJumpMult;
           this.onGround = false;
           this.coyoteTimer = 0;
           this.jumpBufferTimer = 0;
           callbacks.onJump?.(this, false);
         } else if (this.airJumpsLeft > 0) {
-          this.vy = stats.jumpVelocity * 0.94 * waterJumpMult;
+          this.vy = jumpVel * 0.94 * waterJumpMult;
           this.airJumpsLeft -= 1;
           this.jumpBufferTimer = 0;
           callbacks.onJump?.(this, true);
@@ -568,10 +649,27 @@ export class Player {
       }
 
       // Gravity
-      const fallCap = this.plunging
+      let fallCap = this.plunging
         ? stats.maxFallSpeed * 1.45
         : stats.maxFallSpeed * (this.submerged ? 0.72 : 1);
-      const effGravity = this.plunging ? stats.gravity : stats.gravity * waterGravityMult;
+      let effGravity = this.plunging ? stats.gravity : stats.gravity * waterGravityMult;
+      // Feather-Weave Vest (-35%) & Shaft-Brake Grapple (-30%): slower falls.
+      if (hasRelic("feather_weave_vest")) {
+        fallCap *= 1 - (relicFx("feather_weave_vest").fallSpeedReductionPct ?? 0.35);
+      }
+      if (hasRelic("shaft_brake_grapple")) {
+        // No player fall damage exists, so `fallDamageImmune` is inert; the
+        // swing brake instead manifests as a slower drop cap.
+        const shaftFx = relicFx("shaft_brake_grapple");
+        fallCap *= 1 - (shaftFx.swingBrakePct ?? 0.3);
+        void shaftFx.fallDamageImmune;
+      }
+      // Phase-Step Focus: casting airborne slows the fall during wind-up.
+      if (this.castFallSlowTimer > 0) {
+        const slow = relicFx("phase_step_focus")?.castFallSlowPct ?? 0.6;
+        fallCap *= 1 - slow;
+        effGravity *= 1 - slow;
+      }
       this.vy = Math.min(fallCap, this.vy + effGravity * dt);
     }
 
@@ -639,9 +737,12 @@ export class Player {
         this.shootCooldownTimer = 0.24;
         this.throwTimer = 0;
 
+        const airDashMult = !this.onGround
+          ? (relicFx("breech_dash_stock")?.airRecoilDashMult ?? 1)
+          : 1;
         if (!this.onGround) {
-          this.vx -= Math.cos(angle) * 190;
-          this.vy = Math.max(-580, this.vy - Math.sin(angle) * 170);
+          this.vx -= Math.cos(angle) * 190 * airDashMult;
+          this.vy = Math.max(-760, this.vy - Math.sin(angle) * 170 * airDashMult);
         } else {
           this.vx -= Math.cos(angle) * 140;
         }
@@ -664,7 +765,25 @@ export class Player {
         this.shotgunAnimTime = 0;
         this.shootTimer = 0.2;
         this.shotgunHoldTimer = 0.6;
-        this.shootCooldownTimer = this.pistolFireInterval;
+        // Relic fire-rate modifiers: Fan-Hammer Spring burst, Overclocked Chamber stacks.
+        let intervalMult = 1;
+        const fanFx = relicFx("fan_hammer_spring");
+        const wasFanFast = this.fanHammerFastShots > 0;
+        if (fanFx && wasFanFast) intervalMult *= 1 - (fanFx.fireRatePct ?? 0.25);
+        const ocFx = relicFx("overclocked_chamber");
+        if (ocFx) {
+          const stacks = Math.min(ocFx.maxStacks ?? 6, this.overclockStacks || 0);
+          intervalMult *= 1 - stacks * (ocFx.stackedFireRatePct ?? 0.04);
+        }
+        if (fanFx) {
+          if (wasFanFast) this.fanHammerFastShots -= 1;
+          this.pistolShotCounter = (this.pistolShotCounter || 0) + 1;
+          const every = fanFx.fanHammerEveryShots ?? 5;
+          if (this.pistolShotCounter % every === 0) {
+            this.fanHammerFastShots = fanFx.burstShots ?? 3;
+          }
+        }
+        this.shootCooldownTimer = this.pistolFireInterval * Math.max(0.4, intervalMult);
         this.throwTimer = 0;
         callbacks.onShootPistol?.(this, angle);
       }
@@ -731,6 +850,9 @@ export class Player {
         this.swingTimer = 0.18;
         this.swingCooldownTimer = 0.28;
         this.swingHitIds.clear();
+        // Pendulum-Parry Head: timed swing window can deflect incoming projectiles.
+        const parryFx = relicFx("pendulum_parry_head");
+        this.swingParryTimer = parryFx ? (parryFx.parryWindow ?? 0.25) : 0;
         callbacks.onSwing?.(this, {
           isSprinting:
             Math.abs(this.vx) >= effectiveMoveSpeed * 0.72 ||

@@ -20,6 +20,33 @@ import { Flare } from "../entities/Flare.js";
 import { GrappleHook } from "../entities/GrappleHook.js";
 import { LootPickup } from "../entities/LootPickup.js";
 import { Particles } from "../entities/Particles.js";
+import {
+  applyBurn as applyEnemyBurn,
+  applyScar,
+  applyVenom,
+  addBrittleStack,
+  applyExposed,
+  applyScorch,
+  applyDamp as applyEnemyDamp,
+  clearPrimers,
+  clearAllStatuses,
+  hasVenom,
+  consumeExposedAmp,
+  tickStatuses,
+} from "../systems/StatusEffects.js";
+import {
+  computeEnemyHit,
+  enemyGoldValue,
+  everyNth,
+  rollCrit,
+  pistolCritChance,
+  pistolCritMultiplier,
+  fmtDmg,
+  nearestEnemies,
+  shotgunFalloffMult,
+  isOnBeat,
+  flashStunDuration,
+} from "../systems/RelicHooks.js";
 
 import { Camera } from "../render/Camera.js";
 import { SpriteAtlas } from "../render/SpriteAtlas.js";
@@ -111,6 +138,8 @@ export class Game {
     this._hireRejectTimer = 0;
     this._hireRejectStationId = null;
 
+    // Batch-1 relic runtime state (reset on entering a dive).
+    this._resetRelicDiveState();
     this.camera = new Camera();
     this.settings = this._loadSettings();
     this.sound.muted = Boolean(this.settings.muted);
@@ -198,6 +227,41 @@ export class Game {
     }
 
     requestAnimationFrame((ts) => this._loop(ts));
+  }
+
+  _resetRelicDiveState() {
+    this._scepterCastCount = 0;
+    this._pickBeats = false;
+    this._scepterScars = [];
+    this.tethers = [];
+    this._mirageCounts = {};
+    this._floodWakeTimer = 0;
+    this._dewCooldown = 0;
+    this._wakeKickCooldown = 0;
+    this._brandIcd = 0;
+    this._glyphEchoIcd = 0;
+    this._plateJamIcd = 0;
+    this._pyreFxTimer = 0;
+    this._featherAbsorbRoom = null;
+    this._spiteHits = 0;
+    this.overclock = { enemyId: null, stacks: 0, timer: 0 };
+    this.divePointBlankShotgunKills = 0;
+  }
+
+  _relicFx(stats, id) {
+    return stats?.relicFx?.(id) || null;
+  }
+
+  _hasRelic(stats, id) {
+    return Boolean(stats?.activeRelics?.[id]);
+  }
+
+  /** Room key for per-room limits (room id, or a corridor bucket). */
+  _roomKeyAt(x, y) {
+    for (const r of this.tomb?.rooms || []) {
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return `room:${r.id}`;
+    }
+    return `corridor:${Math.floor(x / 320)}:${Math.floor(y / 320)}`;
   }
 
   _computeRenderDpr(width = window.innerWidth, height = window.innerHeight) {
@@ -473,6 +537,12 @@ export class Game {
 
   _awardMomentum(pct, sourceLabel = null, { toCap = false } = {}) {
     if (this.mode !== "TOMB") return;
+    // Curse-Anchor Harness: momentum builds 20% slower while a curse rides in the satchel.
+    const curseStats = this._getCurrentStats();
+    const harnessFx = this._relicFx(curseStats, "curse_anchor_harness");
+    if (harnessFx && this.inventory.hasCursedInSatchel?.()) {
+      pct = (pct || 0) * (1 - (harnessFx.cursedMomentumPenaltyPct ?? 0.2));
+    }
     // toCap fills momentum straight to the 85% cap, latching the max-speed
     // overdrive (rainbow burst + permanent +10%) instead of a flat gain.
     const fillToCap = toCap && !this.player.maxSpeedActive;
@@ -524,7 +594,9 @@ export class Game {
     this._syncHud();
   }
 
-  _onEnemyKilled(s) {
+  _onEnemyKilled(s, ctx = {}) {
+    const killStats = this.mode === "TOMB" ? this._getCurrentStats() : null;
+    const killSource = ctx.source || s?.lastHitSource || "other";
     this.sound.enemyDie(s?.kind, s?.isElite);
     if (this.mode === "TOMB") {
       this.diveKills += 1;
@@ -603,6 +675,85 @@ export class Game {
             maxLife: 0.35,
           });
         }
+      }
+
+      if (this._hasRelic(killStats, "venom_siphon_slide") && (ctx.fromVenom || killSource === "venom")) {
+        const siphonFx = this._relicFx(killStats, "venom_siphon_slide");
+        const gain = siphonFx.venomKillMomentum ?? 0.1;
+        this._awardMomentum(gain, "VENOM");
+        this.particles.floatText(s.x, s.y - s.h - 26, `☠ +${Math.round(gain * 100)}% SIPHON`, "#7dff4f");
+      }
+
+      // Soul-Tax Scepter: scepter kills siphon a cut of the enemy's Gold value.
+      const soulFx = this._relicFx(killStats, "soul_tax_scepter");
+      if (soulFx && killSource === "scepter") {
+        const tax = Math.max(1, Math.round(enemyGoldValue(s) * (soulFx.soulTaxGoldPct ?? 0.1)));
+        this.economy.earn(tax);
+        this.particles.floatText(s.x, s.y - s.h - 10, `+${tax}g SOUL TAX`, PALETTE.gold);
+        this._syncHud();
+      }
+
+      // Gem-Chipper Pick (redesigned: no mineable veins exist — pickaxe kills chip bonus Gold).
+      const chipperFx = this._relicFx(killStats, "gem_chipper_pick");
+      if (chipperFx && killSource === "pickaxe") {
+        const chipGold = 5 * (chipperFx.gemChipBonus ?? 1);
+        this.economy.earn(chipGold);
+        this.particles.floatText(s.x, s.y - s.h - 34, `+${chipGold}g GEM CHIP`, PALETTE.verdigris);
+        this._syncHud();
+      }
+
+      // Mask-Breaker Choke: shattered masked elites spray damaging shards.
+      const breakerFx = this._relicFx(killStats, "mask_breaker_choke");
+      if (breakerFx && s.isElite) {
+        const shardDmg = Number(((breakerFx.maskShardDamagePct ?? 0.4) * 2).toFixed(2));
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * 2 * i) / 6;
+          this.projectiles.push({
+            x: s.cx,
+            y: s.cy,
+            vx: Math.cos(a) * 430,
+            vy: Math.sin(a) * 430,
+            radius: 4,
+            life: 0.5,
+            damage: shardDmg,
+            kind: "shard",
+            fromPlayer: true,
+            hitIds: new Set(),
+          });
+        }
+        this.particles.floatText(s.x, s.y - s.h - 22, "MASK SHARDS!", PALETTE.gold);
+      }
+
+      // Solar-Brand Prism: point-blank shotgun kills brand the nearest enemy Exposed.
+      const brandFx = this._relicFx(killStats, "solar_brand_prism");
+      if (brandFx && killSource === "shotgun" && ctx.pointBlank && this._brandIcd <= 0) {
+        const nearest = nearestEnemies(this.scarabs, s.cx, s.cy, { maxDist: 260, count: 1 })[0];
+        if (nearest) {
+          applyExposed(nearest.enemy, {
+            duration: brandFx.exposedDuration ?? 4,
+            amp: brandFx.exposedAmpPct ?? 0.2,
+          });
+          this._brandIcd = brandFx.brandIcd ?? 3;
+          this.shockwaves.push({
+            x: nearest.enemy.cx,
+            y: nearest.enemy.cy,
+            maxRadius: 46,
+            color: "#ffd166",
+            life: 0.3,
+            maxLife: 0.3,
+          });
+          this.particles.floatText(
+            nearest.enemy.x,
+            nearest.enemy.y - nearest.enemy.h - 10,
+            "BRANDED!",
+            "#ffd166",
+          );
+        }
+      }
+
+      // Glyph-Echo Stone: purges echo a golden glyph halo along the facing lane.
+      if (this._hasRelic(killStats, "glyph_echo_stone")) {
+        this._emitGlyphEcho(s.cx, s.cy, this.player.facing, killStats);
       }
 
       if (stats.passives.has("stalkers_blink") && this.stalkers.length > 0) {
@@ -701,7 +852,21 @@ export class Game {
       return true;
     }
 
-    const hit = this.player.takeDamage(amount, knockX, knockY, { ignoreRoll });
+    // Feather-Weave Vest: the first hit taken in each room deals no knockback.
+    let effKnockX = knockX;
+    let effKnockY = knockY;
+    const featherFx = this._relicFx(stats, "feather_weave_vest");
+    if (featherFx && this.mode === "TOMB" && this.tomb) {
+      const roomKey = this._roomKeyAt(this.player.cx, this.player.cy);
+      if (this._featherAbsorbRoom !== roomKey) {
+        this._featherAbsorbRoom = roomKey;
+        effKnockX = 0;
+        effKnockY = 0;
+        this.particles.floatText(this.player.x, this.player.top - 20, "FEATHER GUARD!", "#efe0c0");
+      }
+    }
+
+    const hit = this.player.takeDamage(amount, effKnockX, effKnockY, { ignoreRoll });
     if (!hit) return false;
 
     const lostMomentum = this.player.resetMomentum?.() || 0;
@@ -714,7 +879,251 @@ export class Game {
     this.camera.shake(shakeMag, 0.24);
     this.particles.burst(this.player.cx, this.player.cy, burstColor, 12, 150, 0.4, 3.5);
 
+    if (this.mode === "TOMB" && stats) {
+      // Brimstone Lining: taking damage releases a burning ignition ring.
+      const brimFx = this._relicFx(stats, "brimstone_lining");
+      if (brimFx) this._brimstoneRing(stats, brimFx);
+
+      // Spite-Plate Cuirass: every 3rd hit taken blasts a reflective nova.
+      const spiteFx = this._relicFx(stats, "spite_plate_cuirass");
+      if (spiteFx) {
+        this._spiteHits += 1;
+        const every = Math.max(1, spiteFx.reflectEveryHits ?? 3);
+        if (this._spiteHits % every === 0) {
+          this._spiteNova(stats, spiteFx, amount);
+        }
+      }
+    }
+
     return true;
+  }
+
+  _brimstoneRing(stats, fx) {
+    const radius = fx.ringRadius ?? 90;
+    const burnDur = fx.ringBurnDuration ?? 2;
+    this.shockwaves.push({
+      x: this.player.cx,
+      y: this.player.cy,
+      maxRadius: radius,
+      color: "#ff6b2b",
+      life: 0.36,
+      maxLife: 0.36,
+    });
+    this.particles.burst(this.player.cx, this.player.cy, "#ff9f1a", 16, 200, 0.4, 3.5);
+    this.particles.floatText(this.player.x, this.player.top - 26, "BRIMSTONE!", "#ff6b2b");
+    for (const s of this.scarabs) {
+      if (!s.alive) continue;
+      if (Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy) > radius) continue;
+      const dir = s.cx >= this.player.cx ? 1 : -1;
+      s.vx = dir * 320 * s.knockResist;
+      s.vy = -220 * s.knockResist;
+      applyEnemyBurn(s, burnDur);
+    }
+  }
+
+  _spiteNova(stats, fx, hitAmount) {
+    const radius = 150;
+    const novaDmg = Math.max(0.5, (Number(hitAmount) || 0) * (fx.reflectDamagePct ?? 0.8));
+    this.shockwaves.push({
+      x: this.player.cx,
+      y: this.player.cy,
+      maxRadius: radius,
+      color: "#ffd166",
+      life: 0.4,
+      maxLife: 0.4,
+    });
+    this.particles.burst(this.player.cx, this.player.cy, "#ff4d6d", 18, 220, 0.42, 4);
+    this.particles.floatText(this.player.x, this.player.top - 30, "SPITE NOVA!", "#ff4d6d");
+    this.sound.rockBreak?.();
+    for (const s of this.scarabs) {
+      if (!s.alive) continue;
+      if (Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy) > radius) continue;
+      const dir = s.cx >= this.player.cx ? 1 : -1;
+      const dmg = computeEnemyHit({ base: novaDmg, target: s, stats, source: "other" });
+      s.lastHitSource = "spite";
+      const died = this._enemyTakeHit(s, dmg, dir * 300, -240, stats, { source: "spite" });
+      this.particles.floatText(s.x, s.y - s.h - 6, `-${fmtDmg(dmg)}`, "#ff4d6d");
+      if (died) this._onEnemyKilled(s, { source: "spite" });
+    }
+  }
+
+  /** Deal a modified hit to an enemy; consumes Exposed and triggers steam bursts. */
+  _enemyTakeHit(target, dmg, kbX, kbY, stats, { source = "other" } = {}) {
+    if (!target || !target.alive) return false;
+    target.lastHitSource = source;
+    consumeExposedAmp(target);
+    const died = target.takeDamage(dmg, kbX, kbY);
+    if (!died && target.alive) this._maybeSteamBurst(target, dmg, stats);
+    return died;
+  }
+
+  /** Thermal-Shock Core: hitting a Damp + Scorched enemy triggers a steam burst. */
+  _maybeSteamBurst(target, hitDmg, stats) {
+    const fx = this._relicFx(stats, "thermal_shock_core");
+    if (!fx || !target || !target.alive) return;
+    if ((target.steamIcd || 0) > 0) return;
+    const st = target.statuses;
+    if (!st || !(st.scorch > 0) || !(st.damp > 0)) return;
+    target.steamIcd = fx.steamIcd ?? 2.5;
+    clearPrimers(target);
+    const radius = 120;
+    this.shockwaves.push({
+      x: target.cx,
+      y: target.cy,
+      maxRadius: radius,
+      color: "#dff9fb",
+      life: 0.35,
+      maxLife: 0.35,
+    });
+    this.particles.burst(target.cx, target.cy, "#e8f6ff", 18, 220, 0.42, 3.5);
+    this.particles.floatText(target.x, target.y - target.h - 10, "STEAM BURST!", "#dff9fb");
+    this.sound.splash?.();
+    const burstDmg = Math.max(0.5, (Number(hitDmg) || 0) * (fx.steamBurstAmpPct ?? 0.7));
+    for (const e of this.scarabs) {
+      if (!e.alive || e === target) continue;
+      if (Math.hypot(e.cx - target.cx, e.cy - target.cy) > radius) continue;
+      const dir = e.cx >= target.cx ? 1 : -1;
+      const dmg = computeEnemyHit({ base: burstDmg, target: e, stats, source: "steam" });
+      e.lastHitSource = "steam";
+      consumeExposedAmp(e);
+      const died = e.takeDamage(dmg, dir * 220, -200);
+      this.particles.floatText(e.x, e.y - e.h - 6, `-${fmtDmg(dmg)} STEAM`, "#dff9fb");
+      if (died) this._onEnemyKilled(e, { source: "steam" });
+    }
+  }
+
+  /** Apply on-hit relic statuses (burn, brittle, venom) after a player hit lands. */
+  _applyRelicHitStatuses(target, stats, source, ctx = {}) {
+    if (!target || !target.alive) return;
+    if (source === "shotgun") {
+      const wad = this._relicFx(stats, "dragon_breath_wadding");
+      if (wad) applyEnemyBurn(target, wad.pelletBurnDuration ?? 2.5);
+      const salt = this._relicFx(stats, "alkali_salt_cartridge");
+      if (salt) {
+        const stacks = salt.brittlePerHit ?? 1;
+        let res = { shattered: false };
+        for (let i = 0; i < stacks; i++) {
+          res = addBrittleStack(target, {
+            duration: 4,
+            maxStacks: salt.brittleMaxStacks ?? 3,
+            ampPerStack: salt.brittleAmpPct ?? 0.15,
+          });
+          if (res.shattered) break;
+        }
+        if (res.shattered) {
+          const burst = Math.max(0.5, 0.9 * (ctx.baseDamage || 1));
+          this.particles.burst(target.cx, target.cy, "#dfe6e9", 16, 200, 0.4, 3.5);
+          this.shockwaves.push({
+            x: target.cx,
+            y: target.cy,
+            maxRadius: 80,
+            color: "#dfe6e9",
+            life: 0.28,
+            maxLife: 0.28,
+          });
+          for (const e of this.scarabs) {
+            if (!e.alive) continue;
+            const d = Math.hypot(e.cx - target.cx, e.cy - target.cy);
+            if (e !== target && d > 80) continue;
+            const dmg = e === target ? burst : burst * 0.5;
+            e.lastHitSource = "shatter";
+            const died = e.takeDamage(dmg, 0, e === target ? -120 : -160);
+            this.particles.floatText(e.x, e.y - e.h - 6, `SHATTER -${fmtDmg(dmg)}`, "#dfe6e9");
+            if (died) this._onEnemyKilled(e, { source: "shatter" });
+          }
+        }
+      }
+    }
+    if (source === "pistol" && ctx.crit) {
+      const gland = this._relicFx(stats, "scorpion_gland_oil");
+      if (gland && gland.venomOnCrit !== false) {
+        applyVenom(target, 1, {
+          duration: gland.venomDuration ?? 3,
+          maxStacks: gland.venomMaxStacks ?? 3,
+        });
+        this.particles.floatText(target.x, target.y - target.h - 22, "VENOM!", "#7dff4f");
+      }
+    }
+  }
+
+  _emitGlyphEcho(x, y, dir, stats) {
+    const fx = this._relicFx(stats, "glyph_echo_stone");
+    if (!fx || this._glyphEchoIcd > 0) return;
+    this._glyphEchoIcd = 0.25;
+    const length = 200;
+    const halfH = 38;
+    const d = dir >= 0 ? 1 : -1;
+    this.tetherFx.push({
+      x1: x,
+      y1: y,
+      x2: x + d * length,
+      y2: y,
+      color: "#ffd166",
+      life: 0.42,
+      maxLife: 0.42,
+    });
+    this.shockwaves.push({
+      x,
+      y,
+      maxRadius: 54,
+      color: "#ffd166",
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    this.particles.floatText(x, y - 26, "GLYPH ECHO", "#ffd166");
+    for (const e of this.scarabs) {
+      if (!e.alive) continue;
+      if (Math.abs(e.cy - y) > halfH) continue;
+      const dx = (e.cx - x) * d;
+      if (dx < -20 || dx > length) continue;
+      applyExposed(e, { duration: 4, amp: fx.echoExposedAmpPct ?? 0.2 });
+      this.particles.floatText(e.x, e.y - e.h - 10, "EXPOSED!", "#ffd166");
+    }
+  }
+
+  _onGrappleLatchEnemy(enemy, stats) {
+    if (!enemy) return;
+    const pitch = this._relicFx(stats, "pitch_dipped_grapple");
+    const plague = this._relicFx(stats, "plague_tether_reel");
+    const curse = this._relicFx(stats, "tether_curse_hook");
+    if (pitch) enemy.applySlow?.(pitch.tetherSlowPct ?? 0.4, pitch.tetherDuration ?? 2);
+    if (curse) enemy.yankAmpTimer = curse.yankAmpDuration ?? 3;
+    if (pitch || plague || curse) {
+      this.tethers.push({
+        enemy,
+        life: Math.max(pitch?.tetherDuration ?? 2, curse?.yankAmpDuration ?? 2),
+        tick: 0,
+        interval: plague?.tetherVenomInterval ?? 0.8,
+        hasPlague: Boolean(plague),
+        color: curse ? "#a29bfe" : plague ? "#66ff66" : "#f39c12",
+      });
+    }
+  }
+
+  _scepterOverchargeSlam(x, y, primary, stats) {
+    const fx = this._relicFx(stats, "overcharge_capacitor");
+    if (!fx) return;
+    const radius = 86;
+    const slamBase = 2 * (fx.overchargeDamageMult ?? 1.5);
+    this.shockwaves.push({
+      x,
+      y,
+      maxRadius: radius,
+      color: "#b39ddb",
+      life: 0.36,
+      maxLife: 0.36,
+    });
+    this.camera.shake(5, 0.16);
+    this.particles.burst(x, y, "#d1c4e9", 16, 200, 0.4, 3.5);
+    for (const e of this.scarabs) {
+      if (!e.alive || e === primary) continue;
+      if (Math.hypot(e.cx - x, e.cy - y) > radius) continue;
+      const dir = e.cx >= x ? 1 : -1;
+      const dmg = computeEnemyHit({ base: slamBase, target: e, stats, source: "scepter" });
+      const died = this._enemyTakeHit(e, dmg, dir * 160, -120, stats, { source: "scepter" });
+      this.particles.floatText(e.x, e.y - e.h - 6, `-${fmtDmg(dmg)} OVERCHARGE`, "#d1c4e9");
+      if (died) this._onEnemyKilled(e, { source: "scepter" });
+    }
   }
 
   _triggerShockwave(x, y, radius, damage, color, knockForce = 340, stun = false) {
@@ -849,7 +1258,10 @@ export class Game {
     }
     if (this.player.burnTickTimer <= 0) {
       this.player.burnTickTimer = this.player.burnTickInterval || 1.0;
-      if (this.player.takeBurnDamage(1)) {
+      // Pyre-Heart Vest: the wearer takes +10% burn damage.
+      const burnFx = this._relicFx(this._getCurrentStats(), "pyre_heart_vest");
+      const burnDmg = 1 * (1 + (burnFx?.burnDamageTakenPct ?? 0));
+      if (this.player.takeBurnDamage(burnDmg)) {
         this.sound.burn();
         this.camera.shake(3, 0.15);
         this.particles.burst(this.player.cx, this.player.cy, "#ff6b2b", 10, 150, 0.35, 3);
@@ -975,6 +1387,7 @@ export class Game {
       if (this.tomb.rooms[0]?.id) this._visitedRooms.add(this.tomb.rooms[0].id);
       this._oilTrailTimer = 0;
       this._bailoutUsedThisDive = false;
+      this._resetRelicDiveState();
 
       this.diveTimer.start(
         {
@@ -1003,6 +1416,20 @@ export class Game {
     const kills = this.diveKills || 0;
     const levelId = this._getCurrentLevelId();
     const killBonus = this.inventory.applyKillRarityBonus(kills, levelId);
+    const stats = this._getCurrentStats();
+    // Bank-time relic bonuses stamped onto each extracted relic instance.
+    const greedFx = this._relicFx(stats, "greed_weighted_boots");
+    const caliberFx = this._relicFx(stats, "high_caliber_appraisal");
+    const appraisedOk =
+      caliberFx && (this.divePointBlankShotgunKills || 0) >= 3;
+    for (const r of this.inventory.satchel) {
+      if (greedFx) {
+        r.goldBonusPct = Math.max(r.goldBonusPct || 0, greedFx.extractedSellPct ?? 0.3);
+      }
+      if (appraisedOk) {
+        r.appraisedPct = Math.max(r.appraisedPct || 0, caliberFx.appraisedSellPct ?? 0.12);
+      }
+    }
     const banked = this.inventory.bankSatchel();
     this.diveKills = 0;
     this.divesCompleted += 1;
@@ -1349,6 +1776,11 @@ export class Game {
               420,
             );
           }
+          // Vault-Strider Greaves: heavy landings bank bonus momentum.
+          const vaultFx = this._relicFx(stats, "vault_strider_greaves");
+          if (vaultFx && info.fallTime >= 0.55) {
+            this._awardMomentum(vaultFx.highLandMomentum ?? 0.08, "LANDING");
+          }
         }
       },
       onRoll: (p) => {
@@ -1368,9 +1800,35 @@ export class Game {
             },
           ];
         }
+        // Oasis-Dew Insoles: dodge-rolls leave a slowing dew puddle.
+        const dewFx = this._relicFx(stats, "oasis_dew_insoles");
+        if (this.mode === "TOMB" && dewFx && this._dewCooldown <= 0) {
+          this._dewCooldown = dewFx.puddleCooldown ?? 3;
+          const life = dewFx.puddleDuration ?? 3;
+          this.groundTrails.push({
+            kind: "dew",
+            x: p.x,
+            y: p.y,
+            life,
+            maxLife: life,
+            radius: 40,
+          });
+          this.particles.burst(p.x, p.y - 4, "#48dbfb", 9, 100, 0.35, 2.6);
+        }
       },
       onSwing: (p) => {
         this.sound.swing();
+        // Mining-Rhythm Pick: swings timed to the metronome deal bonus damage.
+        const rhythmFx = this._relicFx(stats, "mining_rhythm_pick");
+        this._pickBeats = Boolean(rhythmFx && isOnBeat(this.time));
+        if (this._pickBeats) {
+          this.particles.floatText(p.x, p.top - 18, "♪ ON BEAT!", PALETTE.gold);
+        }
+      },
+      onWallKick: (p) => {
+        this.sound.boostJump?.();
+        this.particles.burst(p.cx, p.cy + 6, PALETTE.tombAmberBright, 9, 150, 0.3, 3);
+        this.particles.floatText(p.x, p.top - 18, "WALL KICK!", PALETTE.gold);
       },
       onGrappleRelease: (p, zip) => {
         if (this.mode !== "TOMB" || !zip) return;
@@ -1428,7 +1886,8 @@ export class Game {
         const muzzleX = p.cx + Math.cos(angle) * 20;
         const muzzleY = p.y - 26 + Math.sin(angle) * 20;
         const pelletCount = 5;
-        const halfSpread = 0.16;
+        const chokeFx = this._relicFx(stats, "grave_iron_choke");
+        const halfSpread = 0.16 * (chokeFx ? Math.max(0.4, 1 - (chokeFx.spreadRangePct ?? 0.25)) : 1);
         const speed = 780;
         for (let i = 0; i < pelletCount; i++) {
           const t = pelletCount === 1 ? 0 : (i / (pelletCount - 1)) * 2 - 1;
@@ -1437,6 +1896,8 @@ export class Game {
           this.projectiles.push({
             x: muzzleX,
             y: muzzleY,
+            startX: muzzleX,
+            startY: muzzleY,
             vx: Math.cos(a) * speed,
             vy: Math.sin(a) * speed,
             radius: 3.5,
@@ -1480,13 +1941,16 @@ export class Game {
         const muzzleX = p.cx + Math.cos(angle) * 18;
         const muzzleY = p.y - 26 + Math.sin(angle) * 18;
         const speed = 980;
+        // Hollow-Point Brass drawback: shots lose 1 tile of travel (pierce/range).
+        const hollowFx = this._relicFx(stats, "hollow_point_brass");
+        const bulletLife = Math.max(0.25, 0.5 - ((hollowFx?.piercePenaltyTiles ?? 0) * TILE) / speed);
         this.projectiles.push({
           x: muzzleX,
           y: muzzleY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           radius: 3,
-          life: 0.5,
+          life: bulletLife,
           damage: 1,
           kind: "bullet",
           fromPlayer: true,
@@ -1515,22 +1979,63 @@ export class Game {
         const muzzleX = p.cx + Math.cos(angle) * 20;
         const muzzleY = p.y - 26 + Math.sin(angle) * 20;
         const speed = 460;
-        this.projectiles.push({
+        this._scepterCastCount += 1;
+        const castIndex = this._scepterCastCount;
+        const sunFx = this._relicFx(stats, "sun_lance_focusing_crystal");
+        const isSunLance = Boolean(
+          sunFx && everyNth(castIndex, sunFx.sunLanceEveryShots ?? 4),
+        );
+        const ocFx = this._relicFx(stats, "overcharge_capacitor");
+        const isOvercharge = Boolean(
+          ocFx && everyNth(castIndex, ocFx.overchargeEveryCasts ?? 3),
+        );
+        const widthMult = 1 + (ocFx?.waveWidthPct ?? 0);
+        const proj = {
           x: muzzleX,
           y: muzzleY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          radius: 11,
+          radius: 11 * widthMult,
           life: 1.5,
-          damage: 2,
+          damage: isOvercharge ? Number((2 * (ocFx.overchargeDamageMult ?? 1.5)).toFixed(2)) : 2,
           kind: "arcane",
           fromPlayer: true,
           pierce: Boolean(stats.scepterPierce),
           chain: Boolean(stats.scepterChain),
           chainUsed: false,
           hitIds: new Set(),
-        });
-        this.particles.burst(muzzleX, muzzleY, "#b39ddb", 8, 120, 0.25, 2.5);
+          arcHitIds: new Set(),
+          sunLance: isSunLance,
+          overcharge: isOvercharge,
+          slamDone: false,
+        };
+        // Phase-Step Focus: airborne casts slow the fall and leave a ghost-blur decoy.
+        const phaseFx = this._relicFx(stats, "phase_step_focus");
+        if (phaseFx && !p.onGround) {
+          p.castFallSlowTimer = 0.42;
+          const ghostLife = phaseFx.ghostBlurDuration ?? 1.5;
+          this.decoys.push({
+            x: p.x,
+            y: p.y,
+            cx: p.x,
+            cy: p.y - 21,
+            w: 24,
+            h: 42,
+            life: ghostLife,
+            maxLife: ghostLife,
+            ghost: true,
+          });
+          this.particles.burst(p.x, p.y - 22, "#b39ddb", 10, 120, 0.35, 3);
+        }
+        this.projectiles.push(proj);
+        const castColor = isSunLance ? PALETTE.gold : isOvercharge ? "#d1c4e9" : "#b39ddb";
+        this.particles.burst(muzzleX, muzzleY, castColor, isSunLance || isOvercharge ? 12 : 8, 120, 0.25, 2.5);
+        if (isSunLance) {
+          this.particles.floatText(p.x, p.top - 20, "SUN-LANCE!", PALETTE.gold);
+        } else if (isOvercharge) {
+          this.particles.floatText(p.x, p.top - 20, "OVERCHARGE!", "#d1c4e9");
+        }
+        this._syncHud();
       },
       onPistolReloadStart: () => {
         this.sound.pistolReload();
@@ -1591,6 +2096,7 @@ export class Game {
                 diveKick: dir.y > 0.45,
               };
               this.particles.burst(enemy.cx, enemy.cy, PALETTE.gold, 8, 120, 0.3, 3);
+              this._onGrappleLatchEnemy(enemy, stats);
               this._syncHud();
             },
           }),
@@ -1603,6 +2109,10 @@ export class Game {
     // dive (and during transitions) the weapon stays locked.
     callbacks.blockMoveDir = this._updateSurfaceWeaponTap(dt);
 
+    // Overclocked Chamber: fire-rate stacks feed the pistol firing interval.
+    this.player.overclockStacks = this._hasRelic(stats, "overclocked_chamber")
+      ? this.overclock.stacks
+      : 0;
     this.player.update(dt, this.input, stats, world, this.camera, this.mode, callbacks);
     if (this.mode === "TOMB") this._updateBurn(dt);
 
@@ -1973,6 +2483,28 @@ export class Game {
   }
 
   _updateTomb(dt, stats) {
+    // Batch-1 relic cooldowns / timers
+    if (this._brandIcd > 0) this._brandIcd = Math.max(0, this._brandIcd - dt);
+    if (this._glyphEchoIcd > 0) this._glyphEchoIcd = Math.max(0, this._glyphEchoIcd - dt);
+    if (this._plateJamIcd > 0) this._plateJamIcd = Math.max(0, this._plateJamIcd - dt);
+    if (this._dewCooldown > 0) this._dewCooldown = Math.max(0, this._dewCooldown - dt);
+    if (this._wakeKickCooldown > 0) this._wakeKickCooldown = Math.max(0, this._wakeKickCooldown - dt);
+    if (this.overclock.timer > 0) {
+      this.overclock.timer -= dt;
+      if (this.overclock.timer <= 0) {
+        this.overclock.stacks = 0;
+        this.overclock.enemyId = null;
+      }
+    }
+    // Curse-Anchored Satchel: each cursed relic adds dread pressure; the
+    // Curse-Anchor Harness halves that severity.
+    const cursedInSatchel = this.inventory.satchel.reduce((n, r) => n + (r.cursed ? 1 : 0), 0);
+    if (cursedInSatchel > 0) {
+      const harnessFx = this._relicFx(stats, "curse_anchor_harness");
+      const severity = 1 - (harnessFx?.curseSeverityReductionPct ?? 0);
+      this.diveTimer.advance(cursedInSatchel * 0.25 * severity * dt);
+    }
+
     // Drop last satchel slot shortcut
     if (
       this.input.justPressed("KeyX") &&
@@ -2023,6 +2555,10 @@ export class Game {
     // Pickaxe hits: Scarabs, Curse Stalkers
     const swingBox = this.player.getPickaxeHitbox();
     if (swingBox) {
+      const rhythmFx = this._relicFx(stats, "mining_rhythm_pick");
+      const beatAmp = this._pickBeats && rhythmFx ? 1 + (rhythmFx.onBeatAmpPct ?? 0.3) : 1;
+      const cleaverFx = this._relicFx(stats, "shatter_cleaver_pick");
+      const parryFx = this._relicFx(stats, "pendulum_parry_head");
       // Enemies
       for (const s of this.scarabs) {
         if (!s.alive || this.player.swingHitIds.has(`s_${s.id}`)) continue;
@@ -2030,18 +2566,44 @@ export class Game {
         if (rectsOverlap(swingBox, sBox)) {
           this.player.swingHitIds.add(`s_${s.id}`);
           const dir = s.x >= this.player.x ? 1 : -1;
-          const died = s.takeDamage(
-            stats.pickaxeDamage,
+          const hadBrittle = Boolean(s.statuses?.brittle?.stacks > 0);
+          const finalDmg = computeEnemyHit({
+            base: stats.pickaxeDamage * beatAmp,
+            target: s,
+            stats,
+            source: "pickaxe",
+          });
+          const died = this._enemyTakeHit(
+            s,
+            finalDmg,
             dir * stats.pickaxeKnockback,
             -210,
+            stats,
+            { source: "pickaxe" },
           );
+          // Shatter-Cleaver Pick: shreds brittle salt armor on hit.
+          if (cleaverFx && hadBrittle && s.alive) {
+            clearBrittle(s);
+            this.particles.floatText(s.x, s.y - s.h - 20, "ARMOR SHREDDED!", "#dfe6e9");
+          }
           if (died) {
-            this._onEnemyKilled(s);
+            this._onEnemyKilled(s, { source: "pickaxe" });
           } else {
             this.sound.enemyHit();
             this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
+            // Pendulum-Parry Head: pogo-burst off stunned enemies.
+            if (parryFx && s.stunTimer > 0) {
+              this.player.vy = -460;
+              this.player.onGround = false;
+              this.particles.floatText(this.player.x, this.player.top - 18, "POGO!", PALETTE.gold);
+            }
           }
-          this.particles.floatText(s.x, s.y - s.h - 6, `-${stats.pickaxeDamage}`, "#f3c169");
+          this.particles.floatText(
+            s.x,
+            s.y - s.h - 6,
+            `-${fmtDmg(finalDmg)}${beatAmp > 1 ? " ♪" : ""}`,
+            "#f3c169",
+          );
         }
       }
 
@@ -2073,14 +2635,106 @@ export class Game {
           0.45,
           3.5,
         );
+        const frenzyFx = this._relicFx(stats, "frenzy_flare_idol");
+        const burstBase = 1 * (1 + (frenzyFx?.flareDamagePct ?? 0));
         for (const s of this.scarabs) {
-          if (
-            s.alive &&
-            Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius
-          ) {
+          if (!s.alive) continue;
+          const d = Math.hypot(s.cx - detonated.x, s.cy - detonated.y);
+          if (d <= detonated.stunRadius) {
             s.stun(detonated.stunDuration);
-            this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
+            const dmg = computeEnemyHit({ base: burstBase, target: s, stats, source: "flare" });
+            const died = this._enemyTakeHit(s, dmg, 0, -140, stats, { source: "flare" });
+            this.particles.floatText(
+              s.x,
+              s.y - s.h - (died ? 8 : 24),
+              died ? "STUNNED!" : `STUNNED! -${fmtDmg(dmg)}`,
+              PALETTE.tombAmberBright,
+            );
+            if (died) this._onEnemyKilled(s, { source: "flare" });
           }
+        }
+        // Frenzy-Flare Idol: outer chaotic shockwave ring at 60% burst damage.
+        if (frenzyFx) {
+          const ringR = detonated.stunRadius * 1.6;
+          this.shockwaves.push({
+            x: detonated.x,
+            y: detonated.y,
+            maxRadius: ringR,
+            color: PALETTE.tombAmberBright,
+            life: 0.4,
+            maxLife: 0.4,
+          });
+          const outerBase = frenzyFx.frenzyShockwavePct ?? 0.6;
+          for (const s of this.scarabs) {
+            if (!s.alive) continue;
+            const d = Math.hypot(s.cx - detonated.x, s.cy - detonated.y);
+            if (d > detonated.stunRadius && d <= ringR) {
+              const dir = s.cx >= detonated.x ? 1 : -1;
+              const dmg = computeEnemyHit({ base: outerBase, target: s, stats, source: "flare" });
+              const died = this._enemyTakeHit(s, dmg, dir * 240, -200, stats, { source: "flare" });
+              this.particles.floatText(s.x, s.y - s.h - 8, `-${fmtDmg(dmg)} RING!`, "#ffb142");
+              if (died) this._onEnemyKilled(s, { source: "flare" });
+            }
+          }
+        }
+        // Flash-Pop Grenade: blinding flash stuns a small radius (elites half duration).
+        const flashFx = this._relicFx(stats, "flash_pop_grenade");
+        if (flashFx) {
+          const fr = flashFx.flashStunRadius ?? 100;
+          for (const s of this.scarabs) {
+            if (s.alive && Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= fr) {
+              s.stun(flashStunDuration(s, flashFx));
+              this.particles.floatText(s.x, s.y - s.h - 26, "FLASHED!", "#ffffff");
+            }
+          }
+          this.shockwaves.push({
+            x: detonated.x,
+            y: detonated.y,
+            maxRadius: fr,
+            color: "#ffffff",
+            life: 0.26,
+            maxLife: 0.26,
+          });
+        }
+        // Mirage-Dust Pouch: one shimmering decoy per room, draws enemy fire.
+        const mirageFx = this._relicFx(stats, "mirage_dust_pouch");
+        if (mirageFx) {
+          const roomKey = this._roomKeyAt(detonated.x, detonated.y);
+          this._mirageCounts = this._mirageCounts || {};
+          const perRoom = mirageFx.miragesPerRoom ?? 1;
+          if ((this._mirageCounts[roomKey] || 0) < perRoom) {
+            this._mirageCounts[roomKey] = (this._mirageCounts[roomKey] || 0) + 1;
+            const life = mirageFx.mirageDuration ?? 4;
+            this.decoys.push({
+              x: detonated.x,
+              y: detonated.y,
+              cx: detonated.x,
+              cy: detonated.y - 21,
+              w: 24,
+              h: 42,
+              life,
+              maxLife: life,
+              mirage: true,
+            });
+            this.particles.floatText(detonated.x, detonated.y - 44, "MIRAGE!", "#7ef9ff");
+          }
+        }
+        // Salvage-Flare Beacon: slows hidden dive-timer escalation & marks the way home.
+        const beaconFx = this._relicFx(stats, "salvage_flare_beacon");
+        if (beaconFx) {
+          const dur = beaconFx.beaconDuration ?? 6;
+          this.diveTimer.slowEscalation(beaconFx.beaconTimerSlowPct ?? 0.25, dur);
+          const rope = this.tomb.extractionRope;
+          this.tetherFx.push({
+            x1: detonated.x,
+            y1: detonated.y,
+            x2: rope ? rope.x : detonated.x,
+            y2: rope ? rope.bottomY : detonated.y,
+            color: PALETTE.tombAmberBright,
+            life: dur,
+            maxLife: dur,
+          });
+          this.particles.floatText(detonated.x, detonated.y - 44, "BEACON LIT!", PALETTE.tombAmberBright);
         }
         for (const st of this.stalkers) {
           if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
@@ -2090,6 +2744,44 @@ export class Game {
         }
       });
       if (f.dead) this.flares.splice(i, 1);
+    }
+
+    // Beacon-Sprint Flare: standing in a lit flare's amber light revs sprint speed.
+    const beaconSprintFx = this._relicFx(stats, "beacon_sprint_flare");
+    if (beaconSprintFx) {
+      for (const f of this.flares) {
+        if (f.detonated && !f.dead && Math.hypot(this.player.cx - f.x, this.player.cy - f.y) <= 100) {
+          this.player.beaconSprintTimer = beaconSprintFx.litSprintDuration ?? 3;
+          break;
+        }
+      }
+    }
+
+    // Pyre-Heart Vest: 70px ember aura applies Scorch to nearby enemies.
+    const pyreFx = this._relicFx(stats, "pyre_heart_vest");
+    if (pyreFx) {
+      const auraR = pyreFx.emberAuraRadius ?? 70;
+      this._pyreFxTimer -= dt;
+      const emberPulse = this._pyreFxTimer <= 0;
+      if (emberPulse) this._pyreFxTimer = 0.14;
+      for (const s of this.scarabs) {
+        if (!s.alive) continue;
+        if (Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy) <= auraR) {
+          applyScorch(s, 2.0);
+        }
+      }
+      if (emberPulse && this.particles?.burst) {
+        const a = Math.random() * Math.PI * 2;
+        this.particles.burst(
+          this.player.cx + Math.cos(a) * auraR * 0.8,
+          this.player.cy + Math.sin(a) * auraR * 0.6,
+          "#ff9f1a",
+          1,
+          34,
+          0.4,
+          2.2,
+        );
+      }
     }
 
     // Grapple hooks
@@ -2113,6 +2805,19 @@ export class Game {
             timer: 0.75,
             diveKick: g.dirY > 0.45,
           };
+          // Wall-Kick Claws: latching a wall grants a wall-kick and shakes perched enemies loose.
+          const wallKickFx = this._relicFx(stats, "wall_kick_claws");
+          if (wallKickFx && Math.abs(g.dirX) > 0.35) {
+            this.player.wallKickCharges = Math.max(1, wallKickFx.wallKickJumpsPerLatch ?? 1);
+            this.player.wallKickDir = g.dirX > 0 ? -1 : 1;
+            this.particles.floatText(this.player.x, this.player.top - 18, "WALL LATCH!", PALETTE.gold);
+            for (const s of this.scarabs) {
+              if (s.alive && (s.perched || s.dormant) && Math.hypot(s.cx - ax, s.cy - ay) <= 150) {
+                s.wakeFromPerch?.();
+                this.particles.floatText(s.x, s.y - s.h - 10, "SHAKEN LOOSE!", PALETTE.gold);
+              }
+            }
+          }
           this.particles.burst(ax, ay, PALETTE.gold, 8, 120, 0.3, 3);
           this._syncHud();
         },
@@ -2274,6 +2979,27 @@ export class Game {
         activeDecoy,
       );
 
+      // Batch-1 status effects: DoT ticks (Burn, Sun-Scar, Venom) & Pyre ember aura.
+      if (s.alive && s.statuses) {
+        const pyreFx2 = this._relicFx(stats, "pyre_heart_vest");
+        if (pyreFx2) applyScorch(s, 2.0);
+        const stRes = tickStatuses(s, dt);
+        if (stRes.dot > 0) {
+          this.particles.floatText(
+            s.x,
+            s.y - s.h - 6,
+            `-${fmtDmg(stRes.dot)}`,
+            stRes.diedFromVenom ? "#7dff4f" : "#ff9f1a",
+          );
+        }
+        if (stRes.died || !s.alive) {
+          this._onEnemyKilled(s, {
+            source: stRes.diedFromVenom ? "venom" : "dot",
+            fromVenom: stRes.diedFromVenom,
+          });
+        }
+      }
+
       // Bowling-Bash enemy-vs-enemy billiard shatter
       if (s.alive && s.bowlingTimer > 0) {
         for (const other of this.scarabs) {
@@ -2343,6 +3069,41 @@ export class Game {
         }
       }
       if (s.dead) this.scarabs.splice(i, 1);
+    }
+
+    // Batch-1 tethers (Pitch-Dipped Grapple, Plague-Tether Reel, Tether-Curse Hook)
+    for (let i = this.tethers.length - 1; i >= 0; i--) {
+      const t = this.tethers[i];
+      const e = t.enemy;
+      if (!e || !e.alive || t.life <= 0) {
+        this.tethers.splice(i, 1);
+        continue;
+      }
+      t.life -= dt;
+      this.tetherFx.push({
+        x1: this.player.cx,
+        y1: this.player.cy,
+        x2: e.cx,
+        y2: e.cy,
+        color: t.color,
+        life: 0.06,
+        maxLife: 0.06,
+      });
+      if (t.hasPlague && t.life > 0) {
+        t.tick -= dt;
+        if (
+          t.tick <= 0 &&
+          Math.hypot(e.cx - this.player.cx, e.cy - this.player.cy) <= 340
+        ) {
+          t.tick += t.interval || 0.8;
+          applyVenom(e, 1, { duration: 3, maxStacks: 3 });
+          this.particles.floatText(e.x, e.y - e.h - 6, "+VENOM", "#7dff4f");
+        }
+      }
+    }
+    for (let i = this._scepterScars.length - 1; i >= 0; i--) {
+      this._scepterScars[i].life -= dt;
+      if (this._scepterScars[i].life <= 0) this._scepterScars.splice(i, 1);
     }
 
     // Projectiles (shotgun pellets, scorpion/snake venom spit, arrows, waves & kinetic/relic projectiles)
@@ -2447,6 +3208,10 @@ export class Game {
             0.22,
             2.5,
           );
+          if (p.kind === "arcane" && p.overcharge && !p.slamDone) {
+            p.slamDone = true;
+            this._scepterOverchargeSlam(p.x, p.y, null, stats);
+          }
           removed = true;
           break;
         }
@@ -2483,17 +3248,130 @@ export class Game {
               }
               const kbX = p.kind === "bone" ? dir * 160 : dir * 95;
               const kbY = p.kind === "bone" ? -110 : -55;
-              const died = s.takeDamage(p.damage, kbX, kbY);
+              // Batch-1: classify damage source & apply crit / falloff / status amps.
+              const hitSource =
+                p.kind === "pellet" || p.kind === "shard"
+                  ? "shotgun"
+                  : p.kind === "bullet"
+                    ? "pistol"
+                    : p.kind === "arcane"
+                      ? "scepter"
+                      : "other";
+              let baseDmg = p.damage;
+              let isCrit = false;
+              if (p.kind === "bullet") {
+                if (rollCrit(Math.random, pistolCritChance())) {
+                  isCrit = true;
+                  baseDmg *= pistolCritMultiplier(stats);
+                }
+              }
+              if (p.kind === "pellet" && p.startX !== undefined) {
+                const travelled = Math.hypot(p.x - p.startX, p.y - p.startY);
+                baseDmg *= shotgunFalloffMult(travelled, this._relicFx(stats, "grave_iron_choke"));
+              }
+              const hitDmg = computeEnemyHit({ base: baseDmg, target: s, stats, source: hitSource });
+              const hitDist = Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy);
+              const died = this._enemyTakeHit(s, hitDmg, kbX, kbY, stats, { source: hitSource });
               if (p.kind === "homing_scarab" && !died) {
                 s.stun(1.0);
               }
               if (died) {
-                this._onEnemyKilled(s);
+                const pointBlank = hitSource === "shotgun" && hitDist <= 110;
+                if (pointBlank) {
+                  this.divePointBlankShotgunKills = (this.divePointBlankShotgunKills || 0) + 1;
+                }
+                this._onEnemyKilled(s, { source: hitSource, pointBlank });
               } else {
                 this.sound.enemyHit();
                 this.particles.burst(p.x, p.y, PALETTE.gold, 5, 110, 0.24, 2.5);
+                this._applyRelicHitStatuses(s, stats, hitSource, {
+                  crit: isCrit,
+                  baseDamage: p.damage,
+                });
               }
-              this.particles.floatText(s.x, s.y - s.h - 6, `-${p.damage}`, "#f3c169");
+              // Overclocked Chamber: consecutive pistol hits on one enemy stack fire rate.
+              if (hitSource === "pistol" && this._hasRelic(stats, "overclocked_chamber")) {
+                const ocFx = this._relicFx(stats, "overclocked_chamber");
+                if (this.overclock.enemyId === s.id) {
+                  this.overclock.stacks = Math.min(ocFx.maxStacks ?? 6, this.overclock.stacks + 1);
+                } else {
+                  this.overclock.enemyId = s.id;
+                  this.overclock.stacks = 1;
+                }
+                this.overclock.timer = ocFx.decaySeconds ?? 3;
+                this.player.overclockStacks = this.overclock.stacks;
+              }
+              this.particles.floatText(
+                s.x,
+                s.y - s.h - 6,
+                `-${fmtDmg(hitDmg)}${isCrit ? " CRIT!" : ""}`,
+                isCrit ? "#ffd166" : "#f3c169",
+              );
+              // Arc-Conduit Focus: scepter hits arc a chain bolt to nearby enemies.
+              const arcFx = this._relicFx(stats, "arc_conduit_focus");
+              if (p.kind === "arcane" && arcFx) {
+                p.arcHitIds = p.arcHitIds || new Set();
+                p.arcHitIds.add(s.id);
+                const exclude = new Set(p.arcHitIds);
+                if (p.hitIds) for (const id of p.hitIds) exclude.add(id);
+                const arcList = nearestEnemies(this.scarabs, s.cx, s.cy, {
+                  excludeIds: exclude,
+                  maxDist: 260,
+                  count: arcFx.arcTargets ?? 2,
+                });
+                for (const { enemy: arcTarget } of arcList) {
+                  p.arcHitIds.add(arcTarget.id);
+                  const arcDmg = computeEnemyHit({
+                    base: p.damage * (arcFx.arcDamagePct ?? 0.45),
+                    target: arcTarget,
+                    stats,
+                    source: "scepter",
+                  });
+                  const arcDied = this._enemyTakeHit(
+                    arcTarget,
+                    arcDmg,
+                    Math.sign(p.vx || 1) * 80,
+                    -45,
+                    stats,
+                    { source: "scepter" },
+                  );
+                  this.tetherFx.push({
+                    x1: s.cx,
+                    y1: s.cy,
+                    x2: arcTarget.cx,
+                    y2: arcTarget.cy,
+                    color: "#b39ddb",
+                    life: 0.2,
+                    maxLife: 0.2,
+                  });
+                  this.particles.burst(arcTarget.cx, arcTarget.cy, "#b39ddb", 6, 120, 0.24, 2.5);
+                  this.particles.floatText(
+                    arcTarget.x,
+                    arcTarget.y - arcTarget.h - 6,
+                    `-${fmtDmg(arcDmg)} ARC`,
+                    "#d1c4e9",
+                  );
+                  if (arcDied) this._onEnemyKilled(arcTarget, { source: "scepter" });
+                  else this.sound.enemyHit();
+                }
+              }
+              // Sun-Lance Focusing Crystal: every 4th bolt leaves a beam scar (DoT).
+              if (p.kind === "arcane" && p.sunLance && !p.sunLanceDone) {
+                p.sunLanceDone = true;
+                const sunFx2 = this._relicFx(stats, "sun_lance_focusing_crystal");
+                const scarTotal = p.damage * (sunFx2?.scarDamagePct ?? 0.6);
+                const scarDur = sunFx2?.scarDuration ?? 1.5;
+                // "Strips enemy shields": no enemy shield system exists, so the
+                // scar is unconditional true damage that ignores armor/elite status.
+                applyScar(s, scarTotal, scarDur);
+                this._scepterScars.push({ x: s.cx, y: s.cy, life: scarDur, maxLife: scarDur });
+                this.particles.floatText(s.x, s.y - s.h - 20, "SUN-SCAR!", PALETTE.gold);
+              }
+              // Overcharge Capacitor: overcharged bolts discharge a slam on impact.
+              if (p.kind === "arcane" && p.overcharge && !p.slamDone) {
+                p.slamDone = true;
+                this._scepterOverchargeSlam(p.x, p.y, s, stats);
+              }
               // Scepter chain: 1 dmg once to the nearest other enemy.
               if (p.kind === "arcane" && p.chain && !p.chainUsed) {
                 p.chainUsed = true;
@@ -2508,6 +3386,7 @@ export class Game {
                   }
                 }
                 if (chainTarget) {
+                  chainTarget.lastHitSource = "scepter";
                   const chainDied = chainTarget.takeDamage(1, Math.sign(p.vx || 1) * 95, -55);
                   this.particles.floatText(
                     chainTarget.x,
@@ -2516,10 +3395,11 @@ export class Game {
                     "#b39ddb",
                   );
                   this.particles.burst(chainTarget.cx, chainTarget.cy, "#b39ddb", 5, 110, 0.24, 2.5);
-                  if (chainDied) this._onEnemyKilled(chainTarget);
+                  if (chainDied) this._onEnemyKilled(chainTarget, { source: "scepter" });
                   else this.sound.enemyHit();
                 }
               }
+              // Overcharged bolt wall/expiry slam happens when it hits a wall below.
               // Scepter pierce: keep flying through, remember the hit so
               // it doesn't re-hit.
               if (p.kind === "arcane" && p.pierce) {
@@ -2558,6 +3438,97 @@ export class Game {
           }
           if (removed || ricocheted) break;
 
+          // Mask-Breaker Choke: projectiles shatter Weeping Mask effigies.
+          if (
+            !removed &&
+            !ricocheted &&
+            this._hasRelic(stats, "mask_breaker_choke") &&
+            (p.kind === "pellet" || p.kind === "bullet" || p.kind === "arcane")
+          ) {
+            for (const mask of this.tomb.weepingMasks || []) {
+              if (mask.destroyed) continue;
+              if (
+                Math.abs(p.x - mask.x) <= 26 &&
+                p.y >= mask.y - 82 &&
+                p.y <= mask.y - 12
+              ) {
+                mask.destroyed = true;
+                this.particles.burst(mask.x, mask.y - 48, "#8e44ad", 18, 190, 0.4, 3.5);
+                this.particles.floatText(mask.x, mask.y - 90, "EFFIGY SHATTERED!", PALETTE.gold);
+                const breakerFx = this._relicFx(stats, "mask_breaker_choke");
+                const shardDmg = Number(
+                  ((breakerFx?.maskShardDamagePct ?? 0.4) * 2).toFixed(2),
+                );
+                for (let k = 0; k < 6; k++) {
+                  const a = (Math.PI * 2 * k) / 6;
+                  this.projectiles.push({
+                    x: mask.x,
+                    y: mask.y - 48,
+                    vx: Math.cos(a) * 430,
+                    vy: Math.sin(a) * 430,
+                    radius: 4,
+                    life: 0.5,
+                    damage: shardDmg,
+                    kind: "shard",
+                    fromPlayer: true,
+                    hitIds: new Set(),
+                  });
+                }
+                removed = true;
+                break;
+              }
+            }
+            if (removed) break;
+          }
+
+          // Trap-Trigger Bolt: bullets jam hazard trigger plates for 6s.
+          if (
+            !removed &&
+            !ricocheted &&
+            p.kind === "bullet" &&
+            this._plateJamIcd <= 0
+          ) {
+            const jamFx = this._relicFx(stats, "trap_trigger_bolt");
+            if (jamFx) {
+              const jamDur = jamFx.plateJamDuration ?? 6;
+              let jammed = false;
+              for (const plate of this.tomb.cursePlates || []) {
+                if (
+                  Math.abs(p.x - plate.x) <= 26 &&
+                  Math.abs(p.y - plate.floorY) <= 26 &&
+                  plate.cooldownTimer <= 0
+                ) {
+                  plate.cooldownTimer = jamDur;
+                  plate.triggerTimer = 0;
+                  jammed = true;
+                  this.particles.floatText(plate.x, plate.floorY - 30, "PLATE JAMMED!", "#f3c169");
+                  break;
+                }
+              }
+              if (!jammed) {
+                for (const trap of this.tomb.arrowTraps || []) {
+                  if (
+                    Math.abs(p.x - trap.padX) <= 24 &&
+                    Math.abs(p.y - trap.padY) <= 24 &&
+                    trap.cooldownTimer <= 0
+                  ) {
+                    trap.cooldownTimer = jamDur;
+                    trap.revealed = true;
+                    jammed = true;
+                    this.particles.floatText(trap.padX, trap.padY - 24, "TRAP JAMMED!", "#f3c169");
+                    break;
+                  }
+                }
+              }
+              if (jammed) {
+                this._plateJamIcd = jamFx.plateJamIcd ?? 10;
+                this.particles.burst(p.x, p.y, "#f3c169", 8, 120, 0.25, 2.5);
+                removed = true;
+                break;
+              }
+            }
+          }
+
           for (const st of this.stalkers) {
             const stBox = { x: st.x - st.w * 0.5, y: st.y - st.h, w: st.w, h: st.h };
             if (rectsOverlap(stBox, projBox)) {
@@ -2580,6 +3551,23 @@ export class Game {
             h: this.player.bottom - this.player.top - 4,
           };
           if (rectsOverlap(pBox, projBox) && !this.player.isRolling()) {
+            // Pendulum-Parry Head: timed pick swing parries incoming projectiles.
+            if (this.player.swingParryTimer > 0) {
+              this.player.swingParryTimer = 0;
+              this.sound.tilePulse?.();
+              this.particles.floatText(this.player.x, this.player.top - 22, "PARRY!", PALETTE.gold);
+              this.particles.burst(p.x, p.y, PALETTE.gold, 12, 190, 0.3, 3);
+              this.shockwaves.push({
+                x: p.x,
+                y: p.y,
+                maxRadius: 44,
+                color: PALETTE.gold,
+                life: 0.22,
+                maxLife: 0.22,
+              });
+              removed = true;
+              break;
+            }
             if (p.kind === "crescent") {
               // Heavy spectral launch — the crescent hurls the player clear
               this._damagePlayer(
@@ -2681,6 +3669,25 @@ export class Game {
       if (tr.life <= 0) {
         this.groundTrails.splice(i, 1);
         continue;
+      }
+      if (tr.kind === "dew" || tr.kind === "wake") {
+        const rad = tr.radius || (tr.kind === "dew" ? 40 : 26);
+        if (tr.kind === "dew") {
+          // Dew puddles put out Burning Trail fires.
+          for (let j = this.groundTrails.length - 1; j >= 0; j--) {
+            const other = this.groundTrails[j];
+            if (other.kind === "fire" && Math.hypot(other.x - tr.x, other.y - tr.y) <= rad) {
+              this.groundTrails.splice(j, 1);
+            }
+          }
+        }
+        for (const s of this.scarabs) {
+          if (!s.alive) continue;
+          if (Math.hypot(s.cx - tr.x, s.cy - tr.y) <= rad) {
+            s.applySlow?.(tr.kind === "dew" ? 0.4 : 0.22, 0.3);
+            if (tr.kind === "dew") applyEnemyDamp(s, 1.2);
+          }
+        }
       }
       if (
         tr.kind === "sun" &&
@@ -2801,17 +3808,83 @@ export class Game {
       const dx = this.player.cx - item.x;
       const dy = this.player.cy - (item.y - 10);
       const dist = Math.hypot(dx, dy);
+      const scrapFx = this._relicFx(stats, "scrap_collectors_rig");
+      const scrapRadius = 28 * (scrapFx ? 1 + (scrapFx.pickupRadiusPct ?? 0.4) : 1);
+      if (
+        scrapFx &&
+        !item.plinthRoomId &&
+        dist > 26 &&
+        dist < scrapRadius * 3.2
+      ) {
+        const pull = 300 * dt;
+        item.x += (dx / dist) * pull;
+        item.y += (dy / dist) * pull;
+      }
       if (hasMagnet && !item.plinthRoomId && dist > 26 && dist < 520) {
         const pull = 380 * dt;
         item.x += (dx / dist) * pull;
         item.y += (dy / dist) * pull;
       }
-      if (dist < 28) {
+      if (dist < scrapRadius) {
         if (this._collectPickup(item, stats)) {
           this.pickups.splice(i, 1);
         } else {
           this.hud.toast("Satchel full (6/6)! Press [X] or click a slot to drop an item.", "warn", 2200);
         }
+      }
+    }
+
+    // Riptide-Kick Greaves: rolling shoves nearby enemies in the facing cone.
+    const riptideFx = this._relicFx(stats, "riptide_kick_greaves");
+    if (
+      riptideFx &&
+      this.player._rollKickPending &&
+      this._wakeKickCooldown <= 0
+    ) {
+      this.player._rollKickPending = false;
+      const cone = riptideFx.wakeKnockbackCone ?? 120;
+      const dir = this.player.facing || 1;
+      let kicked = false;
+      for (const s of this.scarabs) {
+        if (!s.alive) continue;
+        const sx = s.cx - this.player.cx;
+        const sy = s.cy - this.player.cy;
+        if (Math.abs(sy) > 70) continue;
+        const d = Math.hypot(sx, sy);
+        if (d > cone || sx * dir < -10) continue;
+        s.vx = dir * 420 * (s.knockResist ?? 1);
+        s.vy = -150 * (s.knockResist ?? 1);
+        s.applySlow?.(0.3, 1.0);
+        kicked = true;
+      }
+      if (kicked) {
+        this._wakeKickCooldown = riptideFx.wakeIcd ?? 2.5;
+        this.shockwaves.push({
+          x: this.player.cx + dir * 30,
+          y: this.player.cy + 10,
+          maxRadius: cone,
+          color: "#7ad7ff",
+          life: 0.25,
+          maxLife: 0.25,
+        });
+        this.particles.floatText(this.player.x, this.player.top - 18, "RIPTIDE KICK!", "#7ad7ff");
+      }
+    }
+
+    // Flood-Skimmer Soles: moving through water leaves a dragging wake.
+    const skimmerFx = this._relicFx(stats, "flood_skimmer_soles");
+    if (skimmerFx && this.player.submerged && Math.abs(this.player.vx) > 40) {
+      this._floodWakeTimer -= dt;
+      if (this._floodWakeTimer <= 0) {
+        this._floodWakeTimer = 0.18;
+        this.groundTrails.push({
+          kind: "wake",
+          x: this.player.x,
+          y: this.player.y,
+          life: 1.6,
+          maxLife: 1.6,
+          radius: 30,
+        });
       }
     }
 
@@ -3139,6 +4212,20 @@ export class Game {
           row.splashTimer = 0.45;
           this._applyDamp(1);
         }
+        // Geyser spray also Dampens enemies standing in the plume (Thermal-Shock primer).
+        if (row.isGushing) {
+          for (const s of this.scarabs) {
+            if (
+              s.alive &&
+              s.cx >= gushBox.x &&
+              s.cx <= gushBox.x + gushBox.w &&
+              s.cy >= gushBox.y &&
+              s.cy <= gushBox.y + gushBox.h + 20
+            ) {
+              applyEnemyDamp(s, 2.5);
+            }
+          }
+        }
       }
     }
   }
@@ -3381,7 +4468,11 @@ export class Game {
           h: g.h,
         };
         if (rectsOverlap(pBox, fBox)) {
-          if (this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7)) {
+          // Grate-Quencher Coil: wearer takes 30% less damage from flame grates.
+          const quenchFx = this._relicFx(stats, "grate_quencher_coil");
+          const grateDmg = (quenchFx ? 1 - (quenchFx.fireDamageReductionPct ?? 0.3) : 1) *
+            (1 + (this._relicFx(stats, "pyre_heart_vest")?.burnDamageTakenPct ?? 0));
+          if (this._damagePlayer(grateDmg, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7)) {
             this.sound.burn();
           }
         }

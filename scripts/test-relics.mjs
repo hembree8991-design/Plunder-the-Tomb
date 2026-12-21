@@ -1,0 +1,349 @@
+// Node unit tests for the Batch-1 relic plumbing:
+//   src/systems/StatusEffects.js, src/systems/RelicHooks.js,
+//   src/systems/DiveTimer.js, src/systems/PlayerStats.js
+// Run: node scripts/test-relics.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  applyBurn,
+  applyScar,
+  applyVenom,
+  applyBrittle,
+  addBrittleStack,
+  clearBrittle,
+  applyExposed,
+  applyScorch,
+  applyDamp,
+  clearPrimers,
+  getBrittleAmp,
+  hasVenom,
+  isScorched,
+  isDamp,
+  consumeExposedAmp,
+  tickStatuses,
+} from "../src/systems/StatusEffects.js";
+import {
+  PISTOL_CRIT_BASE_MULT,
+  PISTOL_CRIT_CHANCE,
+  relicFx,
+  hasRelic,
+  everyNth,
+  rollCrit,
+  pistolCritChance,
+  pistolCritMultiplier,
+  enemyGoldValue,
+  shotgunFalloffMult,
+  isOnBeat,
+  flashStunDuration,
+  computeEnemyHit,
+  fmtDmg,
+  pointBlank,
+  findRoomAt,
+  nearestEnemies,
+  expressRunStacks,
+  arcTargets,
+  sunLanceScarTotal,
+  overchargeBoltDamage,
+  frenzyFlareDamage,
+} from "../src/systems/RelicHooks.js";
+import { DiveTimer } from "../src/systems/DiveTimer.js";
+import {
+  PlayerStats,
+  IMPLEMENTED_EFFECT_KEYS,
+} from "../src/systems/PlayerStats.js";
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+  } catch (err) {
+    failed += 1;
+    console.error(`FAIL ${name}\n  ${err.message}`);
+  }
+}
+
+function makeEnemy(overrides = {}) {
+  return {
+    id: overrides.id ?? 1,
+    alive: true,
+    hp: overrides.hp ?? 10,
+    maxHp: overrides.maxHp ?? 10,
+    cx: 0,
+    cy: 0,
+    x: 0,
+    y: 0,
+    h: 20,
+    w: 20,
+    hitPlayer: false,
+    isElite: false,
+    knockResist: 1,
+    lastDot: 0,
+    takeDotDamage(amount) {
+      if (!this.alive) return false;
+      this.hp -= amount;
+      this.lastDot = amount;
+      if (this.hp <= 0) {
+        this.hp = 0;
+        this.alive = false;
+        return true;
+      }
+      return false;
+    },
+    ...overrides,
+  };
+}
+
+function statsWith(...relics) {
+  return new PlayerStats({ upgrades: [] }).compute({
+    enchantments: relics.map(([id, effect]) => ({ defId: id, id, effect })),
+  });
+}
+
+// ---------------------------------------------------------------- StatusEffects
+test("burn ticks dps over time and expires", () => {
+  const enemy = makeEnemy();
+  applyBurn(enemy, 2.5, { dps: 0.4 });
+  let dmg = 0;
+  for (let i = 0; i < 55; i++) {
+    const before = enemy.hp;
+    tickStatuses(enemy, 0.05);
+    dmg += before - enemy.hp;
+  }
+  assert.ok(Math.abs(dmg - 1.0) < 0.05, `burn total ${dmg}`);
+  assert.equal(enemy.statuses.burn, null);
+});
+
+test("sun-lance scar deals its total damage over its duration", () => {
+  const enemy = makeEnemy({ hp: 20, maxHp: 20 });
+  applyScar(enemy, 3.0, 1.5);
+  let total = 0;
+  for (let i = 0; i < 31; i++) {
+    const before = enemy.hp;
+    tickStatuses(enemy, 0.05);
+    total += before - enemy.hp;
+  }
+  assert.ok(Math.abs(total - 3.0) < 0.2, `scar total ${total}`);
+  assert.equal(enemy.statuses.scar, null);
+});
+
+test("venom stacks cap and kill reports diedFromVenom", () => {
+  const enemy = makeEnemy({ hp: 0.2, maxHp: 10 });
+  applyVenom(enemy, 1, { duration: 3, maxStacks: 3 });
+  applyVenom(enemy, 1, { duration: 3, maxStacks: 3 });
+  applyVenom(enemy, 1, { duration: 3, maxStacks: 3 });
+  applyVenom(enemy, 1, { duration: 3, maxStacks: 3 });
+  assert.equal(enemy.statuses.venom.stacks, 3);
+  assert.ok(hasVenom(enemy));
+  let killed = false;
+  for (let i = 0; i < 20 && !killed; i++) {
+    const res = tickStatuses(enemy, 0.1);
+    killed = res.died;
+    if (res.dot > 0) assert.ok(Number.isFinite(res.dot), "venom DoT must be finite");
+    if (res.diedFromVenom) assert.ok(res.died);
+  }
+  assert.ok(killed, "venom should kill a 0.2 HP enemy");
+  assert.equal(enemy.alive, false);
+});
+
+test("brittle stacks cap at max and shatter clears them", () => {
+  const enemy = makeEnemy();
+  const opts = { maxStacks: 3, ampPerStack: 0.15, duration: 4 };
+  assert.deepEqual(addBrittleStack(enemy, opts), { stacks: 1, shattered: false });
+  addBrittleStack(enemy, opts);
+  addBrittleStack(enemy, opts);
+  assert.equal(enemy.statuses.brittle.stacks, 3);
+  assert.ok(Math.abs(getBrittleAmp(enemy) - 0.45) < 1e-9);
+  const res = addBrittleStack(enemy, opts);
+  assert.equal(res.shattered, true);
+  assert.equal(enemy.statuses.brittle, null);
+  applyBrittle(enemy, 2, opts);
+  clearBrittle(enemy);
+  assert.equal(getBrittleAmp(enemy), 0);
+});
+
+test("exposed is consumed once by consumeExposedAmp", () => {
+  const enemy = makeEnemy();
+  applyExposed(enemy, { duration: 4, amp: 0.2 });
+  assert.equal(consumeExposedAmp(enemy), 0.2);
+  assert.equal(consumeExposedAmp(enemy), 0);
+  applyExposed(enemy, { duration: 0.2, amp: 0.2 });
+  tickStatuses(enemy, 0.3);
+  assert.equal(enemy.statuses.exposed, null);
+});
+
+test("scorch + damp primers apply and expire", () => {
+  const enemy = makeEnemy();
+  applyScorch(enemy, 2);
+  applyDamp(enemy, 2);
+  assert.ok(isScorched(enemy));
+  assert.ok(isDamp(enemy));
+  tickStatuses(enemy, 1);
+  assert.ok(isScorched(enemy));
+  clearPrimers(enemy);
+  assert.ok(!isScorched(enemy) && !isDamp(enemy));
+});
+
+// ------------------------------------------------------------------ RelicHooks
+test("everyNth, rollCrit and pistol crit helpers", () => {
+  assert.equal(everyNth(4, 4), true);
+  assert.equal(everyNth(8, 4), true);
+  assert.equal(everyNth(3, 4), false);
+  assert.equal(everyNth(4, 0), false);
+  assert.equal(PISTOL_CRIT_CHANCE, 0.2);
+  assert.equal(rollCrit(() => 0.1, 0.2), true);
+  assert.equal(rollCrit(() => 0.99, 0.2), false);
+  assert.equal(pistolCritChance(), 0.2);
+  assert.equal(pistolCritMultiplier(statsWith()), PISTOL_CRIT_BASE_MULT);
+  const brass = statsWith(["hollow_point_brass", { critDamagePct: 0.35, piercePenaltyTiles: 1 }]);
+  assert.equal(pistolCritMultiplier(brass), 1.85);
+});
+
+test("shotgunFalloffMult tapers with distance and choke extends range", () => {
+  assert.equal(shotgunFalloffMult(100, null), 1);
+  const far = shotgunFalloffMult(400, null);
+  assert.ok(far < 1 && far >= 0.7, `far ${far}`);
+  const choke = statsWith(["grave_iron_choke", { spreadRangePct: 0.25 }]);
+  const fx = relicFx(choke, "grave_iron_choke");
+  assert.ok(shotgunFalloffMult(250, fx) > shotgunFalloffMult(250, null));
+  assert.equal(shotgunFalloffMult(170 * 1.25, fx), 1);
+});
+
+test("isOnBeat windows around beats", () => {
+  assert.equal(isOnBeat(0), true);
+  assert.equal(isOnBeat(0.05), true);
+  assert.equal(isOnBeat(0.3), false);
+  assert.equal(isOnBeat(0.55), true); // near next beat at 0.6
+  assert.equal(isOnBeat(1.25, { period: 0.6, window: 0.1 }), true);
+});
+
+test("flashStunDuration halves for elites", () => {
+  const fx = { flashStunDuration: 1.2 };
+  assert.equal(flashStunDuration({ isElite: false }, fx), 1.2);
+  assert.equal(flashStunDuration({ isElite: true }, fx), 0.6);
+});
+
+test("enemyGoldValue scales with HP and elite flag", () => {
+  assert.equal(enemyGoldValue({ maxHp: 4 }), 60);
+  assert.equal(enemyGoldValue({ maxHp: 4, isElite: true }), 120);
+});
+
+test("computeEnemyHit: brittle, exposed, venom barrel, yank amp", () => {
+  const barrel = statsWith(["venom_etched_barrel", { venomSynergyAmpPct: 0.2 }]);
+  const enemy = makeEnemy();
+  applyBrittle(enemy, 2, { maxStacks: 3, ampPerStack: 0.15 });
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: barrel, source: "pistol" }) - 1.3) < 1e-9);
+  applyExposed(enemy, { amp: 0.2 });
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: barrel, source: "pistol" }) - 1.56) < 1e-9);
+  // Venom synergy only applies to pistol shots.
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: barrel, source: "shotgun" }) - 1.56) < 1e-9);
+  applyVenom(enemy, 1);
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: barrel, source: "pistol" }) - 1.872) < 1e-9);
+  // Yank amp only with tether_curse_hook socketed.
+  enemy.yankAmpTimer = 2;
+  const curse = statsWith(["tether_curse_hook", { yankAmpPct: 0.25, yankAmpDuration: 3 }]);
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: curse, source: "other" }) - 1.56 * 1.25) < 1e-9);
+});
+
+test("computeEnemyHit: mask breaker, pickaxe executioner, shatter cleaver", () => {
+  const breaker = statsWith(["mask_breaker_choke", { effigyAmpPct: 0.6, maskShardDamagePct: 0.4 }]);
+  const elite = makeEnemy({ isElite: true });
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: elite, stats: breaker, source: "other" }) - 1.6) < 1e-9);
+  const plain = makeEnemy();
+  assert.equal(computeEnemyHit({ base: 1, target: plain, stats: breaker, source: "other" }), 1);
+
+  const picks = statsWith(
+    ["executioners_pick", { executeThresholdHpPct: 0.3, executeAmpPct: 1 }],
+    ["shatter_cleaver_pick", { brittleSlashAmpPct: 0.5 }],
+  );
+  const weak = makeEnemy({ hp: 2, maxHp: 10 });
+  applyBrittle(weak, 1, { maxStacks: 3, ampPerStack: 0.15 });
+  const expected = 1 * 1.15 * 1.5 * 2;
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: weak, stats: picks, source: "pickaxe" }) - expected) < 1e-9);
+  // Shotgun shots are not boosted by pick relics.
+  assert.ok(Math.abs(computeEnemyHit({ base: 1, target: weak, stats: picks, source: "shotgun" }) - 1.15) < 1e-9);
+});
+
+test("utility helpers: fmtDmg, pointBlank, findRoomAt, nearestEnemies, expressRunStacks, arcTargets", () => {
+  assert.equal(fmtDmg(2), "2");
+  assert.equal(fmtDmg(1.5), "1.5");
+  assert.equal(fmtDmg(0.25), "0.25");
+  assert.equal(pointBlank(100), true);
+  assert.equal(pointBlank(111), false);
+  const tomb = { rooms: [{ id: "r1", x: 0, y: 0, w: 100, h: 100 }] };
+  assert.equal(findRoomAt(tomb, 50, 50)?.id, "r1");
+  assert.equal(findRoomAt(tomb, 150, 50), null);
+  const list = [
+    { id: 1, alive: true, cx: 10, cy: 0 },
+    { id: 2, alive: true, cx: 40, cy: 0 },
+    { id: 3, alive: true, cx: 20, cy: 0 },
+    { id: 4, alive: false, cx: 1, cy: 0 },
+  ];
+  const near = nearestEnemies(list, 0, 0, { count: 2, maxDist: 100 });
+  assert.deepEqual(near.map((n) => n.enemy.id), [1, 3]);
+  const excl = nearestEnemies(list, 0, 0, { count: 2, excludeIds: new Set([1]) });
+  assert.deepEqual(excl.map((n) => n.enemy.id), [3, 2]);
+  assert.equal(expressRunStacks(0), 0);
+  assert.equal(expressRunStacks(5.1), 1);
+  assert.equal(expressRunStacks(99), 3);
+  assert.equal(arcTargets({ arcTargets: 2 }), 2);
+  assert.equal(arcTargets(null), 2);
+});
+
+test("scepter/flare number helpers", () => {
+  assert.ok(Math.abs(sunLanceScarTotal(2, { scarDamagePct: 0.6 }) - 1.2) < 1e-9);
+  assert.ok(Math.abs(overchargeBoltDamage(2, { overchargeDamageMult: 1.5 }) - 3) < 1e-9);
+  const f = frenzyFlareDamage({ flareDamagePct: 0.5, frenzyShockwavePct: 0.6 });
+  assert.equal(f.inner, 1.5);
+  assert.equal(f.outer, 0.6);
+});
+
+// -------------------------------------------------------------------- DiveTimer
+test("DiveTimer.slowEscalation slows elapsed time while active", () => {
+  const timer = new DiveTimer();
+  timer.start({}, { baseSeconds: 100 });
+  timer.update(1);
+  const normal = timer.elapsed;
+
+  const slow = new DiveTimer();
+  slow.start({}, { baseSeconds: 100 });
+  slow.update(1);
+  slow.slowEscalation(0.5, 2);
+  slow.update(1);
+  assert.ok(Math.abs(slow.elapsed - (normal + 0.5)) < 1e-9, `elapsed ${slow.elapsed}`);
+  // After the slow expires, full speed returns: 0.5s at half + 1.0s normal.
+  slow.update(1.5);
+  assert.ok(Math.abs(slow.elapsed - (normal + 0.25 + 1.0)) < 1e-9, `elapsed ${slow.elapsed}`);
+});
+
+// ------------------------------------------------------------------ PlayerStats
+test("PlayerStats.compute exposes activeRelics, hasRelic, relicFx without maxStacks collision", () => {
+  const stats = statsWith(
+    ["overclocked_chamber", { stackedFireRatePct: 0.04, maxStacks: 6, decaySeconds: 3 }],
+    ["express_runner_boots", { stackedMoveSpeedPct: 0.1, maxStacks: 3, stackInterval: 5 }],
+    ["grate_quencher_coil", { fireDamageReductionPct: 0.3, grateDormantBonus: 2 }],
+    ["sun_lance_focusing_crystal", { sunLanceEveryShots: 4, scarDamagePct: 0.6, scarDuration: 1.5 }],
+  );
+  assert.equal(hasRelic(stats, "sun_lance_focusing_crystal"), true);
+  assert.equal(hasRelic(stats, "dragon_breath_wadding"), false);
+  assert.equal(stats.relicFx("overclocked_chamber").maxStacks, 6);
+  assert.equal(stats.relicFx("express_runner_boots").maxStacks, 3);
+  assert.equal(stats.flameDormantBonus, 2);
+  assert.equal(relicFx(stats, "nope"), null);
+});
+
+test("every Batch-1 effect key is registered in IMPLEMENTED_EFFECT_KEYS", () => {
+  const data = JSON.parse(readFileSync(new URL("../src/data/relics_batch1.json", import.meta.url), "utf8"));
+  const relics = data.relics || data;
+  assert.equal(relics.length, 52);
+  for (const r of relics) {
+    for (const key of Object.keys(r.effect || {})) {
+      assert.ok(IMPLEMENTED_EFFECT_KEYS.has(key), `${r.id}: ${key} missing from IMPLEMENTED_EFFECT_KEYS`);
+    }
+  }
+});
+
+console.log(`relic tests: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);
