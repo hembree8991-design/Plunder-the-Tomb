@@ -3914,7 +3914,7 @@ export class Game {
         if (vent.timer <= 0) {
           vent.state = "erupting";
           vent.timer = vent.eruptDuration;
-          this.sound.waveSurge();
+          this.sound.gravVent();
           this.particles.burst(
             vent.x,
             vent.floorY - 12,
@@ -3926,6 +3926,9 @@ export class Game {
           );
         } else if (vent.timer < 0.6) {
           // Pre-eruption sputter tell.
+          if (Math.random() < dt * 6) {
+            this.sound.gravVentSputter();
+          }
           if (Math.random() < dt * 10) {
             this.particles.burst(
               vent.x + (Math.random() - 0.5) * 18,

@@ -2946,16 +2946,41 @@ export class WorldRenderer {
       const erupting = vent.state === "erupting";
 
       if (this.atlas?.isSheetReady("grav_flux_vent")) {
-        // 224×320 cell (tall) — bottom-anchored at the floor, h≈120.
-        this.atlas.drawAnim(
-          ctx,
-          "grav_flux_vent",
-          erupting ? "erupt" : "idle",
-          vent.animTimer || time,
-          vent.x,
-          vent.floorY + 4,
-          120,
-          false,
+        // The packed sheet stores a full-width floor grate (cell coords
+        // x 13-211, y 223-315) with erupt-frame chevron stacks rising above
+        // it. Scale the grate down to exactly one floor tile and sink it
+        // into the deck (grate top flush with the floor surface) so the
+        // vent reads as recessed plating — same trick as _drawWaterPits.
+        const sheet = this.atlas.sheets.grav_flux_vent;
+        const m = sheet.manifest;
+        const clip = m.clips[erupting ? "erupt" : "idle"] || m.clips.idle;
+        const rawFrame = Math.floor(Math.max(0, vent.animTimer || time) * clip.fps);
+        const localIdx =
+          clip.loop === "loop"
+            ? rawFrame % clip.count
+            : Math.min(clip.count - 1, rawFrame);
+        const frameIdx = clip.start + localIdx;
+        const col = frameIdx % m.cols;
+        const rowIdx = Math.floor(frameIdx / m.cols);
+        const sx = col * m.cellW;
+        const sy = rowIdx * m.cellH;
+        const GRATE_LEFT = 13;
+        const GRATE_TOP = 223;
+        const GRATE_W = 199;
+        const s = TILE / GRATE_W;
+        const wx = vent.x - TILE / 2;
+        const dx = wx - GRATE_LEFT * s;
+        const dy = vent.floorY - GRATE_TOP * s + 2; // sink 2px into the deck
+        ctx.drawImage(
+          sheet.img,
+          sx,
+          sy,
+          m.cellW,
+          m.cellH,
+          dx,
+          dy,
+          m.cellW * s,
+          m.cellH * s,
         );
       } else {
         // Fallback: cyan grille flush with the floor.
@@ -2975,13 +3000,13 @@ export class WorldRenderer {
         grad.addColorStop(0, "rgba(53, 224, 232, 0.34)");
         grad.addColorStop(1, "rgba(53, 224, 232, 0)");
         ctx.fillStyle = grad;
-        const wob = Math.sin(time * 9 + vent.x) * 4;
-        ctx.fillRect(vent.x - 26 + wob, vent.floorY - colH, 52, colH);
+        const wob = Math.sin(time * 9 + vent.x) * 3;
+        ctx.fillRect(vent.x - 17 + wob, vent.floorY - colH, 34, colH);
       } else if ((vent.timer ?? 9) < 0.6) {
-        // Pre-eruption sputter tell.
+        // Pre-eruption sputter tell — glow inside the recessed grate.
         const flick = 0.25 + 0.2 * Math.sin(time * 30);
         ctx.fillStyle = `rgba(53, 224, 232, ${flick.toFixed(2)})`;
-        ctx.fillRect(vent.x - 14, vent.floorY - 10, 28, 6);
+        ctx.fillRect(vent.x - 12, vent.floorY + 4, 24, 4);
       }
     }
   }

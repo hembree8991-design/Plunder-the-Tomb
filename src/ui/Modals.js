@@ -57,7 +57,7 @@ const COMPENDIUM_BESTIARY_GROUPS = [
   },
   {
     label: "Level 5 — The Uncharted Hull",
-    kinds: ["weld_skitter", "optic_orb", "aegis_automaton", "grav_mine", "rail_cutter", "blink_sentinel", "pulse_pylon", "elite_aegis_automaton", "gate_arbiter"],
+    kinds: ["weld_skitter", "optic_orb", "aegis_automaton", "grav_mine", "rail_cutter", "blink_sentinel", "pulse_pylon", "phase_bastet_dancer", "elite_aegis_automaton", "gate_arbiter"],
   },
 ];
 
@@ -184,7 +184,11 @@ const COMPENDIUM_BESTIARY = {
   },
   blink_sentinel: {
     name: "Blink-Sentinel",
-    blurb: "A phase-shifting duelist that blinks to your flank every couple of seconds. Track its cyan shimmer — the teleport always lands with an attack follow-up.",
+    blurb: "A phase-shifting duelist that blinks straight to your flank from across the deck — it closes distance by teleporting, not walking. Track its cyan shimmer — the teleport always lands with an attack follow-up.",
+  },
+  phase_bastet_dancer: {
+    name: "Phase Bastet Dancer",
+    blurb: "The Treasure Gauntlet's rafter lurker returns, phase-shifted by hull tech: tougher, faster, and hitting harder than the Enhanced Bastet you faced below. Only the gauntlet's Cursed pedestal wakes it.",
   },
   pulse_pylon: {
     name: "Pulse-Pylon",

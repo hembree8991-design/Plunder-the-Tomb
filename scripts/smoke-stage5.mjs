@@ -13,6 +13,9 @@ const STAGE5_KINDS = new Set([
   "rail_cutter",
   "blink_sentinel",
   "pulse_pylon",
+  // Stat-scaled recurrence of the Stage 3 gauntlet lurker — the Treasure
+  // Gauntlet carryover event only, never in regular Stage 5 combat.
+  "phase_bastet_dancer",
 ]);
 
 let failures = 0;

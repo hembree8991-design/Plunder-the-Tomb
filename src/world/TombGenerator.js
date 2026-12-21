@@ -750,13 +750,15 @@ function buildPlinthGauntletRoom(
   });
 
   // Rafter lurker perched motionless above the treasure (triggers on Cursed
-  // only): Stage 4/3 gets an Enhanced Bastet-Dancer, Stage 5 a Blink-Sentinel.
+  // only): Stage 4/3 gets an Enhanced Bastet-Dancer; Stage 5's recurrence of
+  // the event brings back a stat-scaled Phase Bastet (gauntlet-only — Stage 5
+  // regular combat keeps its own hull roster).
   scarabSpawns.push({
     x: (r.x + 15.5) * TILE,
     y: (r.y + rafterCy) * TILE,
     roomId: null,
     plinthRoomId: r.id,
-    kind: isStage5 ? "blink_sentinel" : "enhanced_bastet_dancer",
+    kind: isStage5 ? "phase_bastet_dancer" : "enhanced_bastet_dancer",
   });
 
   // Decorate the Treasure Gauntlet chamber: Stage 3 gets noble banners &
@@ -3111,7 +3113,9 @@ export class TombGenerator {
       }
 
       // Floor-mounted grav-flux vents — periodic updraft columns that toss
-      // anything standing on them skyward.
+      // anything standing on them skyward. Placed as contiguous runs of
+      // tile-sized grates (stacked like the Stage 2 water pools); every
+      // grate in a run shares its eruption timer so it fires as one column.
       const ventPool = [];
       for (const r of hazardRooms) {
         const floorTy = r.y + r.h;
@@ -3124,31 +3128,38 @@ export class TombGenerator {
           if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
           if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
           if (isNearShaft(tx, r)) continue;
-          ventPool.push({ px: (tx + 0.5) * TILE, floorY: floorTy * TILE });
+          ventPool.push({ px: (tx + 0.5) * TILE, floorY: floorTy * TILE, tx });
         }
       }
       shuffle(ventPool, rng);
+      const ventByTile = new Map(ventPool.map((s) => [`${s.tx}:${s.floorY}`, s]));
+      const claimedVents = new Set();
       for (const spot of ventPool) {
         if (gravVents.length >= maxGravVents) break;
-        if (
-          gravVents.some(
-            (v) =>
-              Math.abs(v.x - spot.px) < TILE * 5 &&
-              Math.abs(v.floorY - spot.floorY) < TILE * 2,
-          )
-        ) {
-          continue;
+        const spotKey = `${spot.tx}:${spot.floorY}`;
+        if (claimedVents.has(spotKey)) continue;
+        // Lay a 2-3 tile run along this floor, stopping at invalid tiles.
+        const runLen = 2 + (rng() < 0.45 ? 1 : 0);
+        const runTimer = rng() * 2;
+        const runIdle = 2.2 + rng() * 1.8;
+        for (let i = 0; i < runLen && gravVents.length < maxGravVents; i++) {
+          const s = ventByTile.get(`${spot.tx + i}:${spot.floorY}`);
+          if (!s) break;
+          claimedVents.add(`${s.tx}:${s.floorY}`);
+          gravVents.push({
+            id: `vent_${gravVents.length}`,
+            x: s.px,
+            floorY: s.floorY,
+            eruptDuration: 1.1,
+            idleDuration: runIdle,
+            timer: runTimer,
+            state: "idle", // idle | erupting
+            animTimer: 0,
+          });
         }
-        gravVents.push({
-          id: `vent_${gravVents.length}`,
-          x: spot.px,
-          floorY: spot.floorY,
-          eruptDuration: 1.1,
-          idleDuration: 2.2 + rng() * 1.8,
-          timer: rng() * 2,
-          state: "idle", // idle | erupting
-          animTimer: 0,
-        });
+        // Reserve the tile after the run so separate runs never touch —
+        // each run reads as its own pool with a gap, like Stage 2 water.
+        claimedVents.add(`${spot.tx + runLen}:${spot.floorY}`);
       }
 
       // Ceiling hull decor — trusses/rails/lights hanging from room ceilings.

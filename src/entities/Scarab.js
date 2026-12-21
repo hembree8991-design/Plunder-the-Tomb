@@ -370,6 +370,38 @@ export const ENEMY_DEFS = {
     infiniteChase: true,
     deathDuration: 0.55,
   },
+  // Stat-scaled recurrence of the Enhanced Bastet for the Stage 5 Treasure
+  // Gauntlet carryover event — hull-tech "phase-shifted" variant, faster and
+  // tougher than the Stage 3/4 lurker. Only spawns in that one event.
+  phase_bastet_dancer: {
+    sheet: "bastet_dancer",
+    enhanced: true,
+    w: 32,
+    h: 54,
+    drawH: 76,
+    hp: 22,
+    patrolSpeed: 150,
+    chaseSpeed: 300,
+    detectX: 9999,
+    detectY: 9999,
+    damage: 3,
+    knockX: 385,
+    knockY: -330,
+    knockResist: 0.5,
+    attackRange: 66,
+    attackDuration: 0.3,
+    attackHitAt: 0.1,
+    attackCooldown: 0.55,
+    ranged: false,
+    pouncer: true,
+    pounceRange: 440,
+    pounceTelegraph: 0.12,
+    pounceVx: 580,
+    pounceVy: -520,
+    startsPerched: true,
+    infiniteChase: true,
+    deathDuration: 0.55,
+  },
   gilded_sphinx: {
     sheet: "gilded_sphinx",
     w: 44,
@@ -746,10 +778,14 @@ export const ENEMY_DEFS = {
     attackHitAt: 0.16,
     attackCooldown: 0.9,
     ranged: false,
-    blinkCooldown: 2.6,
-    blinkMinX: 96,
-    blinkMaxX: 470,
-    blinkOffset: 88,
+    // Phase-blink duelist: teleports toward the player across a wide margin
+    // whenever the cooldown is up and it's fighting at range — it should
+    // close distance by blinking, not walking. Cooldown is short enough that
+    // a chase from the detect edge always blinks at least once before melee.
+    blinkCooldown: 1.15,
+    blinkMinX: 150,
+    blinkMaxX: 620,
+    blinkOffset: 100,
     deathDuration: 0.7,
     animOverrides: { chase: "phase", walk: "phase" },
   },

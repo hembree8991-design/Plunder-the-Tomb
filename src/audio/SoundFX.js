@@ -850,6 +850,20 @@ export class SoundFX {
     this._tone(160, 0.26, "triangle", 0.1, 90);
   }
 
+  gravVent() {
+    // Grav-flux vent eruption — a rising sci-fi surge, fully synthesized
+    // (deliberately no water-sample reuse so it never sounds like a splash).
+    this._tone(110, 0.42, "sawtooth", 0.075, 660);
+    this._tone(440, 0.3, "square", 0.04, 880, 0.06);
+    this._noise(0.38, 0.08, 1600);
+  }
+
+  gravVentSputter() {
+    // Pre-eruption sputter tell — quick cyan flicker crackle.
+    this._noise(0.07, 0.045, 2400);
+    this._tone(720, 0.06, "square", 0.03, 500);
+  }
+
   tombUnlock() {
     if (this._playSample("push_stone", { gain: 0.58, rate: 1.08 })) return;
     this._noise(0.32, 0.1, 320);
