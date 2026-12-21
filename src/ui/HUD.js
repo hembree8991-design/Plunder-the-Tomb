@@ -173,23 +173,14 @@ export class HUD {
       }
     }
 
-    // Equipped gear & core upgrades
-    const eqKey = Object.values(inventory.equippedGear || {}).join(",");
+    // Core upgrade chips
     const upgKey = Object.entries(inventory.ownedUpgrades || {})
       .filter(([, tier]) => tier > 0)
       .map(([id, tier]) => `${id}:${tier}`)
       .join(",");
-    const equipSig = `${eqKey}|${upgKey}`;
-    if (equipSig !== this._lastEquipSig) {
-      this._lastEquipSig = equipSig;
+    if (upgKey !== this._lastEquipSig) {
+      this._lastEquipSig = upgKey;
       const equipChips = [];
-      for (const [slot, gearId] of Object.entries(inventory.equippedGear || {})) {
-        if (!gearId) continue;
-        const def = inventory.getKineticGearDef?.(gearId);
-        if (!def) continue;
-        const icon = SLOT_ICONS[slot] || "⚙";
-        equipChips.push(`<span class="equip-chip">${icon} ${def.name}</span>`);
-      }
       for (const upgradeDef of inventory.gearData?.upgrades || []) {
         const tierNum = inventory.ownedUpgrades?.[upgradeDef.id] || 0;
         if (tierNum <= 0) continue;

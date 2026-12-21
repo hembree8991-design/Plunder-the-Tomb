@@ -2,31 +2,12 @@ import { getRelicIconSvg } from "../render/RelicIcons.js";
 import { ENEMY_DEFS } from "../entities/Scarab.js";
 import relicsBatch1 from "../data/relics_batch1.json";
 import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
-import {
-  SHOP_RARITY_WEIGHTS,
-  isPassiveRarity,
-} from "../systems/Inventory.js";
+import { isPassiveRarity } from "../systems/Inventory.js";
 
 const RAW_BASE = import.meta.env?.BASE_URL || "./";
 const ASSET_BASE = RAW_BASE.endsWith("/") ? RAW_BASE : `${RAW_BASE}/`;
 const uiUrl = (file) => `${ASSET_BASE}assets/ui/${file}`;
 const texUrl = (file) => `${ASSET_BASE}assets/textures/${file}`;
-
-const SLOT_LABELS = {
-  boots: "Boots",
-  grapple: "Grapple",
-  pickaxe: "Pickaxe",
-  flares: "Flares",
-  satchel: "Satchel",
-};
-
-const SLOT_ICONS = {
-  boots: "🥾",
-  grapple: "⚓",
-  pickaxe: "⛏",
-  flares: "🔥",
-  satchel: "🎒",
-};
 
 function rarityLabel(rarity) {
   if (rarity === "cursed") return "☠ FORBIDDEN";
@@ -551,18 +532,11 @@ export class Modals {
         return;
       }
     }
-    const firstSlot = els.find((b) => b.classList.contains("inv-slot-btn"));
-    if (firstSlot && this.activeType === "inventory" && this._invTab === "bag") {
-      this._focusIndex = els.indexOf(firstSlot);
-      this._focusedEl = firstSlot;
-      this._focusedKey = this._getFocusKey(firstSlot);
-      return;
-    }
-    const bagTab = els.find((b) => b.getAttribute("data-inv-tab") === "bag");
-    if (bagTab && this.activeType === "inventory") {
-      this._focusIndex = els.indexOf(bagTab);
-      this._focusedEl = bagTab;
-      this._focusedKey = this._getFocusKey(bagTab);
+    const weaponBtn = els.find((b) => (b.getAttribute("data-focus-key") || "").startsWith("inv-weapon-"));
+    if (weaponBtn && this.activeType === "inventory") {
+      this._focusIndex = els.indexOf(weaponBtn);
+      this._focusedEl = weaponBtn;
+      this._focusedKey = this._getFocusKey(weaponBtn);
       return;
     }
     const goldIdx = els.findIndex((b) => b.classList.contains("btn-gold"));
@@ -707,7 +681,7 @@ export class Modals {
   }
 
   _marketTabsForVendor() {
-    return this._marketVendor === "buyer" ? ["sell", "relics"] : ["buy", "supplies"];
+    return this._marketVendor === "buyer" ? ["sell", "relics"] : ["supplies"];
   }
 
   setMarketTab(tab) {
@@ -729,21 +703,12 @@ export class Modals {
     this.setMarketTab(next);
   }
 
-  setInventoryTab(tab) {
-    if (this.activeType !== "inventory" || this._invTab === tab) return;
-    this._invTab = tab;
-    this._focusIndex = 0;
-    this._focusedEl = null;
-    this._focusedKey = `inv-tab-${tab}`;
-    this._renderInventory();
+  setInventoryTab(_tab) {
+    // Inventory is now a single gear-only page — tabs were removed.
   }
 
-  cycleInventoryTab(delta) {
-    if (this.activeType !== "inventory") return;
-    const tabs = ["bag", "gear"];
-    const idx = tabs.indexOf(this._invTab);
-    const next = tabs[(idx + delta + tabs.length) % tabs.length];
-    this.setInventoryTab(next);
+  cycleInventoryTab(_delta) {
+    // Inventory is now a single gear-only page — tabs were removed.
   }
 
   refreshCurrentView() {
@@ -1709,7 +1674,7 @@ export class Modals {
     const backFromTitle = returnTo === "title";
     this._showFrame(
       "EXPEDITION COMPENDIUM",
-      "Field Notes — Beasts, Hazards, Relics & Gear",
+      "Field Notes — Beasts, Hazards, Relics & Upgrades",
       `${tabsHtml}${tabBody}`,
       `${iconBtnHtml({
         id: "comp-back-btn",
@@ -1869,37 +1834,11 @@ export class Modals {
       )
       .join("");
 
-    const slotOrder = ["boots", "grapple", "pickaxe", "flares", "satchel"];
-    const kineticBySlot = slotOrder
-      .map((slot) => {
-        const items = (gear.kineticGear || []).filter((g) => g.slot === slot);
-        if (!items.length) return "";
-        const rows = items
-          .map((g) => {
-            const tierCls = `badge-tier-${g.tier.toLowerCase()}`;
-            return `
-              <div class="vault-row compact-row">
-                <div class="vault-info">
-                  <div><b>${g.name}</b> <span class="badge ${tierCls}">${g.tier}</span> <span class="badge">${g.cost}g</span></div>
-                  <div class="muted" style="font-size:11px;">${g.description}</div>
-                </div>
-              </div>`;
-          })
-          .join("");
-        return `
-          <h4 class="compendium-section-title">${SLOT_ICONS[slot] || "⚙"} ${SLOT_LABELS[slot] || slot} (${items.length})</h4>
-          <div class="compendium-list">${rows}</div>`;
-      })
-      .join("");
-
     return `
       <h4 class="compendium-section-title">Supplies — Expedition Outfitter</h4>
       <div class="console-grid-2">${consumables}</div>
       <h4 class="compendium-section-title">Core Upgrades — Expedition Outfitter</h4>
       <div class="console-grid-3">${upgrades}</div>
-      <h4 class="compendium-section-title">Kinetic Gear — Rotating Market Stock</h4>
-      <div class="muted" style="font-size:11.5px;margin-bottom:6px;">Fine / Masterwork / Legendary pieces rotate through the Town Market (restock every 2–5 runs). Equip owned gear anytime in Inventory.</div>
-      ${kineticBySlot}
     `;
   }
 
@@ -2164,59 +2103,13 @@ export class Modals {
     this.activeType = "inventory";
     this.locked = false;
     this._invMode = mode;
-    this._invTab = "bag";
     this._renderInventory();
-  }
-
-  _buildRelicSlotBtn(r, { section, key, iconState }) {
-    const rarityCls = `inv-rarity-${r.rarity || "common"}`;
-    const isUnid = iconState === "unknown";
-    const isDirty = iconState === "dirty";
-    const name = isUnid
-      ? "Unidentified Relic"
-      : isDirty
-        ? `${rarityLabel(r.rarity)} Relic`
-        : r.name;
-    const rarityTxt = isUnid ? "CLEANED • SEALED" : rarityLabel(r.rarity);
-    const valTxt = isUnid
-      ? `${this.inventory.getUnidentifiedSellValue(r)}g quick-sell`
-      : isDirty
-        ? "Unappraised Dive Loot"
-        : `${r.value}g • ${r.conditionLabel}`;
-    const metaTxt = isUnid
-      ? "Identify at Compound for full value"
-      : isDirty
-        ? r.cursed
-          ? "☠ Cursed find — extract safely!"
-          : "Reach Extraction Rope to bank"
-        : r.boostLabel || r.setTag || "";
-    const curseTxt = !isDirty && r.cursed ? `☠ ${r.curseName}` : "";
-
-    return `
-      <button
-        class="inv-slot-btn ${rarityCls}"
-        type="button"
-        data-focus-key="${escapeAttr(key)}"
-        data-inv-name="${escapeAttr(name)}"
-        data-inv-rarity="${escapeAttr(rarityTxt)}"
-        data-inv-val="${escapeAttr(valTxt)}"
-        data-inv-meta="${escapeAttr(metaTxt)}"
-        data-inv-curse="${escapeAttr(curseTxt)}"
-        data-inv-section="${escapeAttr(section)}"
-        aria-label="${escapeAttr(name)}"
-      >
-        <img class="inv-slot-frame" src="${uiUrl("inv_slot_normal.webp")}" alt="" draggable="false" />
-        <span class="inv-slot-icon">${getRelicIconSvg(r.defId, { state: iconState, size: 42 })}</span>
-        ${section === "Cabinet" ? `<span class="inv-slot-tag" title="Protected">🔒</span>` : ""}
-        ${r.cursed ? `<span class="inv-slot-tag inv-slot-tag-curse" title="Cursed">☠</span>` : ""}
-      </button>
-    `;
   }
 
   _updateInventoryInspector(el) {
     const box = this.modalLayer.querySelector("#inv-inspector");
     if (!box) return;
-    if (!el || !el.classList.contains("inv-slot-btn")) return;
+    if (!el || !el.hasAttribute("data-inv-name")) return;
     const name = el.getAttribute("data-inv-name") || "";
     const rarity = el.getAttribute("data-inv-rarity") || "";
     const val = el.getAttribute("data-inv-val") || "";
@@ -2243,233 +2136,141 @@ export class Modals {
     const stats = this.playerStats.compute({
       ownedUpgrades: inv.ownedUpgrades,
       pedestals: inv.pedestals,
-      equippedGear: inv.equippedGear,
       inTomb: this._invMode === "TOMB",
-      satchelSlotsUsed: inv.getSatchelUsedSlots(),
     });
-    const cabCap = inv.getCabinetCapacity();
+    const canSwap = this._invMode === "SURFACE";
 
-    const tabsHtml = `
-      <div class="inv-tabs-bar">
-        <span class="pad-hint inv-pad-hint">LB</span>
-        <button class="inv-tab-btn ${this._invTab === "bag" ? "active" : ""}" data-inv-tab="bag" data-focus-key="inv-tab-bag" type="button">
-          <img src="${uiUrl("inv_tab_rect.webp")}" alt="" draggable="false" />
-          <span>BAG</span>
-        </button>
-        <button class="inv-tab-btn ${this._invTab === "gear" ? "active" : ""}" data-inv-tab="gear" data-focus-key="inv-tab-gear" type="button">
-          <img src="${uiUrl("inv_tab_rect.webp")}" alt="" draggable="false" />
-          <span>GEAR</span>
-        </button>
-        <span class="pad-hint inv-pad-hint">RB</span>
-      </div>
-    `;
+    const movePct = Math.round(
+      (stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100,
+    );
 
-    let tabBody = "";
-    if (this._invTab === "bag") {
-      const sections =
-        this._invMode === "TOMB"
-          ? [
-              { title: `Satchel (${inv.satchel.length})`, label: "Satchel", list: inv.satchel, state: "dirty" },
-              { title: `Vault (${inv.revealedVault.length})`, label: "Vault", list: inv.revealedVault, state: "revealed" },
-              { title: `Unidentified (${inv.unknownChest.length})`, label: "Unidentified", list: inv.unknownChest, state: "unknown" },
-              { title: `Cabinets (${inv.cabinet.length}/${cabCap})`, label: "Cabinet", list: inv.cabinet, state: "revealed" },
-            ]
-          : [
-              { title: `Vault (${inv.revealedVault.length})`, label: "Vault", list: inv.revealedVault, state: "revealed" },
-              { title: `Unidentified (${inv.unknownChest.length})`, label: "Unidentified", list: inv.unknownChest, state: "unknown" },
-              { title: `Cabinets (${inv.cabinet.length}/${cabCap})`, label: "Cabinet", list: inv.cabinet, state: "revealed" },
-              { title: `Satchel (${inv.satchel.length})`, label: "Satchel", list: inv.satchel, state: "dirty" },
-            ];
+    // Weapons double as core-upgrade tracks and the selectable main weapon.
+    const weaponBaseNames = { shotgun: "Shotgun", pistol: "Pistol", scepter: "Scepter" };
+    const weapons = ["shotgun", "pistol", "scepter"];
+    const weaponById = new Map(
+      inv.gearData.upgrades.filter((u) => u.weapon).map((u) => [u.id, u]),
+    );
 
-      const nonEmpty = sections.filter((s) => s.list.length > 0);
-      let sectionsHtml = "";
-
-      if (nonEmpty.length === 0) {
-        const emptySlots = Array.from({ length: 12 })
-          .map(
-            () => `
-              <div class="inv-slot-empty" aria-hidden="true">
-                <img src="${uiUrl("inv_slot_empty.webp")}" alt="" draggable="false" />
-              </div>
-            `,
-          )
-          .join("");
-        sectionsHtml = `
-          <div class="inv-empty-note">Your bag is empty — dive the Pyramid to find relics.</div>
-          <div class="inv-slot-grid">${emptySlots}</div>
+    const weaponCards = weapons
+      .map((weaponId) => {
+        const isBaseAlways = weaponId === "shotgun";
+        const owned = inv.hasWeapon(weaponId);
+        const def = weaponById.get(weaponId);
+        const tNum = inv.ownedUpgrades[weaponId] || 0;
+        const tier = def ? def.tiers.find((t) => t.tier === tNum) : null;
+        const displayName = owned && tier ? tier.name : weaponBaseNames[weaponId] || weaponId;
+        const selected = inv.selectedWeapon === weaponId;
+        const swappable = owned && canSwap && !selected;
+        const foot = selected
+          ? "MAIN WEAPON"
+          : !owned
+            ? "Unlock at the Outfitter"
+            : canSwap
+              ? "Press A to equip"
+              : "Swap on Surface";
+        return `
+          <button
+            class="inv-gear-btn ${selected ? "is-equipped" : ""} ${owned ? "" : "is-locked"}"
+            type="button"
+            data-inv-weapon="${weaponId}"
+            data-focus-key="inv-weapon-${weaponId}"
+            ${swappable ? "" : "aria-disabled='true'"}
+            data-inv-name="${escapeAttr(displayName)}"
+            data-inv-rarity="Weapon"
+            data-inv-val="${escapeAttr(owned ? `Owned • Tier ${tNum}/${def ? def.tiers.length : 2}` : "Locked")}"
+            data-inv-meta="${escapeAttr(tier ? tier.description : isBaseAlways ? "Your trusty default sidearm." : "Buy at the Expedition Outfitter to unlock.")}"
+            data-inv-section="Weapons"
+            aria-label="${escapeAttr(displayName)}"
+          >
+            <div class="inv-gear-top">
+              <span class="inv-gear-slot">🔫 Weapon</span>
+              <span class="inv-gear-badge">${selected ? "MAIN" : owned ? "T" + tNum : "LOCKED"}</span>
+            </div>
+            <div class="inv-gear-name">${displayName}</div>
+            <div class="inv-gear-foot">${foot}</div>
+          </button>
         `;
-      } else {
-        sectionsHtml = nonEmpty
-          .map(
-            (s) => `
-              <div class="inv-section">
-                <h4 class="inv-section-title">${s.title}</h4>
-                <div class="inv-slot-grid">
-                  ${s.list
-                    .map((r, i) =>
-                      this._buildRelicSlotBtn(r, {
-                        section: s.label,
-                        key: `inv-slot-${s.label}-${r.uid || i}`,
-                        iconState: s.state,
-                      }),
-                    )
-                    .join("")}
-                </div>
-              </div>
-            `,
-          )
-          .join("");
-      }
+      })
+      .join("");
 
-      tabBody = `
-        <div class="inv-inspector" id="inv-inspector">
-          <div class="inv-insp-sub">Move cursor over any relic slot to inspect it.</div>
-        </div>
-        <div class="inv-scroll-body">${sectionsHtml}</div>
-      `;
-    } else {
-      const canSwap = this._invMode === "SURFACE";
-      const slots = ["boots", "grapple", "pickaxe", "flares", "satchel"];
-      const coreSlotMap = {
-        boots: ["speed_shoes", "jump_boots"],
-        pickaxe: ["pickaxe"],
-      };
-
-      const slotCards = slots
-        .map((slotKey) => {
-          const equippedId = inv.equippedGear[slotKey];
-          const equippedDef = equippedId ? inv.getKineticGearDef(equippedId) : null;
-          const ownedInSlot = inv
-            .getKineticGearList()
-            .filter((g) => g.slot === slotKey && inv.ownedGear.has(g.id));
-          const coreNames = (coreSlotMap[slotKey] || [])
-            .map((uid) => {
-              const def = inv.gearData.upgrades.find((u) => u.id === uid);
-              const tNum = inv.ownedUpgrades[uid] || 0;
-              const tier = def?.tiers.find((t) => t.tier === tNum);
-              return tier ? `${tier.name} (T${tNum})` : null;
-            })
-            .filter(Boolean);
-
-          const hasSwap = canSwap && ownedInSlot.length > 0;
-          const mainName = equippedDef
-            ? equippedDef.name
-            : coreNames.length > 0
-              ? coreNames[0]
-              : "Empty";
-          const desc = equippedDef
-            ? equippedDef.description
-            : coreNames.length > 0
-              ? "Core upgrade active"
-              : "Buy at Cairo Market";
-          const swapLabel = hasSwap
-            ? `Swap (${ownedInSlot.length} owned)`
-            : !canSwap && ownedInSlot.length > 0
-              ? "Swap on Surface"
-              : "No gear owned";
-
+    // Non-weapon core upgrades at their owned tier.
+    const coreCards = inv.gearData.upgrades
+      .filter((u) => !u.weapon)
+      .map((u) => {
+        const tNum = inv.ownedUpgrades[u.id] || 0;
+        const owned = tNum > 0;
+        const tier = u.tiers.find((t) => t.tier === tNum) || null;
+        if (!owned) {
           return `
-            <button
-              class="inv-gear-btn ${equippedDef || coreNames.length > 0 ? "is-equipped" : ""}"
-              type="button"
-              data-inv-cycle-slot="${slotKey}"
-              data-focus-key="inv-gear-${slotKey}"
-              ${hasSwap ? "" : "aria-disabled='true'"}
+            <div
+              class="inv-gear-btn is-locked"
+              data-inv-inspect
+              data-inv-name="${escapeAttr(u.name)}"
+              data-inv-rarity="Locked"
+              data-inv-val="Not yet owned"
+              data-inv-meta="Unlock at the Expedition Outfitter."
+              data-inv-section="Core Items"
             >
               <div class="inv-gear-top">
-                <span class="inv-gear-slot">${SLOT_ICONS[slotKey] || "⚙"} ${SLOT_LABELS[slotKey]}</span>
-                <span class="inv-gear-badge">${equippedDef ? equippedDef.tier : coreNames.length > 0 ? "CORE" : "EMPTY"}</span>
+                <span class="inv-gear-slot">⚙ ${escapeAttr(u.name)}</span>
+                <span class="inv-gear-badge">LOCKED</span>
               </div>
-              <div class="inv-gear-name">${mainName}</div>
-              <div class="inv-gear-desc">${desc}</div>
-              <div class="inv-gear-foot">${swapLabel}</div>
-            </button>
-          `;
-        })
-        .join("");
-
-      const corePills = inv.gearData.upgrades
-        .map((u) => {
-          const tNum = inv.ownedUpgrades[u.id] || 0;
-          if (tNum <= 0) return "";
-          const tier = u.tiers.find((t) => t.tier === tNum);
-          return `<span class="inv-core-chip">${u.name}: <b>${tier?.name || `T${tNum}`} (${tNum}/${u.tiers.length})</b></span>`;
-        })
-        .filter(Boolean)
-        .join("");
-
-      const mountedRelics = inv.pedestals.filter(Boolean);
-      const mountedHtml =
-        mountedRelics.length > 0
-          ? `
-            <div class="inv-section">
-              <h4 class="inv-section-title">Mounted Pedestal Relics (${mountedRelics.length}/${inv.maxPedestals})</h4>
-              <div class="inv-mounted-grid">
-                ${mountedRelics
-                  .map(
-                    (r) => `
-                      <div class="inv-mounted-chip">
-                        ${getRelicIconSvg(r.defId, { state: "revealed", size: 28 })}
-                        <div>
-                          <b>${r.name}</b>
-                          <div class="inv-mounted-boost">${r.boostLabel}</div>
-                        </div>
-                      </div>
-                    `,
-                  )
-                  .join("")}
-              </div>
+              <div class="inv-gear-name">—</div>
+              <div class="inv-gear-desc">Unlock at the Outfitter</div>
             </div>
-          `
-          : "";
+          `;
+        }
+        return `
+          <div
+            class="inv-gear-btn is-equipped"
+            data-inv-inspect
+            data-inv-name="${escapeAttr(tier.name)}"
+            data-inv-rarity="Tier ${tNum}/${u.tiers.length}"
+            data-inv-val="${escapeAttr(u.name)}"
+            data-inv-meta="${escapeAttr(tier.description)}"
+            data-inv-section="Core Items"
+          >
+            <div class="inv-gear-top">
+              <span class="inv-gear-slot">⚙ ${escapeAttr(u.name)}</span>
+              <span class="inv-gear-badge">T${tNum}</span>
+            </div>
+            <div class="inv-gear-name">${tier.name}</div>
+            <div class="inv-gear-desc">${tier.description}</div>
+          </div>
+        `;
+      })
+      .join("");
 
-      const movePct = Math.round(
-        (stats.moveSpeedPct + (this._invMode === "TOMB" ? stats.tombMoveSpeedPct : 0)) * 100,
-      );
+    // Supplies: flare & grapple counts.
+    const supplyCards = Object.values(inv.gearData.consumables)
+      .map((c) => {
+        const owned = inv.consumables[c.id] || 0;
+        const icon = c.id === "flare" ? "🔥" : "⚓";
+        return `
+          <div
+            class="inv-gear-btn"
+            data-inv-inspect
+            data-inv-name="${escapeAttr(c.name)}"
+            data-inv-rarity="Supply"
+            data-inv-val="${owned}/${c.max} carried"
+            data-inv-meta="${escapeAttr(c.description)}"
+            data-inv-section="Supplies"
+          >
+            <div class="inv-gear-top">
+              <span class="inv-gear-slot">${icon} ${escapeAttr(c.name)}</span>
+              <span class="inv-gear-badge">${owned}/${c.max}</span>
+            </div>
+            <div class="inv-gear-desc">${escapeAttr(c.description)}</div>
+          </div>
+        `;
+      })
+      .join("");
 
-      const chestSlotOrder = ["boots", "grapple", "pickaxe", "flares", "satchel"];
-      const ownedGearDefs = inv
-        .getKineticGearList()
-        .filter((g) => inv.ownedGear.has(g.id))
-        .sort(
-          (a, b) =>
-            chestSlotOrder.indexOf(a.slot) - chestSlotOrder.indexOf(b.slot) ||
-            b.cost - a.cost,
-        );
-      const chestHtml =
-        ownedGearDefs.length === 0
-          ? `<div class="empty-state"><p class="muted">No gear owned yet — Kinetic Gear is sold at the Expedition Outfitter. Anything you buy or swap out is kept here automatically and can be resold to the Antiquities Buyer.</p></div>`
-          : `<div class="vault-list">${ownedGearDefs
-              .map((g) => {
-                const equipped = inv.equippedGear[g.slot] === g.id;
-                const tierCls = `badge-tier-${g.tier.toLowerCase()}`;
-                const inWares = inv.wares.has(g.id);
-                return `
-                  <div class="vault-row compact-row">
-                    <div class="vault-info">
-                      <div><b>${g.name}</b> <span class="badge ${tierCls}">${g.tier}</span> <span class="badge">${SLOT_ICONS[g.slot] || "⚙"} ${SLOT_LABELS[g.slot] || g.slot}</span>${equipped ? ` <span class="badge-gold">EQUIPPED</span>` : ""}</div>
-                      <div class="muted" style="font-size:11px;">${g.description}</div>
-                    </div>
-                    <div class="vault-actions">
-                      ${
-                        !equipped
-                          ? `<button class="btn btn-sm" data-chest-equip="${g.slot}:${g.id}" data-focus-key="inv-chest-equip-${g.id}" ${canSwap ? "" : "disabled"} type="button">${canSwap ? "Equip" : "Surface only"}</button>`
-                          : ""
-                      }
-                      <button class="btn btn-sm ${inWares ? "btn-gold" : ""}" data-chest-ware="${g.id}" data-focus-key="inv-chest-ware-${g.id}" type="button">${inWares ? "In Wares ✓" : "Add to Wares"}</button>
-                    </div>
-                  </div>`;
-              })
-              .join("")}</div>`;
-
-      const chestSection = `
-        <div class="inv-section">
-          <h4 class="inv-section-title">Gear Chest (${ownedGearDefs.length} owned) — everything you own, kept for resale</h4>
-          ${chestHtml}
-        </div>
-      `;
-
-      tabBody = `
+    const tabBody = `
+      <div class="inv-inspector" id="inv-inspector">
+        <div class="inv-insp-sub">Highlight or hover any item to inspect it. Press A on a weapon to swap your main weapon (surface only). Relics live in your Vault &amp; Cleaning Station.</div>
+      </div>
+      <div class="inv-scroll-body">
         <div class="inv-stat-strip">
           <span>❤ <b>${stats.maxHp}</b> HP</span>
           <span>⛏ <b>${stats.pickaxeDamage}</b> DMG</span>
@@ -2479,18 +2280,20 @@ export class Modals {
           <span>🔥 <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
           <span>⚓ <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
         </div>
-        <div class="inv-scroll-body">
-          <div class="inv-gear-grid-simple">${slotCards}</div>
-          ${
-            corePills
-              ? `<div class="inv-section"><h4 class="inv-section-title">Core Upgrades</h4><div class="inv-core-row">${corePills}</div></div>`
-              : ""
-          }
-          ${chestSection}
-          ${mountedHtml}
+        <div class="inv-section">
+          <h4 class="inv-section-title">Weapons</h4>
+          <div class="inv-gear-grid-simple">${weaponCards}</div>
         </div>
-      `;
-    }
+        <div class="inv-section">
+          <h4 class="inv-section-title">Core Items</h4>
+          <div class="inv-gear-grid-simple">${coreCards}</div>
+        </div>
+        <div class="inv-section">
+          <h4 class="inv-section-title">Supplies</h4>
+          <div class="inv-gear-grid-simple">${supplyCards}</div>
+        </div>
+      </div>
+    `;
 
     const backBtn = this._openedFromMenu
       ? iconBtnHtml({
@@ -2525,7 +2328,6 @@ export class Modals {
           </div>
         </div>
         <div class="inv-body">
-          ${tabsHtml}
           ${tabBody}
         </div>
       </div>
@@ -2540,7 +2342,7 @@ export class Modals {
     this._applyFocusClass({ scroll: false });
 
     const curFocused = this._getCurrentFocusedElement();
-    if (curFocused && curFocused.classList.contains("inv-slot-btn")) {
+    if (curFocused) {
       this._updateInventoryInspector(curFocused);
     }
 
@@ -2550,61 +2352,31 @@ export class Modals {
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => {
       this.close();
     });
-    this.modalLayer.querySelectorAll("[data-inv-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextTab = btn.getAttribute("data-inv-tab");
-        if (nextTab === this._invTab) return;
-        this._invTab = nextTab;
-        this._focusedEl = null;
-        this._focusedKey = `inv-tab-${nextTab}`;
-        this._focusIndex = 0;
-        this._renderInventory();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-inv-cycle-slot]").forEach((btn) => {
+    this.modalLayer.querySelectorAll("[data-inv-weapon]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (this._invMode !== "SURFACE") return;
-        const slot = btn.getAttribute("data-inv-cycle-slot");
-        const ownedInSlot = inv
-          .getKineticGearList()
-          .filter((g) => g.slot === slot && inv.ownedGear.has(g.id));
-        if (ownedInSlot.length === 0) return;
-        const curId = inv.equippedGear[slot] || null;
-        const options = [...ownedInSlot.map((g) => g.id), null];
-        const curIdx = options.indexOf(curId);
-        const nextId = options[(curIdx + 1) % options.length];
-        if (inv.equipKineticGear(slot, nextId)) {
+        const id = btn.getAttribute("data-inv-weapon");
+        if (inv.selectedWeapon === id) return;
+        const prevWeapon = inv.selectedWeapon;
+        if (inv.selectMainWeapon(id)) {
           this.sound.pickup?.();
-          this._focusedKey = `inv-gear-${slot}`;
+          this.hud.toast(
+            `${weaponBaseNames[id] || "Weapon"} equipped — locked in for your next dive`,
+            "info",
+            1600,
+          );
+          // Keep the controller cursor on the card that just became swappable.
+          this._focusedKey = `inv-weapon-${prevWeapon}`;
+          this._focusedEl = null;
           this._renderInventory();
           this.onStateChange?.();
         }
       });
     });
-    this.modalLayer.querySelectorAll("[data-chest-equip]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (this._invMode !== "SURFACE") return;
-        const [slot, id] = btn.getAttribute("data-chest-equip").split(":");
-        if (inv.equipKineticGear(slot, id)) {
-          this.sound.pickup?.();
-          this._renderInventory();
-          this.onStateChange?.();
-        }
-      });
+    this.modalLayer.querySelectorAll("[data-inv-inspect], [data-inv-weapon]").forEach((el) => {
+      el.addEventListener("mouseenter", () => this._updateInventoryInspector(el));
     });
-    this.modalLayer.querySelectorAll("[data-chest-ware]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-chest-ware");
-        const nowInWares = inv.toggleWare(id);
-        if (nowInWares) this.sound.pickup?.();
-        else this.sound.click?.();
-        this._renderInventory();
-        this.onStateChange?.();
-      });
-    });
-  }
-
-  // ==================== Pedestals & Cabinets (Scrollbar-Free Scrolling) ====================
+  }  // ==================== Pedestals & Cabinets (Scrollbar-Free Scrolling) ====================
 
   openPedestals() {
     this._stopTitleSmoke();
@@ -2850,7 +2622,6 @@ export class Modals {
     this._onFocusChanged = null;
     this.activeType = "market";
     this.locked = false;
-    this.inventory.shopJustRefreshed = false;
     this._marketVendor = vendor || (initialTab === "sell" ? "buyer" : "outfitter");
     const allowedTabs = this._marketTabsForVendor();
     this._marketTab = allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0];
@@ -2870,14 +2641,12 @@ export class Modals {
       inTomb: false,
     });
 
-    const stockDefs = this.inventory.getShopStockDefs();
     const isBuyer = this._marketVendor === "buyer";
     const allowedTabs = this._marketTabsForVendor();
     if (!allowedTabs.includes(this._marketTab)) this._marketTab = allowedTabs[0];
     const tabDefs = [
       { id: "sell", label: `Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})` },
       { id: "relics", label: `Buy Relics (${this.inventory.getShopRelicDefs().length})` },
-      { id: "buy", label: `Rotating Gear (${stockDefs.length})` },
       { id: "supplies", label: `Supplies &amp; Upgrades` },
     ].filter((t) => allowedTabs.includes(t.id));
     const tabsHtml = `
@@ -2925,20 +2694,14 @@ export class Modals {
       }
 
       const activeList = this._sellSubTab === "unidentified" ? unidItems : items;
-      const wareDefs = this.inventory.getWaresGearDefs();
-      const waresTotal = this.inventory.getWaresTotal();
       const bulkBtn =
-        this._sellSubTab === "wares"
-          ? wareDefs.length > 0
-            ? `<button class="btn btn-gold btn-sm" id="sell-all-wares" type="button">Sell All Wares (+${waresTotal}g)</button>`
+        this._sellSubTab === "unidentified"
+          ? unidItems.length > 0
+            ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
             : ""
-          : this._sellSubTab === "unidentified"
-            ? unidItems.length > 0
-              ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
-              : ""
-            : commonCount > 1
-              ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell Common (${commonCount})</button>`
-              : "";
+          : commonCount > 1
+            ? `<button class="btn btn-gold btn-sm" id="sell-all-common" type="button">Sell Common (${commonCount})</button>`
+            : "";
 
       const subBar = `
         <div class="sub-filter-bar">
@@ -2949,64 +2712,13 @@ export class Modals {
             <button class="tab-btn btn-sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
               Unidentified (${unidItems.length})
             </button>
-            <button class="tab-btn btn-sm ${this._sellSubTab === "wares" ? "active" : ""}" data-sell-subtab="wares" type="button">
-              Wares (${wareDefs.length})
-            </button>
             ${bulkBtn}
           </div>
         </div>
       `;
 
       let gridHtml = "";
-      if (this._sellSubTab === "wares") {
-        const ownedAll = this.inventory
-          .getKineticGearList()
-          .filter((g) => this.inventory.ownedGear.has(g.id))
-          .sort((a, b) => Number(wareDefs.includes(b)) - Number(wareDefs.includes(a)) || b.cost - a.cost);
-        const wareRows = wareDefs
-          .map((g) => {
-            const val = this.inventory.getKineticGearSellValue(g);
-            return `
-            <div class="vault-row compact-row">
-              <div class="vault-info">
-                <div><b>${g.name}</b> <span class="badge badge-tier-${g.tier.toLowerCase()}">${g.tier}</span> <span class="badge">${SLOT_ICONS[g.slot] || "⚙"} ${SLOT_LABELS[g.slot] || g.slot}</span></div>
-                <div class="muted" style="font-size:11px;">${g.description}</div>
-              </div>
-              <div class="vault-actions">
-                <button class="btn btn-sm" data-ware-remove="${g.id}" type="button">Remove</button>
-                <button class="btn btn-gold btn-sm" data-ware-sell="${g.id}" type="button">+${val}g</button>
-              </div>
-            </div>`;
-          })
-          .join("");
-        const addable = ownedAll.filter((g) => !this.inventory.wares.has(g.id));
-        const addRows =
-          addable.length === 0
-            ? ""
-            : `<div class="inv-section"><h4 class="inv-section-title">Add owned gear to wares</h4><div class="console-grid-2">${addable
-                .map(
-                  (g) => `
-                  <div class="vault-row compact-row">
-                    <div class="vault-info">
-                      <div><b>${g.name}</b> <span class="badge badge-tier-${g.tier.toLowerCase()}">${g.tier}</span>${
-                        this.inventory.equippedGear[g.slot] === g.id
-                          ? ' <span class="badge-gold">EQUIPPED</span>'
-                          : ""
-                      }</div>
-                      <div class="muted" style="font-size:11px;">${g.description}</div>
-                    </div>
-                    <button class="btn btn-sm" data-ware-add="${g.id}" type="button">Add to Wares</button>
-                  </div>`,
-                )
-                .join("")}</div></div>`;
-        gridHtml =
-          wareDefs.length === 0 && ownedAll.length === 0
-            ? `<div class="empty-state"><p>No gear owned yet.</p><p class="muted">Buy Kinetic Gear at the Expedition Outfitter, then queue it here for bulk sale.</p></div>`
-            : `<div class="console-grid-2">${
-                wareRows ||
-                `<div class="empty-state"><p>No wares queued.</p><p class="muted">Add gear from your Gear Chest (Inventory → GEAR) or from the list below.</p></div>`
-              }</div>${addRows}`;
-      } else if (activeList.length === 0) {
+      if (activeList.length === 0) {
         gridHtml = `<div class="empty-state"><p>${
           this._sellSubTab === "unidentified"
             ? "No cleaned unidentified relics waiting."
@@ -3061,61 +2773,6 @@ export class Modals {
       }
 
       tabBody = `${subBar}${gridHtml}`;
-    } else if (this._marketTab === "buy") {
-      const runs = this.inventory.shopRunsUntilRefresh;
-      const refreshText =
-        runs <= 1
-          ? `Restocks after next run <span class="muted">(2–5 runs)</span>`
-          : `Restocks in <b>${runs}</b> runs <span class="muted">(2–5 runs)</span>`;
-
-      const metaBar = `
-        <div class="shop-meta-bar">
-          <div>${refreshText}</div>
-          <div class="modal-footer-row" style="align-items:center;">
-            <span class="badge badge-tier-fine">Fine ${SHOP_RARITY_WEIGHTS.Fine}%</span>
-            <span class="badge badge-tier-masterwork">Masterwork ${SHOP_RARITY_WEIGHTS.Masterwork}%</span>
-            <span class="badge badge-tier-legendary">Legendary ${SHOP_RARITY_WEIGHTS.Legendary}%</span>
-          </div>
-        </div>
-      `;
-
-      let showcase = "";
-      if (stockDefs.length === 0) {
-        showcase = `<div class="empty-state"><p>All 75 Kinetic Gear pieces owned!</p><p class="muted">Swap your equipped gear anytime in Inventory [I].</p></div>`;
-      } else {
-        const cards = stockDefs
-          .map((g) => {
-            const owned = this.inventory.ownedGear.has(g.id);
-            const equipped = this.inventory.equippedGear[g.slot] === g.id;
-            const price = this.inventory.getKineticGearCost(g);
-            const canBuy = !owned && this.economy.canAfford(price);
-            const tierLow = g.tier.toLowerCase();
-            const tierCls = `badge-tier-${tierLow}`;
-            let actionBtn = "";
-            if (equipped) {
-              actionBtn = `<button class="btn btn-sm" data-equip-kgear="${g.slot}:" type="button">Equipped ✓</button>`;
-            } else if (owned) {
-              actionBtn = `<button class="btn btn-gold btn-sm" data-equip-kgear="${g.slot}:${g.id}" type="button">Equip</button>`;
-            } else {
-              actionBtn = `<button class="btn btn-gold btn-sm" data-buy-kgear="${g.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${price}g)</button>`;
-            }
-            return `
-              <div class="shop-card compact-card tier-card-${tierLow} ${equipped ? "gilded-row" : ""}">
-                <div class="shop-slot-tag">${g.slot.toUpperCase()}</div>
-                <div class="shop-title">
-                  <span>${g.name}</span>
-                  <span class="badge ${tierCls}">${g.tier}</span>
-                </div>
-                <div class="muted" style="flex:1;font-size:11px;line-height:1.3;">${g.description}</div>
-                ${actionBtn}
-              </div>
-            `;
-          })
-          .join("");
-        showcase = `<div class="shop-showcase-grid">${cards}</div>`;
-      }
-
-      tabBody = `${metaBar}${showcase}`;
     } else if (this._marketTab === "relics") {
       const allDefs = this.inventory.getShopRelicDefs();
       const relicFilters = [
@@ -3240,7 +2897,7 @@ export class Modals {
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
         : "Cairo Town Market — Sell appraised relics for Gold, quick-sell unidentified finds at 40% value, or buy relics from the dealer's stock."
-      : "Cairo Town Market — Restock Flares & Grapple charges and outfit yourself from rotating Kinetic Gear.";
+      : "Cairo Town Market — Restock Flares & Grapple charges, and buy Core Upgrades for your expedition.";
     this._showFrame(
       frameTitle,
       frameSubtitle,
@@ -3361,50 +3018,6 @@ export class Modals {
       this._renderMarket();
       this.onStateChange?.();
     });
-    this.modalLayer.querySelectorAll("[data-ware-add]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-ware-add");
-        if (this.inventory.toggleWare(id)) this.sound.pickup?.();
-        this._renderMarket();
-        this.onStateChange?.();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-ware-remove]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-ware-remove");
-        if (this.inventory.toggleWare(id)) this.sound.pickup?.();
-        this._renderMarket();
-        this.onStateChange?.();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-ware-sell]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-ware-sell");
-        const res = this.inventory.sellKineticGear(id, this.economy);
-        if (res.ok) {
-          this.sound.coin();
-          this.hud.toast(`Sold ${res.def?.name || "gear"} for ${res.gold}g`, "good");
-          this._renderMarket();
-          this.onStateChange?.();
-        } else {
-          this.sound.error();
-        }
-      });
-    });
-    this.modalLayer.querySelector("#sell-all-wares")?.addEventListener("click", () => {
-      const res = this.inventory.sellAllWares(this.economy);
-      if (res.count > 0) {
-        this.sound.coin();
-        this.hud.toast(
-          `Sold ${res.count} wares item${res.count > 1 ? "s" : ""} for ${res.gold}g`,
-          "good",
-        );
-        this._renderMarket();
-        this.onStateChange?.();
-      } else {
-        this.sound.error();
-      }
-    });
     this.modalLayer.querySelectorAll("[data-buy-cons]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-cons");
@@ -3432,59 +3045,21 @@ export class Modals {
         }
       });
     });
-    this.modalLayer.querySelectorAll("[data-buy-kgear]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-buy-kgear");
-        const res = this.inventory.buyKineticGear(id, this.economy);
-        if (res.ok) {
-          this.sound.revealGilded();
-          const replaced = res.replacedId
-            ? this.inventory.getKineticGearDef(res.replacedId)
-            : null;
-          this.hud.toast(
-            replaced
-              ? `Purchased & equipped ${res.def.name} — kept your ${replaced.name} in the Gear Chest (resellable)!`
-              : `Purchased & equipped ${res.def.name} — stored in your Gear Chest!`,
-            "good",
-          );
-          this._renderMarket();
-          this.onStateChange?.();
-        } else {
-          this.sound.error();
-        }
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-equip-kgear]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const raw = btn.getAttribute("data-equip-kgear") || "";
-        const [slot, id] = raw.split(":");
-        if (this.inventory.equipKineticGear(slot, id || null)) {
-          this.sound.pickup();
-          this._renderMarket();
-          this.onStateChange?.();
-        }
-      });
-    });
   }
 
   // ==================== Summary / Lost / Guide / Help ====================
 
-  openExtractionSummary(
-    bankedList,
-    divesCompleted,
-    shopRefreshed = false,
-    killBonus = null,
-  ) {
+  openExtractionSummary(bankedList, divesCompleted, killBonus = null) {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "summary";
     this.locked = true;
-    this._summaryData = { bankedList, divesCompleted, shopRefreshed, killBonus };
+    this._summaryData = { bankedList, divesCompleted, killBonus };
     this._renderExtractionSummary();
   }
 
   _renderExtractionSummary() {
-    const { bankedList, divesCompleted, shopRefreshed, killBonus } = this._summaryData;
+    const { bankedList, divesCompleted, killBonus } = this._summaryData;
     const killBanner =
       killBonus && killBonus.kills > 0
         ? `<div class="summary-kill-bonus">⚔ <b>${killBonus.kills}</b> ${killBonus.kills === 1 ? "enemy" : "enemies"} slain &rarr; <b>+${Math.round(killBonus.upgradeChance * 100)}%</b> rarity upgrade chance${killBonus.upgradedCount > 0 ? ` &bull; <span class="badge-gold">✦ ${killBonus.upgradedCount} upgraded!</span>` : ""}</div>`
@@ -3525,31 +3100,27 @@ export class Modals {
       body = `${killBanner}<div class="console-grid-4">${chips}</div>`;
     }
 
-    const restockNote = shopRefreshed
-      ? `<span class="badge-gold" style="margin-right:auto;">✦ Cairo Outfitter restocked new Kinetic Gear!</span>`
-      : "";
-
     this._showFrame(
       "Extraction Successful!",
       `Expedition #${divesCompleted} cleared. ${bankedList.length} relic${bankedList.length === 1 ? "" : "s"} banked to your Cleaning Station.`,
       body,
-      `${restockNote}<button class="btn btn-gold btn-large" id="summary-ok-btn" type="button">Return to Surface Hub</button>`,
+      `<button class="btn btn-gold btn-large" id="summary-ok-btn" type="button">Return to Surface Hub</button>`,
     );
 
     this.modalLayer.querySelector("#summary-ok-btn")?.addEventListener("click", () => this.close());
   }
 
-  openExpeditionLost(lostList, shopRefreshed = false) {
+  openExpeditionLost(lostList) {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "lost";
     this.locked = true;
-    this._lostData = { lostList, shopRefreshed };
+    this._lostData = { lostList };
     this._renderExpeditionLost();
   }
 
   _renderExpeditionLost() {
-    const { lostList, shopRefreshed } = this._lostData;
+    const { lostList } = this._lostData;
     let body = "";
     if (lostList.length === 0) {
       body = `<p class="muted">Your satchel was empty, and your compound gear remains intact.</p>`;
@@ -3567,15 +3138,11 @@ export class Modals {
       body = `<p class="warn-keep" style="margin-bottom:8px;">Lost ${lostList.length} unbanked relic${lostList.length === 1 ? "" : "s"} in the collapse:</p><div class="console-grid-4">${chips}</div>`;
     }
 
-    const restockNote = shopRefreshed
-      ? `<span class="badge-gold" style="margin-right:auto;">✦ Cairo Outfitter restocked new Kinetic Gear!</span>`
-      : "";
-
     this._showFrame(
       "Expedition Lost!",
       "You collapsed inside the tomb. 100% of unbanked satchel loot was lost — Gold, gear upgrades, and Compound vaults are safe.",
       body,
-      `${restockNote}<button class="btn btn-gold btn-large" id="lost-ok-btn" type="button">Wake at Surface Hub</button>`,
+      `<button class="btn btn-gold btn-large" id="lost-ok-btn" type="button">Wake at Surface Hub</button>`,
     );
 
     this.modalLayer.querySelector("#lost-ok-btn")?.addEventListener("click", () => this.close());
@@ -3776,7 +3343,7 @@ export class Modals {
           <h4 style="margin-top:6px;">Core Loop</h4>
           <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
           <p class="muted" style="font-size:12px;">2. Left to Compound: Tap Interact at Cleaning, Identifier &amp; Exorcist to run background timers (or hire staff with [H]/[X]), and store favorites in Display Cabinets.</p>
-          <p class="muted" style="font-size:12px;">3. Right to Market: Sell relics &amp; check rotating Kinetic Gear (restocks every 2–5 runs).</p>
+          <p class="muted" style="font-size:12px;">3. Right to Market: Sell relics to the Buyer and restock supplies at the Outfitter.</p>
         </div>
       </div>
     `;

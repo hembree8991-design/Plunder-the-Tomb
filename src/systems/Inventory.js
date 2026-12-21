@@ -7,12 +7,6 @@ const NEXT_RARITY = { common: "gilded", gilded: "royal", royal: "mythic" };
 export const KILL_RARITY_PER_KILL = 0.03;
 export const KILL_RARITY_MAX = 0.60;
 
-export const SHOP_STOCK_SIZE = 4;
-export const SHOP_MIN_REFRESH_RUNS = 2;
-export const SHOP_MAX_REFRESH_RUNS = 5;
-export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
-const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
-export const GEAR_SELL_RATIO = 0.5;
 export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x base value
 
 export const STAFF_DEFS = [
@@ -81,24 +75,10 @@ export class Inventory {
     // pistol/scepter must be bought (tier 1 of their core upgrade) first,
     // after which they sit in the chest until selected on the surface.
     this.selectedWeapon = "shotgun";
-    this.ownedGear = new Set();
-    this.wares = new Set(); // kinetic gear ids queued for bulk sale at the buyer
-    this.equippedGear = {
-      boots: null,
-      grapple: null,
-      pickaxe: null,
-      flares: null,
-      satchel: null,
-    };
-    this.shopStock = [];
-    this.shopRunsUntilRefresh = 0;
-    this.runsCompleted = 0;
-    this.shopJustRefreshed = false;
     this.unlockedStations = new Set(["cleaning_station"]);
     this.unlockedLevel = 1;
     this.selectedLevel = 1;
     this._nextUid = 1;
-    this.refreshShopStock();
   }
 
   getAllLevels() {
@@ -1051,176 +1031,4 @@ export class Inventory {
     return removed || null;
   }
 
-  getKineticGearList() {
-    return this.gearData.kineticGear || [];
-  }
-
-  getKineticGearDef(id) {
-    return this.getKineticGearList().find((g) => g.id === id) || null;
-  }
-
-  getKineticGearCost(def) {
-    const mult = Math.max(0.5, 1 - this.getMountedEffectSum("marketDiscountPct"));
-    return Math.max(10, Math.round((def?.cost || 0) * mult));
-  }
-
-  refreshShopStock(rng = Math.random) {
-    const remaining = this.getKineticGearList().filter(
-      (g) => !this.ownedGear.has(g.id),
-    );
-    const selected = [];
-    const extraSlots = this.getMountedEffectSum("extraMarketSlots");
-    const targetCount = Math.min(SHOP_STOCK_SIZE + extraSlots, remaining.length);
-
-    while (selected.length < targetCount && remaining.length > 0) {
-      const availableTiers = [];
-      for (const g of remaining) {
-        if (!availableTiers.includes(g.tier)) availableTiers.push(g.tier);
-      }
-      const totalWeight = availableTiers.reduce(
-        (sum, t) => sum + (SHOP_RARITY_WEIGHTS[t] || 1),
-        0,
-      );
-      let roll = rng() * totalWeight;
-      let chosenTier = availableTiers[0];
-      for (const t of availableTiers) {
-        roll -= SHOP_RARITY_WEIGHTS[t] || 1;
-        if (roll <= 0) {
-          chosenTier = t;
-          break;
-        }
-      }
-      const tierCandidates = remaining.filter((g) => g.tier === chosenTier);
-      const picked =
-        tierCandidates[Math.floor(rng() * tierCandidates.length)] || remaining[0];
-      selected.push(picked);
-      const idx = remaining.indexOf(picked);
-      if (idx !== -1) remaining.splice(idx, 1);
-    }
-
-    selected.sort(
-      (a, b) =>
-        (GEAR_TIER_ORDER[a.tier] ?? 9) - (GEAR_TIER_ORDER[b.tier] ?? 9) ||
-        a.cost - b.cost,
-    );
-    this.shopStock = selected.map((g) => g.id);
-    this.shopRunsUntilRefresh =
-      SHOP_MIN_REFRESH_RUNS +
-      Math.floor(
-        rng() * (SHOP_MAX_REFRESH_RUNS - SHOP_MIN_REFRESH_RUNS + 1),
-      );
-    return {
-      stock: [...this.shopStock],
-      runsUntilRefresh: this.shopRunsUntilRefresh,
-    };
-  }
-
-  getShopStockDefs() {
-    return this.shopStock
-      .map((id) => this.getKineticGearDef(id))
-      .filter(Boolean);
-  }
-
-  recordRunCompleted(rng = Math.random) {
-    this.runsCompleted += 1;
-    const refreshEvery = this.hasMountedPassive("refreshEveryRun");
-    this.shopRunsUntilRefresh = refreshEvery ? 0 : Math.max(0, this.shopRunsUntilRefresh - 1);
-    if (this.shopRunsUntilRefresh <= 0) {
-      this.refreshShopStock(rng);
-      this.shopJustRefreshed = true;
-      return {
-        refreshed: true,
-        runsUntilRefresh: this.shopRunsUntilRefresh,
-        stock: [...this.shopStock],
-      };
-    }
-    return {
-      refreshed: false,
-      runsUntilRefresh: this.shopRunsUntilRefresh,
-      stock: [...this.shopStock],
-    };
-  }
-
-  buyKineticGear(id, economy) {
-    const def = this.getKineticGearDef(id);
-    if (!def) return { ok: false, reason: "invalid" };
-    if (this.ownedGear.has(id)) return { ok: false, reason: "owned", def };
-    if (!this.shopStock.includes(id)) {
-      return { ok: false, reason: "not_in_stock", def };
-    }
-    const price = this.getKineticGearCost(def);
-    if (!economy.spend(price)) return { ok: false, reason: "gold", def, cost: price };
-    const replacedId =
-      this.equippedGear[def.slot] && this.equippedGear[def.slot] !== id
-        ? this.equippedGear[def.slot]
-        : null;
-    this.ownedGear.add(id);
-    this.equippedGear[def.slot] = def.id;
-    return { ok: true, def, cost: price, replacedId };
-  }
-
-  equipKineticGear(slot, id) {
-    if (!Object.prototype.hasOwnProperty.call(this.equippedGear, slot)) {
-      return false;
-    }
-    if (id === null) {
-      this.equippedGear[slot] = null;
-      return true;
-    }
-    const def = this.getKineticGearDef(id);
-    if (!def || def.slot !== slot || !this.ownedGear.has(id)) return false;
-    this.equippedGear[slot] = id;
-    return true;
-  }
-
-  getKineticGearSellValue(def) {
-    return Math.max(5, Math.round((def?.cost || 0) * GEAR_SELL_RATIO));
-  }
-
-  // Selling any owned gear (equipped or not) — equipped pieces are
-  // automatically unequipped first.
-  sellKineticGear(id, economy) {
-    if (!this.ownedGear.has(id)) return { ok: false, gold: 0, def: null };
-    const def = this.getKineticGearDef(id);
-    this.ownedGear.delete(id);
-    for (const slot of Object.keys(this.equippedGear)) {
-      if (this.equippedGear[slot] === id) this.equippedGear[slot] = null;
-    }
-    this.wares.delete(id);
-    const gold = this.getKineticGearSellValue(def);
-    economy.earn(gold);
-    return { ok: true, gold, def };
-  }
-
-  toggleWare(id) {
-    if (!this.ownedGear.has(id)) return false;
-    if (this.wares.has(id)) this.wares.delete(id);
-    else this.wares.add(id);
-    return this.wares.has(id);
-  }
-
-  getWaresGearDefs() {
-    return [...this.wares]
-      .map((id) => this.getKineticGearDef(id))
-      .filter((g) => g && this.ownedGear.has(g.id));
-  }
-
-  getWaresTotal() {
-    return this.getWaresGearDefs().reduce(
-      (sum, g) => sum + this.getKineticGearSellValue(g),
-      0,
-    );
-  }
-
-  sellAllWares(economy) {
-    const defs = this.getWaresGearDefs();
-    if (defs.length === 0) return { count: 0, gold: 0 };
-    let gold = 0;
-    for (const def of defs) {
-      const res = this.sellKineticGear(def.id, economy);
-      if (res.ok) gold += res.gold;
-    }
-    this.wares.clear();
-    return { count: defs.length, gold };
-  }
 }

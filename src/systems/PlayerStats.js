@@ -6,9 +6,7 @@ export class PlayerStats {
   compute({
     ownedUpgrades = {},
     pedestals = [],
-    equippedGear = {},
     inTomb = false,
-    satchelSlotsUsed = 0,
     selectedWeapon = "shotgun",
   } = {}) {
     let moveSpeedPct = 0;
@@ -158,34 +156,8 @@ export class PlayerStats {
       applyFx(relic.curseEffect);
     }
 
-    const boots = equippedGear?.boots || null;
-    const grapple = equippedGear?.grapple || null;
-    const pickaxe = equippedGear?.pickaxe || null;
-    const flares = equippedGear?.flares || null;
-    const satchel = equippedGear?.satchel || null;
-
-    if (boots === "khepri_spring_straps") extraJumps += 1;
-    if (boots === "linen_runners_wraps") moveSpeedPct += 0.08;
-    if (boots === "wind_walker_anklets") extraJumps += 1;
-
-    let maxFallSpeed = 780;
-    let plungeRadiusBonus = 0;
-    if (satchel === "heavy_haul_rig") {
-      maxFallSpeed += satchelSlotsUsed * 65;
-      plungeRadiusBonus = Math.min(140, satchelSlotsUsed * 16);
-    }
-
-    let grappleRange = 350;
-    let grappleSpeed = 780;
-    if (grapple === "avarice_hook") grappleRange = 490;
-    if (grapple === "braided_hemp_line") grappleRange = Math.round(grappleRange * 1.25);
-    if (grapple === "quick_spool_reel") grappleSpeed = Math.round(grappleSpeed * 1.3);
-    grappleRange = Math.round(grappleRange * (1 + grappleRangePct));
-    grappleSpeed = Math.round(grappleSpeed * (1 + grappleSpeedPct));
-
-    const maxFlaresBonus = satchel === "canvas_utility_belt" ? 2 : 0;
-    const knockbackTakenMult = satchel === "padded_shoulder_guard" ? 0.5 : 1.0;
-    const rollDuration = satchel === "counter_balance_pack" ? 0.36 : 0.24;
+    const grappleRange = Math.round(350 * (1 + grappleRangePct));
+    const grappleSpeed = Math.round(780 * (1 + grappleSpeedPct));
     const totalMoveMult = 1 + moveSpeedPct + (inTomb ? tombMoveSpeedPct : 0);
 
     return {
@@ -197,8 +169,7 @@ export class PlayerStats {
       extraJumps,
       extraRolls,
       gravity: 1350,
-      maxFallSpeed,
-      plungeRadiusBonus,
+      maxFallSpeed: 780,
       maxHp: 5 + maxHpBonus,
       pickaxeDamage,
       shotgunDamageMult: 1 + shotgunDamagePct,
@@ -220,20 +191,11 @@ export class PlayerStats {
       flareStunRadius: Math.round(155 * (1 + flareStunRadiusPct)),
       flareStunRadiusPct,
       flareStunDuration: 3.2,
-      maxFlaresBonus,
-      knockbackTakenMult,
       rollSpeed: Math.round(500 * (1 + moveSpeedPct * 0.4)),
-      rollDuration,
+      rollDuration: 0.24,
       rollCooldown: 0.65,
       grappleRange,
       grappleSpeed,
-      grappleCooldownMult: grapple === "quick_spool_reel" ? 0.5 : 1.0,
-      grappleInvuln: grapple === "solar_tether_reel",
-      grapplePendulumLatch: grapple === "pendulum_catch_line",
-      waterSlowImmune: boots === "silt_cleaver_sandals",
-      flameGraceWindow: boots === "ember_tread_sabatons" ? 0.4 : 0,
-      phaseBlink: boots === "duat_phase_sandals",
-      uncappedMomentum: satchel === "pharaohs_kinetic_frame",
       cleanSpeedMult: Math.max(0.25, 1 + cleanSpeedPct),
       cleanSpeedPct,
       identifySpeedMult: Math.max(0.25, 1 + identifySpeedPct),
@@ -269,14 +231,7 @@ export class PlayerStats {
       doubleSpillwayRelics,
       shatterBound,
       refreshEveryRun,
-      gear: { ...equippedGear },
       passives,
-      // Active gear shorthand flags
-      boots,
-      grapple,
-      pickaxe,
-      flares,
-      satchel,
     };
   }
 }

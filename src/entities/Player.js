@@ -422,8 +422,6 @@ export class Player {
       (this.onSunTrail ? 1.3 : 1) *
       dampMult *
       waterMoveMult;
-    const hasSkimmer = stats.gear?.boots === "sand_skimmer_boots";
-    const hasPlungeGreaves = stats.gear?.boots === "ras_plunge_greaves";
 
     const moveLeft =
       input.anyDown(["KeyA", "ArrowLeft"]) || Boolean(input.gpDown?.("left"));
@@ -524,20 +522,10 @@ export class Player {
       this.sliding = false;
       this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
     } else {
-      // Sand-Skimmer Boots charge & slide
-      if (hasSkimmer && this.onGround && Math.abs(this.vx) >= effectiveMoveSpeed * 0.72) {
-        this.skimCharge = Math.min(1, this.skimCharge + dt / 0.45);
-      } else if (!hasSkimmer || (this.onGround && Math.abs(this.vx) < effectiveMoveSpeed * 0.35)) {
-        this.skimCharge = Math.max(0, this.skimCharge - dt * 2.5);
-      }
-      this.sliding = Boolean(
-        hasSkimmer && this.onGround && holdingDown && moveDir !== 0 && this.skimCharge >= 0.45,
-      );
-
       // Standard horizontal motion
       const accel = this.onGround ? 2400 : 1550;
-      const decel = this.onGround ? 2600 : hasSkimmer && this.skimCharge >= 0.7 ? 120 : 900;
-      const targetVx = moveDir * effectiveMoveSpeed * (this.sliding ? 1.15 : 1);
+      const decel = this.onGround ? 2600 : 900;
+      const targetVx = moveDir * effectiveMoveSpeed;
 
       if (moveDir !== 0) {
         if (this.vx < targetVx) {
@@ -572,23 +560,6 @@ export class Player {
       // Variable jump height on early key release
       if (jumpReleased && this.vy < -180) {
         this.vy *= 0.54;
-      }
-
-      // Ra's Plunge Greaves solar comet dive
-      if (
-        mode === "TOMB" &&
-        hasPlungeGreaves &&
-        !this.onGround &&
-        holdingDown
-      ) {
-        this.plungeHoldTimer += dt;
-        if (this.plungeHoldTimer >= 0.08) {
-          this.plunging = true;
-          this.vy = Math.max(this.vy, stats.maxFallSpeed * 1.45);
-          this.vx *= Math.max(0, 1 - dt * 8);
-        }
-      } else if (!holdingDown) {
-        this.plungeHoldTimer = 0;
       }
 
       // Gravity
@@ -833,7 +804,7 @@ export class Player {
     if (mode === "SURFACE") {
       this._moveSurface(dt, world);
     } else {
-      this._moveTomb(dt, world, hasSkimmer && this.skimCharge >= 0.45);
+      this._moveTomb(dt, world);
     }
 
     if (this.onGround) {

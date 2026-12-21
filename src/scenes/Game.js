@@ -285,16 +285,13 @@ export class Game {
   _getCurrentStats() {
     const ownedUpgrades = this.inventory.ownedUpgrades;
     const pedestals = this.inventory.pedestals;
-    const equippedGear = this.inventory.equippedGear;
     const inTomb = this.mode === "TOMB";
-    const satchelSlotsUsed = this.inventory.getSatchelUsedSlots();
 
     const upg = Object.entries(ownedUpgrades)
       .map(([k, v]) => `${k}:${v}`)
       .join(",");
     const ped = pedestals.map((p) => (p ? p.uid : "-")).join(",");
-    const eq = Object.values(equippedGear).join(",");
-    const key = `${upg}|${ped}|${eq}|${inTomb ? 1 : 0}|${satchelSlotsUsed}|${this.inventory.selectedWeapon}`;
+    const key = `${upg}|${ped}|${inTomb ? 1 : 0}|${this.inventory.selectedWeapon}`;
     if (this._statsCache.key === key && this._statsCache.value) {
       return this._statsCache.value;
     }
@@ -302,9 +299,7 @@ export class Game {
     const computed = this.playerStats.compute({
       ownedUpgrades,
       pedestals,
-      equippedGear,
       inTomb,
-      satchelSlotsUsed,
       selectedWeapon: this.inventory.selectedWeapon,
     });
     this._statsCache.key = key;
@@ -482,14 +477,12 @@ export class Game {
 
   _awardMomentum(pct, sourceLabel = null, { toCap = false } = {}) {
     if (this.mode !== "TOMB") return;
-    const stats = this._getCurrentStats();
     // toCap fills momentum straight to the 85% cap, latching the max-speed
     // overdrive (rainbow burst + permanent +10%) instead of a flat gain.
-    const fillToCap =
-      toCap && !stats.uncappedMomentum && !this.player.maxSpeedActive;
+    const fillToCap = toCap && !this.player.maxSpeedActive;
     const amount = fillToCap ? 0.85 : pct;
     if (!amount || amount <= 0) return;
-    const res = this.player.addMomentum(amount, stats.uncappedMomentum);
+    const res = this.player.addMomentum(amount, false);
     if (res.added <= 0) return;
     if (!res.hitMaxSpeed) this.sound.speedBoost();
     const pctInt = Math.round(res.added * 100);
@@ -668,17 +661,6 @@ export class Game {
     }
 
     const stats = this._getCurrentStats();
-    if (stats.grappleInvuln && this.grapples?.some((g) => g.state === "pulling")) {
-      return false;
-    }
-    if (stats.satchel === "aegis_scarab_harness" && !this._aegisUsedThisDive) {
-      this._aegisUsedThisDive = true;
-      this.player.invulnTimer = 1.0;
-      this.sound.tombUnlock?.();
-      this.particles.burst(this.player.cx, this.player.cy, PALETTE.gold, 14, 150, 0.4, 3.5);
-      this.particles.floatText(this.player.x, this.player.top - 12, "AEGIS SHIELD!", PALETTE.gold);
-      return false;
-    }
     if (
       stats.deathBailout &&
       !this._bailoutUsedThisDive &&
@@ -701,9 +683,6 @@ export class Game {
       this.hud.toast("Canopic Jar bailout! Teleported to Extraction with half your haul!", "warn", 4000);
       return false;
     }
-    const kbMult = stats.knockbackTakenMult ?? 1;
-    knockX *= kbMult;
-    knockY *= kbMult;
     if (
       stats.passives.has("sacrificial_idol") &&
       this.player.hp - amount <= 0 &&
@@ -849,11 +828,6 @@ export class Game {
   }
 
   _applyDamp(stacks = 1) {
-    const stats = this._getCurrentStats();
-    if (stats.waterSlowImmune) {
-      this.particles.floatText(this.player.x, this.player.top - 10, "WATER IMMUNE", "#48dbfb");
-      return;
-    }
     this.player.applyDamp(stacks, 5.5, 5);
     this.player.dampHitCooldown = 0.9;
     this.sound.splash();
@@ -1016,9 +990,7 @@ export class Game {
       if (this.tomb.rooms[0]?.id) this._visitedRooms.add(this.tomb.rooms[0].id);
       this._whisperTimer = 6;
       this._oilTrailTimer = 0;
-      this._aegisUsedThisDive = false;
       this._bailoutUsedThisDive = false;
-      this._flameGraceTimer = 0;
 
       this.diveTimer.start(
         {
@@ -1048,7 +1020,6 @@ export class Game {
     const banked = this.inventory.bankSatchel();
     this.diveKills = 0;
     this.divesCompleted += 1;
-    const shopRes = this.inventory.recordRunCompleted();
 
     this._fadeTransition(() => {
       this.mode = "SURFACE";
@@ -1078,7 +1049,6 @@ export class Game {
       this.modals.openExtractionSummary(
         banked,
         this.divesCompleted,
-        shopRes.refreshed,
         killBonus,
       );
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
@@ -1103,7 +1073,6 @@ export class Game {
       }
     }
     const lost = this.inventory.loseSatchel();
-    const shopRes = this.inventory.recordRunCompleted();
 
     this._fadeTransition(() => {
       this.mode = "SURFACE";
@@ -1130,7 +1099,7 @@ export class Game {
         stats.selectedWeapon,
         stats.ownedWeapons,
       );
-      this.modals.openExpeditionLost(lost, shopRes.refreshed);
+      this.modals.openExpeditionLost(lost);
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
   }
@@ -1347,24 +1316,12 @@ export class Game {
         this.sound.land();
         this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 4, 70, 0.22, 2.5);
         if (this.mode === "TOMB" && info) {
-          if (info.wasPlunging) {
-            this.sound.rockBreak();
-            this._triggerShockwave(
-              p.cx,
-              p.y,
-              135 + stats.plungeRadiusBonus,
-              2,
-              PALETTE.gold,
-              380,
-            );
-            p.plungeHopTimer = 0.28;
-          }
           if (info.fallTime > 1.0 && stats.passives.has("canopic_meteor")) {
             this.sound.rockBreak();
             this._triggerShockwave(
               p.cx,
               p.y,
-              140 + stats.plungeRadiusBonus,
+              140,
               2,
               "#f39c12",
               420,
@@ -1390,29 +1347,8 @@ export class Game {
           ];
         }
       },
-      onSwing: (p, info) => {
+      onSwing: (p) => {
         this.sound.swing();
-        if (
-          this.mode === "TOMB" &&
-          stats.gear.pickaxe === "khamsin_crowbar" &&
-          info?.isSprinting
-        ) {
-          p.vx = p.facing * 520;
-          p.vy = Math.min(p.vy, -80);
-          this.projectiles.push({
-            x: p.cx + p.facing * 18,
-            y: p.cy,
-            vx: p.facing * 620,
-            vy: 0,
-            radius: 18,
-            life: 0.32,
-            damage: 0,
-            kind: "wind",
-            fromPlayer: true,
-            hitIds: new Set(),
-          });
-          this.particles.burst(p.cx, p.cy, "#dff9fb", 10, 180, 0.3, 3);
-        }
       },
       onGrappleRelease: (p, zip) => {
         if (this.mode !== "TOMB" || !zip) return;
@@ -1434,19 +1370,12 @@ export class Game {
             maxLife: 0.25,
           });
         };
-        if (
-          stats.gear.grapple === "linen_whip_grapple" &&
-          zip.anchorY < zip.startY - 24
-        ) {
-          p.vx += p.facing * 260;
-          whipStun("#efe0c0");
-        }
         if (zip.diveKick) {
           this.sound.rockBreak();
           this._triggerShockwave(
             p.cx,
             p.y,
-            120 + stats.plungeRadiusBonus,
+            120,
             2,
             "#2ecc71",
             340,
@@ -1596,29 +1525,9 @@ export class Game {
         }
         this.inventory.consumables.flare -= 1;
         this.sound.flareToss();
-        let variant = "standard";
-        if (stats.gear.flares === "brimstone_hop_flares" && dir.y > 0.45) {
-          variant = "brimstone";
-          p.vy = stats.jumpVelocity * 1.25;
-          p.onGround = false;
-        } else if (stats.gear.flares === "sun_track_flares") {
-          variant = "sun_track";
-        } else if (stats.gear.flares === "eclipse_breaker_flares") {
-          variant = "eclipse";
-        }
 
-        const vx =
-          variant === "eclipse"
-            ? dir.x * 760
-            : variant === "brimstone"
-              ? 0
-              : dir.x * 480 + p.vx * 0.25;
-        const vy =
-          variant === "eclipse"
-            ? dir.y * 760
-            : variant === "brimstone"
-              ? 280
-              : dir.y * 480 - 90;
+        const vx = dir.x * 480 + p.vx * 0.25;
+        const vy = dir.y * 480 - 90;
 
         this.flares.push(
           new Flare(
@@ -1628,7 +1537,7 @@ export class Game {
             vy,
             stats.flareStunRadius,
             stats.flareStunDuration,
-            variant,
+            "standard",
           ),
         );
         this._syncHud();
@@ -1640,31 +1549,11 @@ export class Game {
           return;
         }
         if (this.grapples.length > 0 || p.grappleZip) return;
-        const avarice = stats.gear.grapple === "avarice_hook";
-        const serpent = stats.gear.grapple === "serpent_fang_grapple";
-        let fireDir = dir;
-        if (avarice) {
-          let bestLoot = null;
-          let bestDist = stats.grappleRange;
-          for (const lp of this.pickups) {
-            if (lp.collected) continue;
-            const dx = lp.x - p.cx;
-            const dy = lp.y - 12 - p.cy;
-            const d = Math.hypot(dx, dy);
-            if (dx * p.facing >= -24 && d < bestDist) {
-              bestDist = d;
-              bestLoot = { dx, dy, d };
-            }
-          }
-          if (bestLoot && bestLoot.d > 4) {
-            fireDir = { x: bestLoot.dx / bestLoot.d, y: bestLoot.dy / bestLoot.d };
-          }
-        }
         this.sound.grappleFire();
         this.grapples.push(
-          new GrappleHook(p.cx, p.cy, fireDir.x, fireDir.y, stats.grappleRange, {
-            lootRadius: avarice ? 64 : 36,
-            hitEnemies: serpent,
+          new GrappleHook(p.cx, p.cy, dir.x, dir.y, stats.grappleRange, {
+            lootRadius: 36,
+            hitEnemies: false,
             enemies: this.scarabs,
             onLatchEnemy: (enemy) => {
               this.inventory.consumables.grapple = Math.max(
@@ -1677,7 +1566,7 @@ export class Game {
                 anchorY: enemy.cy,
                 startY: p.cy,
                 timer: 0.6,
-                diveKick: fireDir.y > 0.45,
+                diveKick: dir.y > 0.45,
               };
               this.particles.burst(enemy.cx, enemy.cy, PALETTE.gold, 8, 120, 0.3, 3);
               this._syncHud();
@@ -2172,7 +2061,7 @@ export class Game {
         this.modals.openMarket("sell", "buyer");
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_buy") {
-        this.modals.openMarket("buy", "outfitter");
+        this.modals.openMarket("supplies", "outfitter");
         this.modals.setGamepadFocus(gpMode);
       } else if (this._nearestInteractable.comingSoon) {
         this.sound.pickup();
@@ -2238,17 +2127,9 @@ export class Game {
       }
     }
 
-    // Pickaxe hits: Scarabs, Curse Stalkers, Pogo-Pick spikes
+    // Pickaxe hits: Scarabs, Curse Stalkers
     const swingBox = this.player.getPickaxeHitbox();
     if (swingBox) {
-      const canPogo =
-        stats.gear.pickaxe === "pogo_pick" &&
-        !this.player.onGround &&
-        this.player.swingAngle > 0.9 &&
-        this.player.swingAngle < 2.25;
-      const isBowling = stats.gear.pickaxe === "bowling_bash_pickaxe";
-      const kbMult = isBowling ? 1.65 : 1;
-
       // Enemies
       for (const s of this.scarabs) {
         if (!s.alive || this.player.swingHitIds.has(`s_${s.id}`)) continue;
@@ -2258,17 +2139,9 @@ export class Game {
           const dir = s.x >= this.player.x ? 1 : -1;
           const died = s.takeDamage(
             stats.pickaxeDamage,
-            dir * stats.pickaxeKnockback * kbMult,
+            dir * stats.pickaxeKnockback,
             -210,
           );
-          if (isBowling && !died) {
-            s.bowlingTimer = 1.1;
-          }
-          if (canPogo) {
-            this.player.vy = stats.jumpVelocity * 0.88;
-            this.player.airJumpsLeft = stats.extraJumps;
-            this.sound.boostJump();
-          }
           if (died) {
             this._onEnemyKilled(s);
           } else {
@@ -2276,51 +2149,6 @@ export class Game {
             this.particles.burst(s.cx, s.cy, PALETTE.gold, 7, 120, 0.3, 3);
           }
           this.particles.floatText(s.x, s.y - s.h - 6, `-${stats.pickaxeDamage}`, "#f3c169");
-        }
-      }
-
-      // Pogo-Pick bounce off floor spikes
-      if (canPogo && !this.player.swingHitIds.has("pogo_spike")) {
-        const stx0 = Math.floor(swingBox.x / TILE);
-        const stx1 = Math.floor((swingBox.x + swingBox.w) / TILE);
-        const sty0 = Math.floor(swingBox.y / TILE);
-        const sty1 = Math.floor((swingBox.y + swingBox.h) / TILE);
-        let hitSpike = false;
-        for (let ty = sty0; ty <= sty1 && !hitSpike; ty++) {
-          for (let tx = stx0; tx <= stx1; tx++) {
-            if (this.tomb.tileMap.isSpike(tx, ty)) {
-              hitSpike = true;
-              break;
-            }
-          }
-        }
-        if (hitSpike) {
-          this.player.swingHitIds.add("pogo_spike");
-          this.player.vy = stats.jumpVelocity * 0.92;
-          this.player.airJumpsLeft = stats.extraJumps;
-          this.sound.rockHit();
-          this.particles.burst(this.player.x, this.player.y, PALETTE.gold, 6, 110, 0.25, 2.5);
-        }
-      }
-
-      // Pogo-Pick bounce off swinging bronze pendulum blades
-      if (canPogo && this.tomb?.pendulums) {
-        for (const p of this.tomb.pendulums) {
-          if (p.latched || this.player.swingHitIds.has(`pogo_pend_${p.id}`)) continue;
-          const bBox = {
-            x: p.bladeX - p.bladeRadius,
-            y: p.bladeY - p.bladeRadius,
-            w: p.bladeRadius * 2,
-            h: p.bladeRadius * 2,
-          };
-          if (rectsOverlap(swingBox, bBox)) {
-            this.player.swingHitIds.add(`pogo_pend_${p.id}`);
-            this.player.vy = stats.jumpVelocity * 0.96;
-            this.player.airJumpsLeft = stats.extraJumps;
-            this.sound.rockHit();
-            this.particles.burst(p.bladeX, p.bladeY, PALETTE.gold, 10, 150, 0.3, 3);
-            this.particles.floatText(p.bladeX, p.bladeY - 24, "POGO!", PALETTE.gold);
-          }
         }
       }
 
@@ -2343,80 +2171,35 @@ export class Game {
       const f = this.flares[i];
       f.update(dt, this.tomb.tileMap, (detonated) => {
         this.sound.flarePop();
-        const burstCol =
-          detonated.variant === "eclipse"
-            ? "#a29bfe"
-            : detonated.variant === "brimstone"
-              ? "#ff6b57"
-              : PALETTE.tombAmberBright;
-        this.particles.burst(detonated.x, detonated.y, burstCol, 16, 200, 0.45, 3.5);
-
-        if (detonated.variant === "eclipse") {
-          const hostRoom = this.tomb.rooms.find(
-            (r) =>
-              detonated.x >= r.x * TILE &&
-              detonated.x <= (r.x + r.w) * TILE &&
-              detonated.y >= r.y * TILE &&
-              detonated.y <= (r.y + r.h) * TILE,
-          );
-          for (const s of this.scarabs) {
-            if (!s.alive) continue;
-            const inRoom = hostRoom
-              ? s.cx >= hostRoom.x * TILE &&
-                s.cx <= (hostRoom.x + hostRoom.w) * TILE &&
-                s.cy >= hostRoom.y * TILE &&
-                s.cy <= (hostRoom.y + hostRoom.h) * TILE
-              : Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= 600;
-            if (inRoom) {
-              s.stun(detonated.stunDuration + 0.8);
-              this.particles.floatText(s.x, s.y - s.h - 8, "ECLIPSED!", "#a29bfe");
-            }
+        this.particles.burst(
+          detonated.x,
+          detonated.y,
+          PALETTE.tombAmberBright,
+          16,
+          200,
+          0.45,
+          3.5,
+        );
+        for (const s of this.scarabs) {
+          if (
+            s.alive &&
+            Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius
+          ) {
+            s.stun(detonated.stunDuration);
+            this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
           }
-          for (const st of this.stalkers) {
-            st.stun(detonated.stunDuration + 0.8);
-            this.particles.floatText(st.x, st.y - 58, "STALLED!", "#a29bfe");
-          }
-          this.diveTimer.stall(3.0);
-          this.hud.toast("Eclipse-Breaker! Room stunned & tomb timer stalled 3s!", "good", 2600);
-        } else {
-          for (const s of this.scarabs) {
-            if (
-              s.alive &&
-              Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= detonated.stunRadius
-            ) {
-              s.stun(detonated.stunDuration);
-              if (detonated.variant === "brimstone") {
-                const dir = s.cx >= detonated.x ? 1 : -1;
-                s.vx = dir * 340 * s.knockResist;
-                s.vy = -220 * s.knockResist;
-              }
-              this.particles.floatText(s.x, s.y - s.h - 8, "STUNNED!", PALETTE.tombAmberBright);
-            }
-          }
-          for (const st of this.stalkers) {
-            if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
-              st.stun(detonated.stunDuration + 0.4);
-              this.particles.floatText(st.x, st.y - 58, "STUNNED!", PALETTE.tombAmberBright);
-            }
+        }
+        for (const st of this.stalkers) {
+          if (Math.hypot(st.cx - detonated.x, st.cy - detonated.y) <= detonated.stunRadius) {
+            st.stun(detonated.stunDuration + 0.4);
+            this.particles.floatText(st.x, st.y - 58, "STUNNED!", PALETTE.tombAmberBright);
           }
         }
       });
-      if (f.variant === "sun_track" && !f.dead && f.trailTimer <= 0) {
-        f.trailTimer = 0.08;
-        this.groundTrails.push({
-          kind: "sun",
-          x: f.x,
-          y: f.y,
-          life: 4.5,
-          maxLife: 4.5,
-        });
-      }
       if (f.dead) this.flares.splice(i, 1);
     }
 
     // Grapple hooks
-    const avariceHook = stats.gear.grapple === "avarice_hook";
-    const serpentHook = stats.gear.grapple === "serpent_fang_grapple";
     for (let i = this.grapples.length - 1; i >= 0; i--) {
       const g = this.grapples[i];
       g.update(
@@ -2435,27 +2218,18 @@ export class Game {
             anchorY: ay,
             startY: this.player.cy,
             timer: 0.75,
-            diveKick: serpentHook && g.dirY > 0.45,
+            diveKick: g.dirY > 0.45,
           };
           this.particles.burst(ax, ay, PALETTE.gold, 8, 120, 0.3, 3);
           this._syncHud();
         },
-        (loot) => {
-          if (avariceHook) {
-            if (this._collectPickup(loot, stats)) {
-              const idx = this.pickups.indexOf(loot);
-              if (idx !== -1) this.pickups.splice(idx, 1);
-              g.dead = true;
-              this.particles.floatText(loot.x, loot.y - 26, "AVARICE!", PALETTE.gold);
-            }
-          } else {
-            this.inventory.consumables.grapple = Math.max(
-              0,
-              this.inventory.consumables.grapple - 1,
-            );
-            this.sound.grappleLatch();
-            this.particles.floatText(g.x, g.y - 16, "YANK!", PALETTE.verdigris);
-          }
+        () => {
+          this.inventory.consumables.grapple = Math.max(
+            0,
+            this.inventory.consumables.grapple - 1,
+          );
+          this.sound.grappleLatch();
+          this.particles.floatText(g.x, g.y - 16, "YANK!", PALETTE.verdigris);
           this._syncHud();
         },
       );
@@ -2655,33 +2429,7 @@ export class Game {
         };
         const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
 
-        // Khepri Spring-Straps head stomp
-        if (
-          stats.gear.boots === "khepri_spring_straps" &&
-          this.player.vy > 40 &&
-          this.player.y <= s.y - s.h + 18 &&
-          Math.abs(this.player.x - s.x) < s.w * 0.6 + 10
-        ) {
-          this.player.vy = stats.jumpVelocity * 1.38;
-          this.player.rollCooldownTimer = 0;
-          this.player.rollsLeft = 1 + (stats.extraRolls || 0);
-          const died = s.takeDamage(1, 0, 80);
-          if (died) this._onEnemyKilled(s);
-          else this.sound.enemyHit();
-          this.sound.boostJump();
-          this.particles.floatText(s.x, s.y - s.h - 10, "STOMP!", PALETTE.gold);
-        } else if (
-          stats.gear.boots === "jackal_stride_boots" &&
-          this.player.isRolling() &&
-          !this.player.rollHitIds.has(s.id) &&
-          rectsOverlap(pBox, sBox)
-        ) {
-          // Jackal-Stride Boots roll-through snap
-          this.player.rollHitIds.add(s.id);
-          this.player.x = s.x + this.player.facing * (s.w * 0.5 + 18);
-          this.player.sprintBurstTimer = 1.5;
-          this.particles.burst(this.player.cx, this.player.cy, PALETTE.gold, 8, 130, 0.3, 3);
-        } else if (rectsOverlap(pBox, sBox)) {
+        if (rectsOverlap(pBox, sBox)) {
           const knockDir = this.player.x >= s.x ? 1 : -1;
           if (
             this._damagePlayer(
@@ -3010,31 +2758,6 @@ export class Game {
           this._damagePlayer(1, -this.player.facing * 180, -320, "#c94a38", 5);
           break;
         }
-      }
-    }
-
-    // Drop-Shaft Bandolier (free stun-flare on entering a new room)
-    if (stats.gear.satchel === "drop_shaft_bandolier") {
-      const curRoom = this.tomb.rooms.find(
-        (r) =>
-          this.player.cx >= r.x * TILE &&
-          this.player.cx <= (r.x + r.w) * TILE &&
-          this.player.cy >= r.y * TILE &&
-          this.player.cy <= (r.y + r.h) * TILE,
-      );
-      if (curRoom && !this._visitedRooms.has(curRoom.id)) {
-        this._visitedRooms.add(curRoom.id);
-        this.sound.flareToss();
-        this.flares.push(
-          new Flare(
-            this.player.cx - this.player.facing * 14,
-            this.player.cy,
-            -this.player.facing * 90,
-            -40,
-            stats.flareStunRadius,
-            stats.flareStunDuration,
-          ),
-        );
       }
     }
 
@@ -3761,7 +3484,6 @@ export class Game {
       h: this.player.bottom - this.player.top - 4,
     };
     const viewRect = this.camera.getVisibleWorldRect();
-    let touchedFlame = false;
 
     for (const g of this.tomb.flameGrates) {
       if (g.dormant) {
@@ -3811,20 +3533,11 @@ export class Game {
           h: g.h,
         };
         if (rectsOverlap(pBox, fBox)) {
-          touchedFlame = true;
-          const hasGrace = (stats.flameGraceWindow || 0) > 0 && Math.abs(this.player.vx) > 60;
-          if (!hasGrace || this._flameGraceTimer >= stats.flameGraceWindow) {
-            if (this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7)) {
-              this.sound.burn();
-            }
+          if (this._damagePlayer(1, (this.player.facing || 1) * -140, -320, "#ff6b2b", 7)) {
+            this.sound.burn();
           }
         }
       }
-    }
-    if (touchedFlame) {
-      this._flameGraceTimer = (this._flameGraceTimer || 0) + dt;
-    } else {
-      this._flameGraceTimer = 0;
     }
   }
 
