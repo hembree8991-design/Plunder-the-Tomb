@@ -2515,18 +2515,40 @@ export class Game {
           } else if (ev.type === "spit") {
             this.sound.venomSpit(ev.enemy?.kind, ev.projectileKind);
             const isSolar = ev.projectileKind === "solar_fire";
+            const isIon = ev.projectileKind === "ion_bolt";
             this.projectiles.push({
               x: ev.x,
               y: ev.y,
               vx: ev.vx,
               vy: ev.vy,
-              radius: isSolar ? 7 : 6,
+              radius: isSolar ? 7 : isIon ? 5 : 6,
               life: 2.2,
               damage: ev.enemy.damage,
               kind: ev.projectileKind || "venom",
               animTime: 0,
             });
-            this.particles.burst(ev.x, ev.y, isSolar ? "#ffaa33" : "#7dff4f", 6, 90, 0.22, 2.5);
+            this.particles.burst(
+              ev.x,
+              ev.y,
+              isSolar ? "#ffaa33" : isIon ? PALETTE.hullCyanBright : "#7dff4f",
+              6,
+              90,
+              0.22,
+              2.5,
+            );
+          } else if (ev.type === "blink") {
+            // Blink-Sentinel phase teleport — cyan shimmer at both ends.
+            this.particles.burst(ev.x, ev.y - 20, PALETTE.hullCyan, 14, 190, 0.4, 3);
+            this.particles.burst(
+              ev.enemy.cx,
+              ev.enemy.cy - 24,
+              PALETTE.hullCyanBright,
+              14,
+              190,
+              0.4,
+              3,
+            );
+            this.sound.tilePulse();
           } else if (ev.type === "melee_strike") {
             const en = ev.enemy;
             this.sound.enemySlash(en.kind);
@@ -3183,6 +3205,7 @@ export class Game {
     this._updateFlameGrates(dt);
     this._updatePendulums(dt, stats);
     this._updateStage4Hazards(dt);
+    this._updateStage5Hazards(dt);
     this._updatePlinthGauntlets(dt);
     this._updateRisingTideRooms(dt);
     this._updateLockedTombs(dt, stats);
@@ -3210,7 +3233,7 @@ export class Game {
       }
     }
 
-    // Nearest tomb interactable: Extraction Rope or Sealed Sarcophagus
+    // Nearest tomb interactable: Extraction Rope / Star-Gate Portal or Sealed Sarcophagus
     this._nearestInteractable = null;
     const rope = this.tomb.extractionRope;
     if (
@@ -3222,7 +3245,9 @@ export class Game {
         type: "rope",
         x: rope.x,
         y: rope.bottomY - 40,
-        label: "Climb Extraction Rope (Bank Loot)",
+        label: this.tomb.starGate
+          ? "Enter Star-Gate Portal (Bank Loot)"
+          : "Climb Extraction Rope (Bank Loot)",
       };
     } else {
       for (const lt of this.tomb.lockedTombs || []) {
@@ -3818,6 +3843,105 @@ export class Game {
     this._updateWeepingMasks(dt);
   }
 
+  // --------------------------------------------------------------
+  // Stage 5 — The Uncharted Hull: wall-mounted laser sweeps (crimson
+  // beams that slide along a span and burn on contact) and floor-mounted
+  // grav-flux vents (periodic cyan updrafts that launch the player).
+  // --------------------------------------------------------------
+  _updateStage5Hazards(dt) {
+    for (const laser of this.tomb.laserSweeps || []) {
+      laser.animTimer = (laser.animTimer || 0) + dt;
+      const t = laser.animTimer;
+      // Beam tip slides back and forth across its span.
+      const sweep = 0.5 + 0.5 * Math.sin(laser.phase + t * laser.sweepSpeed);
+      laser.beamX = laser.x + laser.dir * laser.span * sweep;
+
+      if (this.player.dead) continue;
+      const beamMin = Math.min(laser.x, laser.beamX);
+      const beamMax = Math.max(laser.x, laser.beamX);
+      const hitX =
+        this.player.cx > beamMin - 8 && this.player.cx < beamMax + 8;
+      const hitY =
+        this.player.cy > laser.y - 14 && this.player.cy < laser.y + 14;
+      if (hitX && hitY) {
+        const kDir = this.player.cx >= laser.x ? 1 : -1;
+        this._damagePlayer(1, kDir * 300, -280, PALETTE.hullCrimson, 9);
+        this.particles.burst(
+          this.player.cx,
+          this.player.cy,
+          PALETTE.hullCrimson,
+          14,
+          190,
+          0.4,
+          3.5,
+        );
+        this.sound.burn();
+      }
+    }
+
+    for (const vent of this.tomb.gravVents || []) {
+      vent.animTimer = (vent.animTimer || 0) + dt;
+      if (vent.state === "erupting") {
+        vent.timer -= dt;
+        if (vent.timer <= 0) {
+          vent.state = "idle";
+          vent.timer = vent.idleDuration;
+        }
+        // Updraft column: accelerate anything (player only for now) upward.
+        if (!this.player.dead) {
+          const inX = Math.abs(this.player.cx - vent.x) < 30;
+          const inY =
+            this.player.bottom > vent.floorY - 190 &&
+            this.player.bottom < vent.floorY + 10;
+          if (inX && inY) {
+            this.player.vy = Math.max(this.player.vy - 3000 * dt, -380);
+            this.player.onGround = false;
+          }
+        }
+        if (Math.random() < dt * 22) {
+          this.particles.burst(
+            vent.x + (Math.random() - 0.5) * 26,
+            vent.floorY - 10 - Math.random() * 120,
+            PALETTE.hullCyan,
+            2,
+            60,
+            0.5,
+            2.5,
+          );
+        }
+      } else {
+        vent.timer -= dt;
+        if (vent.timer <= 0) {
+          vent.state = "erupting";
+          vent.timer = vent.eruptDuration;
+          this.sound.waveSurge();
+          this.particles.burst(
+            vent.x,
+            vent.floorY - 12,
+            PALETTE.hullCyanBright,
+            12,
+            140,
+            0.45,
+            3,
+          );
+        } else if (vent.timer < 0.6) {
+          // Pre-eruption sputter tell.
+          if (Math.random() < dt * 10) {
+            this.particles.burst(
+              vent.x + (Math.random() - 0.5) * 18,
+              vent.floorY - 6,
+              PALETTE.hullCyan,
+              1,
+              40,
+              0.35,
+              2,
+            );
+          }
+        }
+      }
+    }
+  }
+
   _updateCursePlates(dt) {
     if (!this.tomb?.cursePlates) return;
     for (const plate of this.tomb.cursePlates) {
@@ -4018,13 +4142,15 @@ export class Game {
     this.camera.shake(10, 0.38);
 
     const guardianKind =
-      this.tomb?.level === 4
-        ? "elite_husked_pharaoh"
-        : this.tomb?.level === 3
-          ? "elite_gilded_sphinx"
-          : this.tomb?.level === 2
-            ? "elite_spearcroc"
-            : "elite_anubis";
+      this.tomb?.level === 5
+        ? "elite_aegis_automaton"
+        : this.tomb?.level === 4
+          ? "elite_husked_pharaoh"
+          : this.tomb?.level === 3
+            ? "elite_gilded_sphinx"
+            : this.tomb?.level === 2
+              ? "elite_spearcroc"
+              : "elite_anubis";
     const elite = new Scarab(
       lt.sarcophagus.x,
       lt.sarcophagus.y,

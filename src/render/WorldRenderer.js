@@ -180,7 +180,7 @@ export class WorldRenderer {
     return canvas;
   }
 
-  _renderTileChunk(tomb, cx, cy, isLevel2, isLevel3, isLevel4) {
+  _renderTileChunk(tomb, cx, cy, isLevel2, isLevel3, isLevel4, isLevel5) {
     const map = tomb.tileMap;
     const tx0 = cx * CHUNK_TILES;
     const ty0 = cy * CHUNK_TILES;
@@ -226,7 +226,17 @@ export class WorldRenderer {
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
-          if (isLevel4) {
+          if (isLevel5) {
+            // Alien hull: charcoal slate plating, steel trim
+            g.fillStyle =
+              t === TILES.BEDROCK
+                ? PALETTE.hullSlateDark
+                : h > 0.65
+                  ? PALETTE.hullSlate
+                  : h > 0.28
+                    ? "#242e3b"
+                    : PALETTE.hullBgBrick;
+          } else if (isLevel4) {
             // Obsidian, tarnished gold, lapis & bone
             g.fillStyle =
               t === TILES.BEDROCK
@@ -268,7 +278,9 @@ export class WorldRenderer {
 
           // Top highlight if air is above
           if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            if (isLevel4) {
+            if (isLevel5) {
+              g.fillStyle = t === TILES.BEDROCK ? PALETTE.hullNavy : PALETTE.hullSteel;
+            } else if (isLevel4) {
               g.fillStyle = t === TILES.BEDROCK ? "#4a4266" : "#b09546";
             } else if (isLevel3) {
               g.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
@@ -285,6 +297,11 @@ export class WorldRenderer {
           g.lineWidth = 1.5;
           g.strokeRect(lx + 0.5, ly + 0.5, TILE - 1, TILE - 1);
         } else if (t === TILES.PLATFORM) {
+          if (isLevel5) {
+            // Level 5 platforms are drawn as hull-deck sprite assemblies by
+            // _drawStage5HullPlatforms (chunks stay rock-only for platforms).
+            continue;
+          }
           g.fillStyle = isLevel4
             ? "#26335c"
             : isLevel3
@@ -1602,13 +1619,46 @@ export class WorldRenderer {
     const isLevel2 = tomb.level === 2;
     const isLevel3 = tomb.level === 3;
     const isLevel4 = tomb.level === 4;
+    const isLevel5 = tomb.level === 5;
     // Level 1: reduced-resolution veil-baked backdrop drawn ONCE as a
     // screen-locked cover blit (no tiling/repeating pattern). Levels 2, 3 and
     // 4 keep their repeating, parallax-scrolling backdrop pattern (Level 4's
     // stage4_background.webp is wired ahead of gameplay so the dive renders
     // correctly whenever `playable` is flipped on in levels.json).
     let bgVisible = false;
-    if (isLevel2 || isLevel3 || isLevel4) {
+    if (isLevel5) {
+      // Level 5 has no backdrop texture — paint a procedural alien-hull
+      // backdrop: charcoal void with faint parallax hull strakes & rivet rows.
+      ctx.fillStyle = PALETTE.hullBg;
+      ctx.fillRect(0, 0, camera.viewWidth, camera.viewHeight);
+      const par = 0.35;
+      const offY = -((camera.y * par) % 220);
+      ctx.save();
+      for (let sy = offY - 220; sy < camera.viewHeight + 220; sy += 220) {
+        ctx.fillStyle = PALETTE.hullBgBrick;
+        ctx.fillRect(0, sy, camera.viewWidth, 88);
+        ctx.fillStyle = "rgba(89, 105, 122, 0.18)";
+        ctx.fillRect(0, sy, camera.viewWidth, 3);
+        // Rivet dots along each strake
+        const offX = -((camera.x * par) % 96);
+        ctx.fillStyle = "rgba(143, 163, 184, 0.20)";
+        for (let rx = offX; rx < camera.viewWidth + 96; rx += 96) {
+          ctx.beginPath();
+          ctx.arc(rx + 12, sy + 44, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Occasional cyan machine-light haze strip
+      const hazeY = ((camera.y * par * 0.5) % 640) - 320;
+      const haze = ctx.createLinearGradient(0, hazeY, 0, hazeY + 200);
+      haze.addColorStop(0, "rgba(53, 224, 232, 0)");
+      haze.addColorStop(0.5, "rgba(53, 224, 232, 0.05)");
+      haze.addColorStop(1, "rgba(53, 224, 232, 0)");
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, hazeY, camera.viewWidth, 200);
+      ctx.restore();
+      bgVisible = true;
+    } else if (isLevel2 || isLevel3 || isLevel4) {
       const bgImg = this.atlas?.getTombBgImage(
         isLevel4 ? 4 : isLevel3 ? 3 : 2,
       );
@@ -1672,9 +1722,17 @@ export class WorldRenderer {
           if (map.get(tx, ty) === TILES.EMPTY) {
             const wx = tx * TILE;
             const wy = ty * TILE;
-            ctx.fillStyle = (tx + ty) % 2 === 0 ? "#30373f" : "#2c333a";
+            ctx.fillStyle = isLevel5
+              ? (tx + ty) % 2 === 0
+                ? "#141a23"
+                : "#12171f"
+              : (tx + ty) % 2 === 0
+                ? "#30373f"
+                : "#2c333a";
             ctx.fillRect(wx, wy, TILE, TILE);
-            ctx.strokeStyle = "rgba(255, 232, 185, 0.04)";
+            ctx.strokeStyle = isLevel5
+              ? "rgba(143, 163, 184, 0.05)"
+              : "rgba(255, 232, 185, 0.04)";
             ctx.lineWidth = 1;
             ctx.strokeRect(wx + 0.5, wy + 0.5, TILE - 1, TILE - 1);
           }
@@ -1707,13 +1765,15 @@ export class WorldRenderer {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
         continue;
       }
-      ctx.fillStyle = isLevel4
-        ? "rgba(93, 127, 214, 0.28)"
-        : isLevel3
-          ? "rgba(218, 168, 72, 0.28)"
-          : isLevel2
-            ? "rgba(45, 118, 126, 0.28)"
-            : "rgba(158, 130, 90, 0.25)";
+      ctx.fillStyle = isLevel5
+        ? "rgba(89, 105, 122, 0.28)"
+        : isLevel4
+          ? "rgba(93, 127, 214, 0.28)"
+          : isLevel3
+            ? "rgba(218, 168, 72, 0.28)"
+            : isLevel2
+              ? "rgba(45, 118, 126, 0.28)"
+              : "rgba(158, 130, 90, 0.25)";
       ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
       ctx.strokeStyle = "rgba(30, 22, 16, 0.35)";
       ctx.lineWidth = 2;
@@ -1787,16 +1847,35 @@ export class WorldRenderer {
     this._drawFlameGrates(ctx, tomb, rect, time);
     this._drawPendulums(ctx, tomb, rect, time);
 
-    // Extraction Rope & Sunlight Beam
+    // Stage 5: grav-flux vents (floor), laser sweeps (walls) & hull-deck platforms
+    if (isLevel5) {
+      this._drawGravVents(ctx, tomb, rect, time);
+      this._drawLaserSweeps(ctx, tomb, rect, time);
+      this._drawStage5HullPlatforms(ctx, tomb, rect);
+    }
+
+    // Extraction Rope & Sunlight Beam (Stage 5 swaps the rope for the Star-Gate)
     const rope = tomb.extractionRope;
     if (
       rope &&
+      !(isLevel5 && tomb.starGate) &&
       rope.x >= rect.left - 120 &&
       rope.x <= rect.right + 120 &&
       rope.bottomY >= rect.top - 80 &&
       rope.topY <= rect.bottom + 80
     ) {
       this._drawExtractionRope(ctx, rope, time);
+    }
+    if (isLevel5 && tomb.starGate) {
+      const sg = tomb.starGate;
+      if (
+        sg.x >= rect.left - 200 &&
+        sg.x <= rect.right + 200 &&
+        sg.floorY >= rect.top - 240 &&
+        sg.floorY <= rect.bottom + 240
+      ) {
+        this._drawStarGate(ctx, sg, time);
+      }
     }
 
     // Static tiles via cached 16x16 offscreen chunks
@@ -1820,7 +1899,15 @@ export class WorldRenderer {
         const key = `${cx},${cy}`;
         let entry = this._tileChunkCache.chunks.get(key);
         if (!entry) {
-          entry = this._renderTileChunk(tomb, cx, cy, isLevel2, isLevel3, isLevel4);
+          entry = this._renderTileChunk(
+            tomb,
+            cx,
+            cy,
+            isLevel2,
+            isLevel3,
+            isLevel4,
+            isLevel5,
+          );
           this._tileChunkCache.chunks.set(key, entry);
         }
         if (entry.canvas) {
@@ -1853,7 +1940,20 @@ export class WorldRenderer {
         if (map.get(tx, ty) !== TILES.DOOR_LOCKED) continue;
         const wx = tx * TILE;
         const wy = ty * TILE;
-        if (isLevel4) {
+        if (isLevel5) {
+          // Crimson-locked hull blast door
+          ctx.fillStyle = PALETTE.hullSlateDark;
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.fillStyle = PALETTE.hullSteel;
+          ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+          ctx.fillStyle = PALETTE.hullCrimson;
+          ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+        } else if (isLevel4) {
           ctx.fillStyle = "#16121f";
           ctx.fillRect(wx, wy, TILE, TILE);
           ctx.fillStyle = "#b09546";
@@ -2672,6 +2772,275 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+    }
+  }
+
+  // --------------------------------------------------------------
+  // Stage 5 — The Uncharted Hull rendering helpers
+  // --------------------------------------------------------------
+
+  _stage5PlatformRuns(tomb) {
+    if (
+      this._stage5RunsCache &&
+      this._stage5RunsCache.tomb === tomb
+    ) {
+      return this._stage5RunsCache.runs;
+    }
+    // Horizontal runs of single-tile-tall PLATFORM tiles, computed once per tomb.
+    const map = tomb.tileMap;
+    const runs = [];
+    for (let ty = 0; ty < map.height; ty++) {
+      let tx = 0;
+      while (tx < map.width) {
+        if (!map.isPlatform(tx, ty)) {
+          tx++;
+          continue;
+        }
+        let len = 0;
+        while (tx + len < map.width && map.isPlatform(tx + len, ty)) len++;
+        runs.push({ tx0: tx, ty, len });
+        tx += len;
+      }
+    }
+    this._stage5RunsCache = { tomb, runs };
+    return runs;
+  }
+
+  _drawStage5HullPlatforms(ctx, tomb, rect) {
+    const runs = this._stage5PlatformRuns(tomb);
+    for (const run of runs) {
+      const wx = run.tx0 * TILE;
+      const wy = run.ty * TILE;
+      const runW = run.len * TILE;
+      if (wx + runW < rect.left - 160 || wx > rect.right + 160) continue;
+      if (wy < rect.top - 220 || wy > rect.bottom + 220) continue;
+
+      const atlas = this.atlas;
+      const stepImg = atlas?.getImage("hull_step_platform");
+      const deckL = atlas?.getImage("hull_deck_left");
+      const deckM = atlas?.getImage("hull_deck_mid");
+      const deckR = atlas?.getImage("hull_deck_right");
+      const blockL = atlas?.getImage("hull_block_left");
+      const blockM = atlas?.getImage("hull_block_mid");
+      const blockR = atlas?.getImage("hull_block_right");
+
+      if (run.len === 1 && stepImg) {
+        // Single step platform — slight overhang, art top-aligned to the tile.
+        const dw = TILE + 24;
+        const dh = (stepImg.height / stepImg.width) * dw;
+        ctx.drawImage(stepImg, wx + TILE / 2 - dw / 2, wy, dw, dh);
+        continue;
+      }
+
+      const useBlocks = run.len >= 12 && blockL && blockM && blockR;
+      const kitL = useBlocks ? blockL : deckL;
+      const kitM = useBlocks ? blockM : deckM;
+      const kitR = useBlocks ? blockR : deckR;
+      if (kitL && kitM && kitR) {
+        // Uniform-scale the left/mid/right kit so the assembly spans exactly
+        // the run width; art top (walkable surface) aligns with the tile top.
+        const kitW = kitL.width * 2 + kitM.width;
+        const s = Math.max(runW / kitW, 0.05);
+        const capW = kitL.width * s;
+        const capH = kitL.height * s;
+        const midH = kitM.height * s;
+        const midW = Math.max(1, runW - capW * 2);
+        // Slight overhang so caps bleed past the run edges like hull plating.
+        const ox = wx - 4;
+        ctx.drawImage(kitL, ox, wy - 2, capW, capH);
+        ctx.drawImage(kitM, ox + capW, wy - 2, midW, midH);
+        ctx.drawImage(kitR, ox + capW + midW, wy - 2, capW, capH);
+        continue;
+      }
+
+      // Fallback while hull platform art loads: plain hull-plank fill.
+      ctx.fillStyle = PALETTE.hullPlatform;
+      ctx.fillRect(wx, wy, runW, 10);
+      ctx.fillStyle = PALETTE.hullTrim;
+      ctx.fillRect(wx + 2, wy + 2, runW - 4, 3);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(wx + 0.5, wy + 0.5, runW - 1, 10);
+    }
+  }
+
+  _drawLaserSweeps(ctx, tomb, rect, time) {
+    for (const laser of tomb.laserSweeps || []) {
+      if (
+        laser.x < rect.left - 400 ||
+        laser.x > rect.right + 400 ||
+        laser.y < rect.top - 200 ||
+        laser.y > rect.bottom + 200
+      ) {
+        continue;
+      }
+      const beamX = laser.beamX ?? laser.x;
+
+      // Crimson beam: soft glow, core line, bright travelling tip.
+      ctx.save();
+      ctx.lineCap = "round";
+      const pulse = 0.8 + 0.2 * Math.sin(time * 16 + laser.phase);
+      ctx.globalAlpha = 0.30 * pulse;
+      ctx.strokeStyle = PALETTE.hullCrimson;
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.moveTo(laser.x, laser.y);
+      ctx.lineTo(beamX, laser.y);
+      ctx.stroke();
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(laser.x, laser.y);
+      ctx.lineTo(beamX, laser.y);
+      ctx.stroke();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = "#ffd7db";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(laser.x, laser.y);
+      ctx.lineTo(beamX, laser.y);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.hullCrimsonBright || "#ff8896";
+      ctx.beginPath();
+      ctx.arc(beamX, laser.y, 5 + pulse * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Emitter housing on the wall tile.
+      if (this.atlas?.isSheetReady("laser_sweep")) {
+        // 352×128 cell — draw small (h≈26 ⇒ w≈71) at the mount point.
+        this.atlas.drawAnim(
+          ctx,
+          "laser_sweep",
+          "idle",
+          time,
+          laser.x,
+          laser.y + 13,
+          26,
+          laser.dir < 0,
+        );
+      } else {
+        ctx.fillStyle = PALETTE.hullSlateDark;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.fillRect(laser.x - 12, laser.y - 12, 24, 24);
+        ctx.strokeRect(laser.x - 12, laser.y - 12, 24, 24);
+        ctx.fillStyle = PALETTE.hullCrimson;
+        ctx.beginPath();
+        ctx.arc(laser.x + laser.dir * 6, laser.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawGravVents(ctx, tomb, rect, time) {
+    for (const vent of tomb.gravVents || []) {
+      if (
+        vent.x < rect.left - 160 ||
+        vent.x > rect.right + 160 ||
+        vent.floorY < rect.top - 260 ||
+        vent.floorY > rect.bottom + 120
+      ) {
+        continue;
+      }
+      const erupting = vent.state === "erupting";
+
+      if (this.atlas?.isSheetReady("grav_flux_vent")) {
+        // 224×320 cell (tall) — bottom-anchored at the floor, h≈120.
+        this.atlas.drawAnim(
+          ctx,
+          "grav_flux_vent",
+          erupting ? "erupt" : "idle",
+          vent.animTimer || time,
+          vent.x,
+          vent.floorY + 4,
+          120,
+          false,
+        );
+      } else {
+        // Fallback: cyan grille flush with the floor.
+        ctx.fillStyle = PALETTE.hullSlateDark;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.fillRect(vent.x - 22, vent.floorY - 8, 44, 8);
+        ctx.strokeRect(vent.x - 22, vent.floorY - 8, 44, 8);
+        ctx.fillStyle = PALETTE.hullCyan;
+        ctx.fillRect(vent.x - 16, vent.floorY - 6, 32, 2);
+      }
+
+      if (erupting) {
+        // Rising cyan flux column.
+        const colH = 190;
+        const grad = ctx.createLinearGradient(0, vent.floorY, 0, vent.floorY - colH);
+        grad.addColorStop(0, "rgba(53, 224, 232, 0.34)");
+        grad.addColorStop(1, "rgba(53, 224, 232, 0)");
+        ctx.fillStyle = grad;
+        const wob = Math.sin(time * 9 + vent.x) * 4;
+        ctx.fillRect(vent.x - 26 + wob, vent.floorY - colH, 52, colH);
+      } else if ((vent.timer ?? 9) < 0.6) {
+        // Pre-eruption sputter tell.
+        const flick = 0.25 + 0.2 * Math.sin(time * 30);
+        ctx.fillStyle = `rgba(53, 224, 232, ${flick.toFixed(2)})`;
+        ctx.fillRect(vent.x - 14, vent.floorY - 10, 28, 6);
+      }
+    }
+  }
+
+  _drawStarGate(ctx, sg, time) {
+    // Soft cyan halo behind the gate.
+    const halo = ctx.createRadialGradient(
+      sg.x,
+      sg.floorY - 80,
+      10,
+      sg.x,
+      sg.floorY - 80,
+      130,
+    );
+    const pulse = 0.30 + 0.10 * Math.sin(time * 2.4);
+    halo.addColorStop(0, `rgba(53, 224, 232, ${pulse.toFixed(2)})`);
+    halo.addColorStop(1, "rgba(53, 224, 232, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(sg.x - 140, sg.floorY - 220, 280, 240);
+
+    if (this.atlas?.isSheetReady("star_gate_portal")) {
+      // 320×384 cell — bottom-anchored at the floor, h≈190.
+      this.atlas.drawAnim(
+        ctx,
+        "star_gate_portal",
+        "idle",
+        time,
+        sg.x,
+        sg.floorY + 4,
+        190,
+        false,
+      );
+    } else {
+      // Fallback: cyan ring portal.
+      ctx.strokeStyle = PALETTE.hullCyan;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.ellipse(sg.x, sg.floorY - 80, 52, 78, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.hullCyanBright;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(sg.x, sg.floorY - 80, 44, 68, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Orbiting spark motes.
+    ctx.fillStyle = PALETTE.hullCyanBright;
+    for (let i = 0; i < 5; i++) {
+      const a = time * 1.6 + (i * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.arc(
+        sg.x + Math.cos(a) * 58,
+        sg.floorY - 80 + Math.sin(a) * 84,
+        2.5,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
     }
   }
 

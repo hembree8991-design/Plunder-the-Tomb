@@ -1,0 +1,51 @@
+{
+  "name": "grav_mine",
+  "cellW": 160,
+  "cellH": 160,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 960,
+  "sheetH": 320,
+  "anchorX": 80,
+  "anchorY": 156,
+  "bodyHeight": 135.64,
+  "clips": {
+    "dormant": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "detonate": {
+      "start": 6,
+      "count": 6,
+      "fps": 9,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 9,
+      "loop": "once"
+    }
+  }
+}

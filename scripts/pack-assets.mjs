@@ -2845,6 +2845,7 @@ async function main() {
   const onlyStage2 = process.argv.includes("--only-stage2");
   const onlyStage3 = process.argv.includes("--stage3");
   const onlyStage4 = process.argv.includes("--only-stage4") || process.argv.includes("--stage4");
+  const onlyStage5 = process.argv.includes("--only-stage5") || process.argv.includes("--stage5");
   const onlyWeapons = process.argv.includes("--only-weapons");
   const onlyCurseChase =
     process.argv.includes("--only-cursechase") || process.argv.includes("--cursechase");
@@ -3183,6 +3184,276 @@ async function main() {
         });
       }
     }
+    console.table(
+      outputs.map((o) => ({
+        name: o.rel,
+        info: o.info,
+        kb: Math.round(o.bytes / 1024),
+      })),
+    );
+    return;
+  }
+
+  if (onlyStage5) {
+    // Level 5: The Uncharted Hull — raw green-screen sheets live in
+    // input/stage5/ (gitignored). Enemy/hazard sheets are 6-column grids:
+    // row 0 = locomotion/dormant loop, row 1 = attack/active sequence.
+    // Weld-Skitter is 3 rows (run / torch-charge / standalone arc sparks),
+    // Gate-Arbiter is 3 rows (idle / split-wing punish / rift-spear),
+    // the VFX sheet is 4 cols x 5 rows, and the props + hull platform
+    // sheets are combined sheets sliced into individual cutouts.
+    console.log("Packing Level 5 (Uncharted Hull) sprite sheets...");
+    const sheets = [
+      { name: "weld_skitter", file: "weld_skitter.jpeg", gridRows: 3, cellW: 224, cellH: 144,
+        // Content rows are NOT aligned to equal 504px thirds (measured via
+        // occupancy scan): run 476-704, torch-charge 888-1152, sparks
+        // 1256-1462. Explicit bands keep sprites from straddling cell cuts.
+        rowBands: [
+          { top: 456, height: 268 },
+          { top: 868, height: 304 },
+          { top: 1236, height: 246 },
+        ],
+        clips: {
+          run: { start: 0, count: 6, fps: 12, loop: "loop" },
+          charge: { start: 6, count: 6, fps: 9, loop: "once" },
+          sparks: { start: 12, count: 6, fps: 10, loop: "loop" },
+          // Engine-state aliases (Scarab behavior machine uses walk/attack)
+          walk: { start: 0, count: 6, fps: 12, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 12, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 8, loop: "loop" },
+          attack: { start: 6, count: 6, fps: 9, loop: "once" },
+          telegraph: { start: 6, count: 6, fps: 12, loop: "once" },
+          death: { start: 6, count: 6, fps: 4, loop: "once" } } },
+      { name: "optic_orb", file: "optic_orb.jpeg", cellW: 176, cellH: 176, clips: {
+          hover: { start: 0, count: 6, fps: 6, loop: "loop" },
+          fire: { start: 6, count: 6, fps: 10, loop: "once" },
+          // Engine-state aliases (aerial sniper hovers then locks & fires)
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 6, loop: "loop" },
+          telegraph: { start: 6, count: 6, fps: 12, loop: "once" },
+          attack: { start: 6, count: 6, fps: 10, loop: "once" } } },
+      { name: "aegis_automaton", file: "aegis_automaton.jpeg", cellW: 176, cellH: 224, clips: {
+          march: { start: 0, count: 6, fps: 6, loop: "loop" },
+          brace: { start: 6, count: 6, fps: 7, loop: "once" },
+          // Engine-state aliases (slow marcher, shield brace/shove)
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 6, loop: "loop" },
+          telegraph: { start: 6, count: 6, fps: 12, loop: "once" },
+          attack: { start: 6, count: 6, fps: 7, loop: "once" },
+          death: { start: 6, count: 6, fps: 4, loop: "once" } } },
+      { name: "grav_mine", file: "grav_mine.jpeg", cellW: 160, cellH: 160, clips: {
+          dormant: { start: 0, count: 6, fps: 6, loop: "loop" },
+          detonate: { start: 6, count: 6, fps: 9, loop: "once" },
+          // Engine-state aliases (aerial proximity mine)
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 6, loop: "loop" },
+          attack: { start: 6, count: 6, fps: 9, loop: "once" } } },
+      { name: "rail_cutter", file: "rail_cutter.jpeg", cellW: 176, cellH: 176, clips: {
+          glide: { start: 0, count: 6, fps: 8, loop: "loop" },
+          ignite: { start: 6, count: 6, fps: 10, loop: "once" },
+          // Engine-state aliases (ceiling sweeper glides, then ignites)
+          walk: { start: 0, count: 6, fps: 8, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 8, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 8, loop: "loop" },
+          telegraph: { start: 6, count: 6, fps: 12, loop: "once" },
+          attack: { start: 6, count: 6, fps: 10, loop: "once" } } },
+      { name: "blink_sentinel", file: "blink_sentinel.jpeg", cellW: 176, cellH: 224, clips: {
+          phase: { start: 0, count: 6, fps: 8, loop: "loop" },
+          swipe: { start: 6, count: 6, fps: 11, loop: "once" },
+          // Engine-state aliases (phase-blink duelist)
+          walk: { start: 0, count: 6, fps: 8, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 8, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 8, loop: "loop" },
+          telegraph: { start: 0, count: 6, fps: 10, loop: "once" },
+          pounce: { start: 6, count: 6, fps: 11, loop: "once" },
+          attack: { start: 6, count: 6, fps: 11, loop: "once" } } },
+      { name: "pulse_pylon", file: "pulse_pylon.jpeg", gridRows: 1, cellW: 176, cellH: 224, clips: {
+          // Single row of 6: dormant → charge glow → full charge → shock-ring
+          // release → settle → idle. Frames 0-2 build the charge, 3-5 slam.
+          idle: { start: 0, count: 1, fps: 1, loop: "loop" },
+          charge: { start: 0, count: 3, fps: 4, loop: "once" },
+          slam: { start: 3, count: 3, fps: 8, loop: "once" },
+          // Engine-state aliases (planted turret: dormant → shock slam)
+          walk: { start: 0, count: 1, fps: 1, loop: "loop" },
+          wake: { start: 0, count: 3, fps: 4, loop: "once" },
+          telegraph: { start: 0, count: 3, fps: 5, loop: "once" },
+          attack: { start: 3, count: 3, fps: 8, loop: "once" } } },
+      { name: "gate_arbiter", file: "gate_arbiter.jpeg", gridRows: 3, cellW: 224, cellH: 224, clips: {
+          idle: { start: 0, count: 6, fps: 5, loop: "loop" },
+          punish: { start: 6, count: 6, fps: 8, loop: "once" },
+          spear: { start: 12, count: 6, fps: 7, loop: "once" },
+          // Engine-state aliases
+          walk: { start: 0, count: 6, fps: 5, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 5, loop: "loop" },
+          attack: { start: 12, count: 6, fps: 7, loop: "once" },
+          death: { start: 0, count: 6, fps: 3, loop: "once" } } },
+      { name: "laser_sweep", file: "laser_sweep.jpeg", gridRows: 1, cellW: 352, cellH: 128, clips: {
+          sweep: { start: 0, count: 6, fps: 10, loop: "loop" },
+          // Engine-state aliases (wall-mounted containment beam)
+          idle: { start: 0, count: 1, fps: 1, loop: "loop" },
+          attack: { start: 0, count: 6, fps: 10, loop: "loop" } } },
+      { name: "grav_flux_vent", file: "grav_flux_vent.jpeg", gridRows: 1, cellW: 224, cellH: 320, clips: {
+          erupt: { start: 0, count: 6, fps: 10, loop: "loop" },
+          // Engine-state aliases (floor updraft vent)
+          idle: { start: 0, count: 1, fps: 1, loop: "loop" },
+          attack: { start: 0, count: 6, fps: 10, loop: "loop" } } },
+      { name: "star_gate_portal", file: "star_gate_portal.jpeg", gridRows: 2, cellW: 320, cellH: 384, clips: {
+          activate: { start: 0, count: 6, fps: 6, loop: "once" },
+          vortex: { start: 6, count: 6, fps: 8, loop: "loop" },
+          // Engine-state alias (active portal spins the vortex loop)
+          idle: { start: 6, count: 6, fps: 8, loop: "loop" } } },
+      { name: "stage5_vfx", file: "stage5_vfx_sheet.jpeg", gridCols: 4, gridRows: 5, cellW: 256, cellH: 192, clips: {
+          beam: { start: 0, count: 4, fps: 12, loop: "loop" },
+          bolt: { start: 4, count: 4, fps: 14, loop: "loop" },
+          slash: { start: 8, count: 4, fps: 12, loop: "once" },
+          slag: { start: 12, count: 4, fps: 10, loop: "once" },
+          lance: { start: 16, count: 4, fps: 10, loop: "loop" },
+          // Engine-state aliases (projectile sheets use beam/bolt/lance)
+          walk: { start: 0, count: 4, fps: 12, loop: "loop" },
+          idle: { start: 0, count: 4, fps: 12, loop: "loop" },
+          attack: { start: 4, count: 4, fps: 14, loop: "loop" } } },
+    ];
+    for (const s of sheets) {
+      const srcPath = path.join(ROOT, "input/stage5", s.file);
+      if (!fs.existsSync(srcPath)) {
+        console.warn(`Skipping ${s.name}: missing ${srcPath}`);
+        continue;
+      }
+      console.log(`Packing ${s.name} sprite sheet...`);
+      const res = await packStage2GridSheet({
+        name: s.name,
+        srcPath,
+        gridCols: s.gridCols || 6,
+        gridRows: s.gridRows || 2,
+        maxRows: s.gridRows || 2,
+        rowBands: s.rowBands || null,
+        cellW: s.cellW,
+        cellH: s.cellH,
+        refFrame: 0,
+        dropSmallFragments: true,
+        clips: s.clips,
+      });
+      outputs.push({
+        rel: `public/assets/sprites/${s.name}.webp`,
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+
+    // Stage 5 prop sheet (input/stage5/stage5_props_sheet.jpeg, 2688x1512):
+    // 3 rows — row 0: 5 floor props (~538px columns), row 1: 4 wall props,
+    // row 2: 4 ceiling props (672px columns). Components are assigned by
+    // centroid, so slight bleed across the nominal grid never cuts a prop.
+    const stage5PropSheet = path.join(ROOT, "input/stage5/stage5_props_sheet.jpeg");
+    if (!fs.existsSync(stage5PropSheet)) {
+      console.warn(`Skipping Stage 5 props: missing ${stage5PropSheet}`);
+    } else {
+      const rowH = 504;
+      const row0ColX = [0, 538, 1075, 1613, 2150];
+      const row0ColW = [538, 537, 538, 537, 538];
+      const rowHalfColX = [0, 672, 1344, 2016];
+      const rowHalfColW = 672;
+      // [left, top, width, outName, maxDim]
+      const stage5Props = [
+        // Row 0 — floor props
+        [row0ColX[0], 0, row0ColW[0], "props/prop_s5_supply_crate.webp", 320],
+        [row0ColX[1], 0, row0ColW[1], "props/prop_s5_nav_console.webp", 280],
+        [row0ColX[2], 0, row0ColW[2], "props/prop_s5_incubator_pod.webp", 300],
+        [row0ColX[3], 0, row0ColW[3], "props/prop_s5_pipe_bundle.webp", 320],
+        [row0ColX[4], 0, row0ColW[4], "props/prop_s5_workbench.webp", 320],
+        // Row 1 — wall props
+        [rowHalfColX[0], rowH, rowHalfColW, "props/prop_s5_hatch_round.webp", 300],
+        [rowHalfColX[1], rowH, rowHalfColW, "props/prop_s5_piston_actuator.webp", 280],
+        [rowHalfColX[2], rowH, rowHalfColW, "props/prop_s5_claw_arm.webp", 260],
+        [rowHalfColX[3], rowH, rowHalfColW, "props/prop_s5_signal_strip.webp", 300],
+        // Row 2 — ceiling props
+        [rowHalfColX[0], rowH * 2, rowHalfColW, "props/prop_s5_ceiling_rail.webp", 320],
+        [rowHalfColX[1], rowH * 2, rowHalfColW, "props/prop_s5_arch_truss.webp", 340],
+        [rowHalfColX[2], rowH * 2, rowHalfColW, "props/prop_s5_cable_bundle.webp", 300],
+        [rowHalfColX[3], rowH * 2, rowHalfColW, "props/prop_s5_ceiling_light.webp", 320],
+      ];
+      const sliceResults = await sliceGreenScreenSheet({
+        srcRelPath: path.join("input/stage5", "stage5_props_sheet.jpeg"),
+        cells: stage5Props.map(([left, top, width, outRelPath, maxDim]) => ({
+          left,
+          top,
+          width,
+          height: rowH,
+          outRelPath,
+          maxDim,
+        })),
+      });
+      for (let i = 0; i < sliceResults.length; i++) {
+        const res = sliceResults[i];
+        if (!res) continue;
+        outputs.push({
+          rel: `public/assets/sprites/${stage5Props[i][3]}`,
+          info: `${res.width}x${res.height}`,
+          bytes: res.bytes,
+        });
+      }
+    }
+
+    // Hull platform art (replaces stone-block platforms in Stage 5):
+    // stacked sheet = chunky crate-style hull blocks (2 rows x 4 cols of
+    // 672x756 cells: left cap / tileable middle / right cap / corner cube,
+    // then thin deck sections / left / middle / right / step platform).
+    // deck sheet = 4 isolated flat-ended strips in loose 2x2 quadrants.
+    const platformSheets = [
+      {
+        src: "input/stage5/stage5_platforms_stacked.jpeg",
+        cells: [
+          [0, 0, 672, 756, "platforms/hull_block_left.webp", 720],
+          [672, 0, 672, 756, "platforms/hull_block_mid.webp", 720],
+          [1344, 0, 672, 756, "platforms/hull_block_right.webp", 720],
+          [2016, 0, 672, 756, "platforms/hull_block_corner.webp", 720],
+          [0, 756, 672, 756, "platforms/hull_deck_left.webp", 720],
+          [672, 756, 672, 756, "platforms/hull_deck_mid.webp", 720],
+          [1344, 756, 672, 756, "platforms/hull_deck_right.webp", 720],
+          [2016, 756, 672, 756, "platforms/hull_step_platform.webp", 720],
+        ],
+      },
+      {
+        src: "input/stage5/stage5_platforms_deck.jpeg",
+        cells: [
+          [0, 0, 1360, 765, "platforms/hull_strip_thick.webp", 800],
+          [1360, 0, 1360, 765, "platforms/hull_strip_under.webp", 800],
+          [0, 765, 1360, 765, "platforms/hull_strip_thin.webp", 800],
+          [1360, 765, 1360, 765, "platforms/hull_strip_support.webp", 800],
+        ],
+      },
+    ];
+    for (const sheet of platformSheets) {
+      const srcPath = path.join(ROOT, sheet.src);
+      if (!fs.existsSync(srcPath)) {
+        console.warn(`Skipping platform sheet: missing ${srcPath}`);
+        continue;
+      }
+      const results = await sliceGreenScreenSheet({
+        srcRelPath: sheet.src,
+        cells: sheet.cells.map(([left, top, width, height, outRelPath, maxDim]) => ({
+          left,
+          top,
+          width,
+          height,
+          outRelPath,
+          maxDim,
+        })),
+      });
+      for (let i = 0; i < results.length; i++) {
+        const res = results[i];
+        if (!res) continue;
+        outputs.push({
+          rel: `public/assets/sprites/${sheet.cells[i][4]}`,
+          info: `${res.width}x${res.height}`,
+          bytes: res.bytes,
+        });
+      }
+    }
+
     console.table(
       outputs.map((o) => ({
         name: o.rel,

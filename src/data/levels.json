@@ -88,6 +88,27 @@
         "tombWindow": 1.3,
         "summary": "8 descent floors, curse trigger plates that wake Stalkers, detonating vessel plinths, weeping-mask effigies firing spirit crescents, Three-Plinth Gauntlet, Husked Pharaohs, Crowned Wraiths, Crown-Amalgam pouncers, Split-Mask Cantors & Ossuary Wheels; 5-glyph trials"
       }
+    },
+    {
+      "id": "uncharted_hull",
+      "index": 5,
+      "name": "Level 5: The Uncharted Hull",
+      "curseChance": 0.3,
+      "playable": true,
+      "requiredStationId": null,
+      "requiredStationName": null,
+      "unlockGold": 2400,
+      "description": "A colossal buried alien starship, humming on standby power. 30% curse risk on eligible relics.",
+      "plannedTheme": "Clinical alien engineering: charcoal slate, steel navy, hard cyan light & crimson locks; hull-deck platforms, laser sweeps & grav-flux vents",
+      "tileConfig": {
+        "maxArrowTraps": 0,
+        "maxLaserSweeps": 6,
+        "maxGravVents": 12,
+        "puzzleLength": 5,
+        "tombSteps": 5,
+        "tombWindow": 1.25,
+        "summary": "9 descent floors, wall-mounted containment laser sweeps, stackable grav-flux vents, Weld-Skitters, Optic Orbs, Aegis Automatons, Grav-Mines, Rail-Cutters, Blink-Sentinels & Pulse-Pylons; Star-Gate Portal extraction; 5-glyph trials"
+      }
     }
   ]
 }

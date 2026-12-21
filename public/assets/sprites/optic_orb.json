@@ -1,0 +1,57 @@
+{
+  "name": "optic_orb",
+  "cellW": 176,
+  "cellH": 176,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 352,
+  "anchorX": 88,
+  "anchorY": 172,
+  "bodyHeight": 153.06,
+  "clips": {
+    "hover": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "fire": {
+      "start": 6,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "telegraph": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    }
+  }
+}

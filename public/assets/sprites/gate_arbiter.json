@@ -1,0 +1,57 @@
+{
+  "name": "gate_arbiter",
+  "cellW": 224,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 3,
+  "frameCount": 18,
+  "sheetW": 1344,
+  "sheetH": 672,
+  "anchorX": 112,
+  "anchorY": 220,
+  "bodyHeight": 204.83,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 5,
+      "loop": "loop"
+    },
+    "punish": {
+      "start": 6,
+      "count": 6,
+      "fps": 8,
+      "loop": "once"
+    },
+    "spear": {
+      "start": 12,
+      "count": 6,
+      "fps": 7,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 5,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 5,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 12,
+      "count": 6,
+      "fps": 7,
+      "loop": "once"
+    },
+    "death": {
+      "start": 0,
+      "count": 6,
+      "fps": 3,
+      "loop": "once"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "stage5_vfx",
+  "cellW": 256,
+  "cellH": 192,
+  "cols": 4,
+  "rows": 5,
+  "frameCount": 20,
+  "sheetW": 1024,
+  "sheetH": 960,
+  "anchorX": 128,
+  "anchorY": 188,
+  "bodyHeight": 43.01,
+  "clips": {
+    "beam": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "bolt": {
+      "start": 4,
+      "count": 4,
+      "fps": 14,
+      "loop": "loop"
+    },
+    "slash": {
+      "start": 8,
+      "count": 4,
+      "fps": 12,
+      "loop": "once"
+    },
+    "slag": {
+      "start": 12,
+      "count": 4,
+      "fps": 10,
+      "loop": "once"
+    },
+    "lance": {
+      "start": 16,
+      "count": 4,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "walk": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 4,
+      "fps": 12,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 4,
+      "count": 4,
+      "fps": 14,
+      "loop": "loop"
+    }
+  }
+}

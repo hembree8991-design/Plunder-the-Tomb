@@ -41,6 +41,23 @@ export const PALETTE = {
   curseViolet: "#8e44ad",
   curseEmerald: "#2ecc71",
 
+  // Stage 5: The Uncharted Hull (buried alien starship — charcoal slate, steel navy,
+  // hard-cyan machinery light, crimson locks; kept dark & low-contrast so bright
+  // cyan vents / crimson lasers pop in front of it)
+  hullBg: "#10141b",
+  hullBgBrick: "#181f29",
+  hullSlate: "#2b3542",
+  hullSlateDark: "#1a212b",
+  hullSteel: "#59697a",
+  hullNavy: "#232e3c",
+  hullPlatform: "#39465a",
+  hullPlatformDark: "#242e3b",
+  hullTrim: "#8fa3b8",
+  hullCyan: "#35e0e8",
+  hullCyanBright: "#aef6fa",
+  hullCrimson: "#e8394a",
+  hullAmber: "#d9a441",
+
   // Surface / Compound / Town (warm sun-bleached sandstone, mahogany, crimson velvet, moody teal skies)
   skyTealDeep: "#2c6b74",
   skyTealMid: "#6fa3a0",

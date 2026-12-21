@@ -1,0 +1,57 @@
+{
+  "name": "pulse_pylon",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1056,
+  "sheetH": 224,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 170.82,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "charge": {
+      "start": 0,
+      "count": 3,
+      "fps": 4,
+      "loop": "once"
+    },
+    "slam": {
+      "start": 3,
+      "count": 3,
+      "fps": 8,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 3,
+      "fps": 4,
+      "loop": "once"
+    },
+    "telegraph": {
+      "start": 0,
+      "count": 3,
+      "fps": 5,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 3,
+      "count": 3,
+      "fps": 8,
+      "loop": "once"
+    }
+  }
+}

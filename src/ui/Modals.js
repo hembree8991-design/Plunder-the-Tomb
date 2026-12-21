@@ -55,6 +55,10 @@ const COMPENDIUM_BESTIARY_GROUPS = [
     label: "Level 4 — The Hollowed Court",
     kinds: ["husked_pharaoh", "crowned_wraith", "crown_amalgam", "split_mask_cantor", "ossuary_wheel", "weeping_stele", "elite_husked_pharaoh"],
   },
+  {
+    label: "Level 5 — The Uncharted Hull",
+    kinds: ["weld_skitter", "optic_orb", "aegis_automaton", "grav_mine", "rail_cutter", "blink_sentinel", "pulse_pylon", "elite_aegis_automaton", "gate_arbiter"],
+  },
 ];
 
 const COMPENDIUM_BESTIARY = {
@@ -158,6 +162,42 @@ const COMPENDIUM_BESTIARY = {
     name: "Elite Husked Pharaoh",
     blurb: "A 42-HP elite hollow king guarding Level 4's Elite Rooms. Bring full Shell Loops — its blows hit for 3.",
   },
+  weld_skitter: {
+    name: "Weld-Skitter",
+    blurb: "A maintenance husk that sprints along deck plating and pounces with a crack of arc sparks. Fast but frail — kill it at range or dodge the leap.",
+  },
+  optic_orb: {
+    name: "Optic Orb",
+    blurb: "A hovering sniper drone that holds high altitude and rains ion bolts down on you. It backs off when crowded — rush it or strafe its shots.",
+  },
+  aegis_automaton: {
+    name: "Aegis Automaton",
+    blurb: "A slow tomb-guardian construct with near-total knockback resist. Its telegraphed swings hit for 2 — stun it, then punish the recovery.",
+  },
+  grav_mine: {
+    name: "Grav-Mine",
+    blurb: "A dormant tether-mine that detonates on attack and on death (86px blast). Kill it from outside the ring — never with a point-blank finisher.",
+  },
+  rail_cutter: {
+    name: "Rail-Cutter",
+    blurb: "A ceiling-mounted cutter that rides the rafters, then dive-slashes you and climbs back up. Sidestep the dive and strike while it hangs low.",
+  },
+  blink_sentinel: {
+    name: "Blink-Sentinel",
+    blurb: "A phase-shifting duelist that blinks to your flank every couple of seconds. Track its cyan shimmer — the teleport always lands with an attack follow-up.",
+  },
+  pulse_pylon: {
+    name: "Pulse-Pylon",
+    blurb: "A dormant hull turret that wakes when you enter its sightline and slams ion volleys across the deck. Take it out before it charges — or use cover.",
+  },
+  elite_aegis_automaton: {
+    name: "Elite Aegis Automaton",
+    blurb: "A 46-HP elite guardian construct sealing Level 5's Locked Tombs. Hits for 3 with heavy knockback — full Shell Loops recommended.",
+  },
+  gate_arbiter: {
+    name: "Gate-Arbiter",
+    blurb: "The buried ship's arbiter, warden of the Star-Gates. (Not yet encountered — the hull's deepest systems still sleep.)",
+  },
 };
 
 const COMPENDIUM_STALKER = {
@@ -215,6 +255,18 @@ const COMPENDIUM_HAZARDS = [
     name: "Weeping Mask Effigies",
     stage: "Level 4",
     text: "Masked effigies mounted on the court walls, weeping violet tears. When you enter their sightline they loose a spirit crescent that tracks your position. Break line of sight or roll through the crescent.",
+  },
+  {
+    icon: "🔦",
+    name: "Laser Sweeps",
+    stage: "Level 5",
+    text: "Wall-mounted emitters sweeping crimson beams across the hull corridors. The beam tip slides back and forth — time your crossing between sweeps, or drop to a lower deck.",
+  },
+  {
+    icon: "🌀",
+    name: "Grav-Flux Vents",
+    stage: "Level 5",
+    text: "Floor vents that sputter cyan before erupting into an updraft column. Ride them to reach high decks — or don't get caught standing on one when it fires.",
   },
   {
     icon: "🪦",

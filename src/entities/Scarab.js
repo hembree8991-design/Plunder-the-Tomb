@@ -593,6 +593,246 @@ export const ENEMY_DEFS = {
     ranged: false,
     deathDuration: 1.3,
   },
+
+  // --------------------------------------------------------------
+  // Level 5 — The Uncharted Hull (alien starship). Sheets packed by
+  // `npm run pack-stage5`; animation names verified against the packed
+  // JSON manifests (walk/idle/attack/telegraph/pounce/death/wake plus
+  // per-sheet specials like hover/glide/dormant/charge).
+  // --------------------------------------------------------------
+  weld_skitter: {
+    sheet: "weld_skitter",
+    w: 34,
+    h: 24,
+    drawH: 36,
+    hp: 6,
+    patrolSpeed: 120,
+    chaseSpeed: 262,
+    detectX: 300,
+    detectY: 92,
+    damage: 1,
+    knockX: 260,
+    knockY: -220,
+    knockResist: 0.5,
+    attackRange: 44,
+    attackDuration: 0.5,
+    attackHitAt: 0.18,
+    attackCooldown: 1.0,
+    ranged: false,
+    pouncer: true,
+    pounceRange: 250,
+    pounceTelegraph: 0.26,
+    pounceVx: 430,
+    pounceVy: -330,
+    deathDuration: 0.7,
+    animOverrides: { chase: "run", walk: "run", telegraph: "charge" },
+  },
+  optic_orb: {
+    sheet: "optic_orb",
+    flyer: true,
+    flyHover: 150,
+    w: 30,
+    h: 30,
+    drawH: 44,
+    hp: 5,
+    patrolSpeed: 72,
+    chaseSpeed: 128,
+    detectX: 430,
+    detectY: 280,
+    damage: 1,
+    knockX: 200,
+    knockY: -160,
+    knockResist: 0.8,
+    attackRange: 380,
+    attackDuration: 0.7,
+    fireAt: 0.3,
+    attackCooldown: 1.9,
+    ranged: true,
+    preferredMinX: 150,
+    projectileSpeed: 300,
+    projectileKind: "ion_bolt",
+    deathDuration: 0.5,
+    animOverrides: { chase: "hover", walk: "hover" },
+  },
+  aegis_automaton: {
+    sheet: "aegis_automaton",
+    w: 40,
+    h: 54,
+    drawH: 76,
+    hp: 16,
+    patrolSpeed: 55,
+    chaseSpeed: 106,
+    detectX: 300,
+    detectY: 120,
+    damage: 2,
+    knockX: 340,
+    knockY: -280,
+    knockResist: 0.85,
+    attackRange: 66,
+    attackDuration: 0.9,
+    attackHitAt: 0.3,
+    attackCooldown: 1.2,
+    ranged: false,
+    deathDuration: 1.0,
+    animOverrides: { chase: "march", walk: "march" },
+  },
+  grav_mine: {
+    sheet: "grav_mine",
+    w: 26,
+    h: 26,
+    drawH: 38,
+    hp: 4,
+    patrolSpeed: 0,
+    chaseSpeed: 0,
+    detectX: 112,
+    detectY: 92,
+    damage: 2,
+    knockX: 120,
+    knockY: -140,
+    knockResist: 0.9,
+    attackRange: 54,
+    attackDuration: 0.4,
+    attackHitAt: 0.15,
+    attackCooldown: 99,
+    ranged: false,
+    explodeOnAttack: true,
+    explodeOnDeath: true,
+    explodeRadius: 86,
+    startsDormant: true,
+    wakeDuration: 0.5,
+    deathDuration: 0.35,
+    animOverrides: { chase: "walk", idle: "dormant" },
+  },
+  rail_cutter: {
+    sheet: "rail_cutter",
+    flyer: true,
+    flyDive: true,
+    w: 36,
+    h: 26,
+    drawH: 40,
+    hp: 7,
+    patrolSpeed: 92,
+    chaseSpeed: 235,
+    detectX: 350,
+    detectY: 240,
+    damage: 2,
+    knockX: 300,
+    knockY: -250,
+    knockResist: 0.6,
+    attackRange: 56,
+    attackDuration: 0.55,
+    attackHitAt: 0.2,
+    attackCooldown: 1.4,
+    ranged: false,
+    deathDuration: 0.6,
+    animOverrides: { chase: "glide", walk: "glide" },
+  },
+  blink_sentinel: {
+    sheet: "blink_sentinel",
+    w: 32,
+    h: 50,
+    drawH: 72,
+    hp: 8,
+    patrolSpeed: 82,
+    chaseSpeed: 205,
+    detectX: 410,
+    detectY: 150,
+    damage: 2,
+    knockX: 290,
+    knockY: -245,
+    knockResist: 0.75,
+    attackRange: 56,
+    attackDuration: 0.45,
+    attackHitAt: 0.16,
+    attackCooldown: 0.9,
+    ranged: false,
+    blinkCooldown: 2.6,
+    blinkMinX: 96,
+    blinkMaxX: 470,
+    blinkOffset: 88,
+    deathDuration: 0.7,
+    animOverrides: { chase: "phase", walk: "phase" },
+  },
+  pulse_pylon: {
+    sheet: "pulse_pylon",
+    w: 34,
+    h: 50,
+    drawH: 72,
+    hp: 10,
+    patrolSpeed: 0,
+    chaseSpeed: 0,
+    detectX: 430,
+    detectY: 210,
+    damage: 1,
+    knockX: 90,
+    knockY: -80,
+    knockResist: 0.95,
+    attackRange: 400,
+    attackDuration: 0.9,
+    fireAt: 0.45,
+    attackCooldown: 2.1,
+    ranged: true,
+    preferredMinX: 140,
+    projectileSpeed: 340,
+    projectileKind: "ion_bolt",
+    startsDormant: true,
+    wakeDuration: 0.6,
+    deathDuration: 0.8,
+    animOverrides: {
+      chase: "charge",
+      walk: "charge",
+      attack: "slam",
+      fire_breath: "slam",
+    },
+  },
+  // Buffed Aegis Automaton — the Locked Tomb guardian of the Uncharted Hull
+  // (replaces the planned Helm Warden boss-candidate slot).
+  elite_aegis_automaton: {
+    sheet: "aegis_automaton",
+    elite: true,
+    w: 46,
+    h: 62,
+    drawH: 92,
+    hp: 46,
+    patrolSpeed: 70,
+    chaseSpeed: 142,
+    detectX: 430,
+    detectY: 160,
+    damage: 3,
+    knockX: 420,
+    knockY: -330,
+    knockResist: 0.5,
+    attackRange: 76,
+    attackDuration: 1.0,
+    attackHitAt: 0.32,
+    attackCooldown: 1.1,
+    ranged: false,
+    deathDuration: 1.3,
+    animOverrides: { chase: "march", walk: "march" },
+  },
+  // Gate-Arbiter — Stage 5 boss (packed, not yet wired into a boss fight).
+  gate_arbiter: {
+    sheet: "gate_arbiter",
+    w: 54,
+    h: 72,
+    drawH: 108,
+    hp: 60,
+    patrolSpeed: 80,
+    chaseSpeed: 172,
+    detectX: 520,
+    detectY: 200,
+    damage: 3,
+    knockX: 460,
+    knockY: -360,
+    knockResist: 0.7,
+    attackRange: 92,
+    attackDuration: 1.0,
+    attackHitAt: 0.35,
+    attackCooldown: 1.2,
+    ranged: false,
+    deathDuration: 1.6,
+    animOverrides: { chase: "punish", walk: "walk" },
+  },
 };
 
 let _nextScarabId = 1;
@@ -648,6 +888,10 @@ export class Scarab {
     this.pounceActive = false;
     this.fireBreathMode = false;
     this._deathExploded = false;
+    // Stage 5 flyer state: patrol altitude & Rail-Cutter dive flag
+    this.homeY = y;
+    this._diving = false;
+    this._blinkTimer = def.blinkCooldown || 0;
   }
 
   wakeFromPerch(telegraphDuration = 0.08) {
@@ -933,7 +1177,10 @@ export class Scarab {
           let rel = rawAngle - baseAngle;
           while (rel > Math.PI) rel -= Math.PI * 2;
           while (rel < -Math.PI) rel += Math.PI * 2;
-          rel = Math.max(-0.42, Math.min(0.42, rel));
+          // Flyers (Optic Orb) hover above their target, so they need a much
+          // wider aim cone than ground shooters.
+          const aimClamp = def.flyer ? 1.25 : 0.42;
+          rel = Math.max(-aimClamp, Math.min(aimClamp, rel));
           const aim = baseAngle + rel;
           onEnemyEvent?.({
             type: "spit",
@@ -989,6 +1236,91 @@ export class Scarab {
       } else if (this.onGround && Math.abs(this.vy) < 1) {
         this.pounceActive = false;
       }
+    } else if (def.flyer) {
+      // Stage 5 aerial units (Optic Orb sniper, Rail-Cutter ceiling
+      // sweeper). No gravity — hover vy is driven here instead.
+      const target =
+        decoy &&
+        decoy.life > 0 &&
+        Math.abs(decoy.x - this.x) < def.detectX * 1.15 &&
+        Math.abs(decoy.y - this.y) < def.detectY
+          ? decoy
+          : player;
+      const dx = target.x - this.x;
+      const absDx = Math.abs(dx);
+      const dy = Math.abs(target.y - this.y);
+      const chasing =
+        Boolean(def.infiniteChase) || (absDx < def.detectX && dy < def.detectY);
+      this.chasing = chasing;
+      this.onGround = false;
+
+      if (chasing && def.ranged) {
+        // Optic Orb: hold an altitude band above the player, keep firing
+        // distance, back off when crowded.
+        if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
+        if (this.attackCooldownTimer <= 0 && absDx <= def.attackRange) {
+          this.attackAnimTimer = def.attackDuration;
+          this.attackCooldownTimer = def.attackCooldown;
+          this.attackTriggered = false;
+          this.animState = "attack";
+          this.animTime = 0;
+        } else {
+          if (absDx < (def.preferredMinX || 0)) {
+            this.vx = -this.facing * def.patrolSpeed * 0.85;
+          } else if (absDx > def.attackRange * 0.85) {
+            this.vx = this.facing * def.chaseSpeed;
+          } else {
+            this.vx = 0;
+          }
+        }
+        const hoverY = target.y - (def.flyHover || 130) - this.h * 0.5;
+        this.vy = Math.max(-180, Math.min(180, (hoverY - this.y) * 2.4));
+      } else if (chasing && def.flyDive) {
+        // Rail-Cutter: ride its patrol altitude, then dive-slash the player
+        // and climb back home.
+        const homeFeetY = this.homeY;
+        if (this._diving) {
+          if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
+          this.vx = this.facing * def.chaseSpeed;
+          const wantY = target.y - 4;
+          this.vy = Math.max(-300, Math.min(330, (wantY - this.y) * 3.4));
+          if (
+            this.attackCooldownTimer <= 0 &&
+            absDx <= def.attackRange &&
+            Math.abs(target.y - this.y) < 74
+          ) {
+            this._diving = false;
+            this.attackAnimTimer = def.attackDuration;
+            this.attackCooldownTimer = def.attackCooldown;
+            this.attackTriggered = false;
+            this.animState = "attack";
+            this.animTime = 0;
+            this.vy = -160;
+          }
+        } else {
+          this.vy = Math.max(
+            -180,
+            Math.min(180, (homeFeetY - this.y) * 2.4 + Math.sin(this.animTimer * 2.4) * 18),
+          );
+          if (chasing && absDx < def.detectX * 0.85 && absDx > 8) {
+            this.facing = dx >= 0 ? 1 : -1;
+          }
+          this.vx = this.facing * (chasing ? def.chaseSpeed * 0.55 : def.patrolSpeed);
+          if (
+            chasing &&
+            this.attackCooldownTimer <= 0 &&
+            absDx <= def.attackRange * 2.6 &&
+            Math.abs(this.y - homeFeetY) < 30
+          ) {
+            this._diving = true;
+          }
+        }
+      } else {
+        // Generic patrol hover: drift along the spawn altitude with a bob.
+        // (Wall hits are handled by the shared horizontal-collision bounce.)
+        this.vx = this.facing * def.patrolSpeed;
+        this.vy = Math.sin(this.animTimer * 2.2) * 26;
+      }
     } else if (this.onGround) {
       const target =
         decoy &&
@@ -1002,6 +1334,45 @@ export class Scarab {
       const absDx = Math.abs(dx);
       const chasing = Boolean(def.infiniteChase) || (absDx < def.detectX && dy < def.detectY);
       this.chasing = chasing;
+
+      // Blink-Sentinel phase-blink: periodically teleport to the far side
+      // of the player (skipped when either landing spot is inside rock).
+      if (def.blinkCooldown && chasing && this.attackAnimTimer <= 0) {
+        this._blinkTimer -= dt;
+        if (
+          this._blinkTimer <= 0 &&
+          absDx >= (def.blinkMinX || 96) &&
+          absDx <= (def.blinkMaxX || 470) &&
+          dy < 150
+        ) {
+          this._blinkTimer = def.blinkCooldown;
+          const off = def.blinkOffset || 88;
+          const firstSide = dx >= 0 ? -1 : 1;
+          for (const side of [firstSide, -firstSide]) {
+            const bx = target.x + side * off;
+            const btx = Math.floor(bx / TILE);
+            const btyFeet = Math.floor(target.y / TILE);
+            const btyHead = Math.floor((target.y - this.h + 4) / TILE);
+            let blocked = false;
+            for (let ty = btyHead; ty <= btyFeet; ty++) {
+              if (tileMap.isSolid(btx, ty)) {
+                blocked = true;
+                break;
+              }
+            }
+            if (!blocked) {
+              onEnemyEvent?.({ type: "blink", x: this.x, y: this.y, enemy: this });
+              this.x = bx;
+              this.y = target.y;
+              this.vx = 0;
+              this.vy = 0;
+              this.onGround = false;
+              this.facing = target.x >= this.x ? 1 : -1;
+              break;
+            }
+          }
+        }
+      }
 
       if (chasing && def.hybridFireBreath) {
         if (absDx > 8) this.facing = dx >= 0 ? 1 : -1;
@@ -1121,8 +1492,10 @@ export class Scarab {
       }
     }
 
-    // Gravity
-    this.vy = Math.min(760, this.vy + 1300 * dt);
+    // Gravity (flyers hover — their vy is driven by the flyer branch)
+    if (!def.flyer) {
+      this.vy = Math.min(760, this.vy + 1300 * dt);
+    }
 
     // Horizontal collision
     const halfW = this.w * 0.5;
@@ -1167,7 +1540,7 @@ export class Scarab {
     const txLeft = Math.floor((this.x - halfW + 2) / TILE);
     const txRight = Math.floor((this.x + halfW - 2) / TILE);
 
-    if (this.vy >= 0) {
+    if (this.vy >= 0 && !def.flyer) {
       const ty = Math.floor(this.y / TILE);
       for (let tx = txLeft; tx <= txRight; tx++) {
         const hitSolid = tileMap.isSolid(tx, ty);
@@ -1215,7 +1588,7 @@ export class Scarab {
       this.dead = true;
     }
 
-    const nextAnimState =
+    const rawAnimState =
       this.stunTimer > 0
         ? "stun"
         : this.pounceTelegraphTimer > 0
@@ -1231,6 +1604,10 @@ export class Scarab {
                 : this.chasing
                   ? "chase"
                   : "walk";
+    // Stage 5 sheets use bespoke clip names (run/hover/glide/march/phase…)
+    const nextAnimState = rawAnimState
+      ? def.animOverrides?.[rawAnimState] || rawAnimState
+      : rawAnimState;
     if (nextAnimState !== this.animState) {
       this.animState = nextAnimState;
       this.animTime = 0;

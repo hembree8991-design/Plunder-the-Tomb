@@ -1,0 +1,33 @@
+{
+  "name": "star_gate_portal",
+  "cellW": 320,
+  "cellH": 384,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1920,
+  "sheetH": 768,
+  "anchorX": 160,
+  "anchorY": 380,
+  "bodyHeight": 326.04,
+  "clips": {
+    "activate": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "once"
+    },
+    "vortex": {
+      "start": 6,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 6,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    }
+  }
+}

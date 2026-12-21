@@ -81,6 +81,30 @@ function pickStage4Enemy(rng, tier = 1) {
   return "weeping_stele";
 }
 
+const STAGE5_ENEMY_CYCLE = [
+  "weld_skitter",
+  "optic_orb",
+  "aegis_automaton",
+  "grav_mine",
+  "rail_cutter",
+  "blink_sentinel",
+  "pulse_pylon",
+];
+
+function pickStage5Enemy(rng, tier = 1) {
+  // Aegis Automaton is the heavyweight anchor; flyers & specialists fill out
+  // the rest. Deeper tiers lean harder on the heavy.
+  const heavyChance = tier >= 3 ? 0.2 : 0.14;
+  const roll = rng();
+  if (roll < heavyChance) return "aegis_automaton";
+  if (roll < heavyChance + 0.18) return "optic_orb";
+  if (roll < heavyChance + 0.36) return "rail_cutter";
+  if (roll < heavyChance + 0.52) return "blink_sentinel";
+  if (roll < heavyChance + 0.64) return "grav_mine";
+  if (roll < heavyChance + 0.78) return "pulse_pylon";
+  return "weld_skitter";
+}
+
 function canSupportFloorProp(tileMap, tx, floorTy, wide = false) {
   const supported = (x, y) => tileMap.isSolid(x, y) || tileMap.isPlatform(x, y);
   if (!supported(tx, floorTy)) return false;
@@ -608,6 +632,7 @@ function buildPlinthGauntletRoom(
   braziers,
   rng,
   isStage4,
+  isStage5,
 ) {
   // Carve hollow interior; floor is solid row at r.y + r.h, ceiling at r.y - 1
   tileMap.fillRect(r.x, r.y, r.w, r.h, TILES.EMPTY);
@@ -724,22 +749,58 @@ function buildPlinthGauntletRoom(
     });
   });
 
-  // Enhanced Bastet-Dancer perched motionless on the upper rafters (triggers on Cursed only)
+  // Rafter lurker perched motionless above the treasure (triggers on Cursed
+  // only): Stage 4/3 gets an Enhanced Bastet-Dancer, Stage 5 a Blink-Sentinel.
   scarabSpawns.push({
     x: (r.x + 15.5) * TILE,
     y: (r.y + rafterCy) * TILE,
     roomId: null,
     plinthRoomId: r.id,
-    kind: "enhanced_bastet_dancer",
+    kind: isStage5 ? "blink_sentinel" : "enhanced_bastet_dancer",
   });
 
   // Decorate the Treasure Gauntlet chamber: Stage 3 gets noble banners &
-  // chandeliers; Stage 4 (Hollowed Court) gets pharaoh busts instead.
+  // chandeliers; Stage 4 (Hollowed Court) pharaoh busts; Stage 5 (Uncharted
+  // Hull) machinery rails, signal strips & crates.
   braziers.push({ x: (r.x + 7) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 19) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 35) * TILE, y: (r.y + 4) * TILE });
 
-  if (isStage4) {
+  if (isStage5) {
+    const ceilingDecor = [
+      { cx: 8, key: "prop_s5_ceiling_rail", scale: 0.4 },
+      { cx: 14, key: "prop_s5_signal_strip", scale: 0.42 },
+      { cx: 21, key: "prop_s5_pipe_bundle", scale: 0.4 },
+      { cx: 27, key: "prop_s5_ceiling_light", scale: 0.38 },
+      { cx: 31, key: "prop_s5_signal_strip", scale: 0.42 },
+      { cx: 38, key: "prop_s5_arch_truss", scale: 0.42 },
+    ];
+    for (const cd of ceilingDecor) {
+      props.push({
+        key: cd.key,
+        x: (r.x + cd.cx + 0.5) * TILE,
+        topY: r.y * TILE,
+        anchor: "top",
+        scale: cd.scale,
+      });
+    }
+    props.push({
+      key: "prop_s5_supply_crate",
+      x: (r.x + 6.5) * TILE,
+      bottomY: floorTy * TILE,
+      scale: 0.36,
+      sinkY: 1,
+      wide: false,
+    });
+    props.push({
+      key: "prop_s5_claw_arm",
+      x: (r.x + r.w - 6.5) * TILE,
+      bottomY: floorTy * TILE,
+      scale: 0.38,
+      sinkY: 1,
+      wide: false,
+    });
+  } else if (isStage4) {
     props.push({
       key: "prop_s4_pharaoh_bust",
       x: (r.x + 6.5) * TILE,
@@ -1167,6 +1228,23 @@ function generateStage4Layout({ rng, levelPool }) {
   });
 }
 
+// Stage 5 — The Uncharted Hull: 9 descent floors (+1 over Stage 4).
+// Center floors: 2 (drop), 5 (Plinth Gauntlet), 9 (drop).
+const STAGE5_WEB_ROWS = 9;
+const STAGE5_WEB_CENTER_ROWS = new Set([1, 4, 8]);
+const STAGE5_GAUNTLET_ROW = 4;
+
+function generateStage5Layout({ rng, levelPool }) {
+  return generateWebStageLayout({
+    level: 5,
+    rng,
+    levelPool,
+    rows: STAGE5_WEB_ROWS,
+    centerRows: STAGE5_WEB_CENTER_ROWS,
+    gauntletRowIndex: STAGE5_GAUNTLET_ROW,
+  });
+}
+
 export class TombGenerator {
   static generate({ seed = Date.now(), level = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
@@ -1180,6 +1258,7 @@ export class TombGenerator {
     const isStage2 = level === 2;
     const isStage3 = level === 3;
     const isStage4 = level === 4;
+    const isStage5 = level === 5;
     // Flame-grates & swinging pendulums are Stage 3 hazards. Stage 4 keeps only
     // the carried-over event rooms and gets its own hazard identity instead:
     // curse trigger plates, detonating vessel plinths & weeping-mask effigies.
@@ -1187,6 +1266,10 @@ export class TombGenerator {
     const maxCursePlates = tileConfig?.maxCursePlates ?? 8;
     const maxVesselPlinths = tileConfig?.maxVesselPlinths ?? 6;
     const maxWeepingMasks = tileConfig?.maxWeepingMasks ?? 6;
+    // Stage 5 — The Uncharted Hull hazards: wall-mounted laser sweeps and
+    // floor-mounted grav-flux vents.
+    const maxLaserSweeps = tileConfig?.maxLaserSweeps ?? 6;
+    const maxGravVents = tileConfig?.maxGravVents ?? 12;
     let levelPool = getLinesForLevel(level);
     if (!levelPool || levelPool.length === 0) {
       levelPool = getLinesForLevel(1);
@@ -1196,7 +1279,12 @@ export class TombGenerator {
     const shafts = [];
     const lineIds = [];
 
-    if (isStage4) {
+    if (isStage5) {
+      const s5 = generateStage5Layout({ rng, levelPool });
+      rooms.push(...s5.rooms);
+      shafts.push(...s5.shafts);
+      lineIds.push(...s5.lineIds);
+    } else if (isStage4) {
       const s4 = generateStage4Layout({ rng, levelPool });
       rooms.push(...s4.rooms);
       shafts.push(...s4.shafts);
@@ -1515,15 +1603,29 @@ export class TombGenerator {
     const cursePlates = [];
     const vesselPlinths = [];
     const weepingMasks = [];
+    const laserSweeps = [];
+    const gravVents = [];
+    let starGate = null;
 
     let spawn = { x: 0, y: 0 };
     let extractionRope = { x: 0, topY: 0, bottomY: 0 };
 
-    // Stage 4: dedicated Hollowed Court decor, sliced from the combined
-    // prop sheet (input/stage4/stage4_props_sheet.jpeg). Vessel/plinth
-    // silhouettes are intentionally absent — they'd be confused with the
-    // detonating vessel hazard.
-    const propChoices = isStage4
+    // Stage 5: alien starship hull props (input/stage5/stage5_props_sheet.jpeg).
+    // Ceiling-mounted pieces (truss/rail/light/cable) use anchor "top".
+    const propChoices = isStage5
+      ? [
+          { key: "prop_s5_supply_crate", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s5_workbench", scale: 0.4, sinkY: 1, wide: true },
+          { key: "prop_s5_nav_console", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s5_incubator_pod", scale: 0.42, sinkY: 1, wide: false },
+          { key: "prop_s5_claw_arm", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s5_hatch_round", scale: 0.4, sinkY: 1, wide: false },
+        ]
+      // Stage 4: dedicated Hollowed Court decor, sliced from the combined
+      // prop sheet (input/stage4/stage4_props_sheet.jpeg). Vessel/plinth
+      // silhouettes are intentionally absent — they'd be confused with the
+      // detonating vessel hazard.
+      : isStage4
       ? [
           { key: "prop_s4_shrouded_sarcophagus", scale: 0.4, sinkY: 1, wide: true },
           { key: "prop_s4_broken_canopic", scale: 0.4, sinkY: 1, wide: false },
@@ -1635,6 +1737,7 @@ export class TombGenerator {
             braziers,
             rng,
             isStage4,
+            isStage5,
           ),
         );
         continue;
@@ -1822,15 +1925,17 @@ export class TombGenerator {
 
       // Register enemy spawns
       if (r.type === ROOM_TYPES.FIGHT) {
-        const fightLineup = isStage4
-          ? STAGE4_ENEMY_CYCLE
-          : isStage3
-            ? STAGE3_ENEMY_CYCLE
-            : isStage2
-              ? STAGE2_ENEMY_CYCLE
-              : ["anubis", "scorpion", "mummy", "scarab"];
+        const fightLineup = isStage5
+          ? STAGE5_ENEMY_CYCLE
+          : isStage4
+            ? STAGE4_ENEMY_CYCLE
+            : isStage3
+              ? STAGE3_ENEMY_CYCLE
+              : isStage2
+                ? STAGE2_ENEMY_CYCLE
+                : ["anubis", "scorpion", "mummy", "scarab"];
         const count =
-          isStage4
+          isStage4 || isStage5
             ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 7 : 6)
             : isStage2 || isStage3
               ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 6 : 5)
@@ -1847,7 +1952,9 @@ export class TombGenerator {
         const anubisChance = r.tier >= 4 ? 0.2 : 0.1;
         for (const sp of localScarabs) {
           let kind;
-          if (isStage4) {
+          if (isStage5) {
+            kind = pickStage5Enemy(rng, r.tier);
+          } else if (isStage4) {
             kind = pickStage4Enemy(rng, r.tier);
           } else if (isStage3) {
             kind = pickStage3Enemy(rng, r.tier);
@@ -1864,7 +1971,19 @@ export class TombGenerator {
                     ? "mummy"
                     : "scarab";
           }
-          scarabSpawns.push({ x: sp.x, y: sp.y, roomId: null, kind });
+          // Stage 5 flyers hover from their ceiling altitude, not the floor.
+          let spawnY = sp.y;
+          if (isStage5 && (kind === "optic_orb" || kind === "rail_cutter")) {
+            const tx = Math.floor(sp.x / TILE);
+            let ty = Math.floor(sp.y / TILE);
+            let guard = 0;
+            while (ty > 2 && !tileMap.isSolid(tx, ty - 1) && guard < 14) {
+              ty--;
+              guard++;
+            }
+            spawnY = (ty + 4) * TILE;
+          }
+          scarabSpawns.push({ x: sp.x, y: spawnY, roomId: null, kind });
         }
       }
 
@@ -1936,6 +2055,15 @@ export class TombGenerator {
           topY: (r.y + 0.5) * TILE,
           bottomY: floorY * TILE,
         };
+        // Stage 5: the extraction rope is replaced by the Star-Gate portal
+        // (same interact/respawn zone, different art — see WorldRenderer).
+        if (isStage5) {
+          starGate = {
+            x: (ropeTx + 0.5) * TILE,
+            floorY: floorY * TILE,
+            roomId: r.id,
+          };
+        }
         pillars.push({ x: (r.x + 4) * TILE, topY: r.y * TILE, bottomY: floorY * TILE });
         pillars.push({
           x: (r.x + r.w - 4) * TILE,
@@ -2915,8 +3043,137 @@ export class TombGenerator {
       }
     }
 
+    // Level 5 — dedicated Uncharted Hull hazard pass: wall-mounted laser
+    // sweeps, floor-mounted grav-flux vents & ceiling hull decor. The
+    // Star-Gate portal itself is placed in the extraction chamber below.
+    if (isStage5) {
+      const hazardRooms = shuffle(
+        rooms.filter(
+          (r) =>
+            (r.type === ROOM_TYPES.CHAMBER || r.type === ROOM_TYPES.CORRIDOR) &&
+            r.type !== ROOM_TYPES.EXTRACTION,
+        ),
+        rng,
+      );
+      const isNearShaft = (tx, r) =>
+        shafts.some(
+          (s) =>
+            tx >= s.x - 3 &&
+            tx <= s.x + s.w + 2 &&
+            s.y + s.h >= r.y - 1 &&
+            s.y <= r.y + r.h + 1,
+        );
+
+      // Wall-mounted laser sweeps — emitters on head-height wall tiles firing
+      // horizontally into the room; the beam tip slides along `span` pixels.
+      for (const r of hazardRooms) {
+        if (laserSweeps.length >= maxLaserSweeps) break;
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        const cands = [];
+        for (let ty = floorTy - 5; ty <= floorTy - 3; ty++) {
+          for (let tx = r.x + 1; tx <= r.x + r.w - 2; tx++) {
+            if (tileMap.get(tx, ty) !== TILES.EMPTY) continue;
+            if (tileMap.get(tx, ty - 1) !== TILES.EMPTY) continue;
+            if (tileMap.get(tx, ty + 1) !== TILES.EMPTY) continue;
+            const leftWall = tileMap.isSolid(tx - 1, ty);
+            const rightWall = tileMap.isSolid(tx + 1, ty);
+            if (!leftWall && !rightWall) continue;
+            if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 4) continue;
+            if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 4) continue;
+            if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 4)) continue;
+            if (isNearShaft(tx, r)) continue;
+            cands.push({ tx, ty, dir: leftWall ? 1 : -1 });
+          }
+        }
+        if (cands.length === 0) continue;
+        const c = pickOne(shuffle(cands, rng), rng);
+        const mx = (c.tx + 0.5) * TILE;
+        const my = (c.ty + 0.5) * TILE;
+        if (
+          laserSweeps.some(
+            (l) => Math.abs(l.x - mx) < TILE * 7 && Math.abs(l.y - my) < TILE * 3,
+          )
+        ) {
+          continue;
+        }
+        laserSweeps.push({
+          id: `laser_${laserSweeps.length}`,
+          x: mx,
+          y: my,
+          dir: c.dir,
+          span: (4 + Math.floor(rng() * 4)) * TILE,
+          sweepSpeed: 1.1 + rng() * 0.8,
+          phase: rng() * Math.PI * 2,
+          beamX: mx,
+          animTimer: 0,
+        });
+      }
+
+      // Floor-mounted grav-flux vents — periodic updraft columns that toss
+      // anything standing on them skyward.
+      const ventPool = [];
+      for (const r of hazardRooms) {
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx++) {
+          if (!tileMap.isSolid(tx, floorTy)) continue;
+          if (tileMap.get(tx, floorTy - 1) !== TILES.EMPTY) continue;
+          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+          if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) continue;
+          if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
+          if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
+          if (isNearShaft(tx, r)) continue;
+          ventPool.push({ px: (tx + 0.5) * TILE, floorY: floorTy * TILE });
+        }
+      }
+      shuffle(ventPool, rng);
+      for (const spot of ventPool) {
+        if (gravVents.length >= maxGravVents) break;
+        if (
+          gravVents.some(
+            (v) =>
+              Math.abs(v.x - spot.px) < TILE * 5 &&
+              Math.abs(v.floorY - spot.floorY) < TILE * 2,
+          )
+        ) {
+          continue;
+        }
+        gravVents.push({
+          id: `vent_${gravVents.length}`,
+          x: spot.px,
+          floorY: spot.floorY,
+          eruptDuration: 1.1,
+          idleDuration: 2.2 + rng() * 1.8,
+          timer: rng() * 2,
+          state: "idle", // idle | erupting
+          animTimer: 0,
+        });
+      }
+
+      // Ceiling hull decor — trusses/rails/lights hanging from room ceilings.
+      const ceilingKeys = [
+        "prop_s5_arch_truss",
+        "prop_s5_ceiling_rail",
+        "prop_s5_ceiling_light",
+        "prop_s5_cable_bundle",
+        "prop_s5_pipe_bundle",
+      ];
+      for (const r of hazardRooms) {
+        if (rng() > 0.6) continue;
+        const cx = (r.x + 3 + Math.floor(rng() * Math.max(1, r.w - 6)) + 0.5) * TILE;
+        props.push({
+          key: pickOne(ceilingKeys, rng),
+          x: cx,
+          topY: r.y * TILE,
+          anchor: "top",
+          scale: 0.4,
+        });
+      }
+    }
+
     // Post-carve Stage 2+ prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
-    if (isStage2 || isStage3 || isStage4) {
+    if (isStage2 || isStage3 || isStage4 || isStage5) {
       const narrowChoices = propChoices.filter((p) => !p.wide);
       for (let i = props.length - 1; i >= 0; i--) {
         const p = props[i];
@@ -2972,6 +3229,9 @@ export class TombGenerator {
       cursePlates,
       vesselPlinths,
       weepingMasks,
+      laserSweeps,
+      gravVents,
+      starGate,
       pixelWidth: mapWidth * TILE,
       pixelHeight: mapHeight * TILE,
     };

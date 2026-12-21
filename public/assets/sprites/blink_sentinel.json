@@ -1,0 +1,63 @@
+{
+  "name": "blink_sentinel",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 448,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 212.55,
+  "clips": {
+    "phase": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "swipe": {
+      "start": 6,
+      "count": 6,
+      "fps": 11,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "telegraph": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    },
+    "pounce": {
+      "start": 6,
+      "count": 6,
+      "fps": 11,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 11,
+      "loop": "once"
+    }
+  }
+}

@@ -98,6 +98,39 @@ const PROP_FILES = {
   prop_s4_hanging_bell: "assets/sprites/props/prop_s4_hanging_bell.webp",
   prop_s4_drape: "assets/sprites/props/prop_s4_drape.webp",
   prop_s4_rubble_corner: "assets/sprites/props/prop_s4_rubble_corner.webp",
+  // Uncharted Hull prop sheet (input/stage5/stage5_props_sheet.jpeg).
+  prop_s5_supply_crate: "assets/sprites/props/prop_s5_supply_crate.webp",
+  prop_s5_nav_console: "assets/sprites/props/prop_s5_nav_console.webp",
+  prop_s5_incubator_pod: "assets/sprites/props/prop_s5_incubator_pod.webp",
+  prop_s5_pipe_bundle: "assets/sprites/props/prop_s5_pipe_bundle.webp",
+  prop_s5_workbench: "assets/sprites/props/prop_s5_workbench.webp",
+  prop_s5_hatch_round: "assets/sprites/props/prop_s5_hatch_round.webp",
+  prop_s5_piston_actuator: "assets/sprites/props/prop_s5_piston_actuator.webp",
+  prop_s5_claw_arm: "assets/sprites/props/prop_s5_claw_arm.webp",
+  prop_s5_signal_strip: "assets/sprites/props/prop_s5_signal_strip.webp",
+  prop_s5_ceiling_rail: "assets/sprites/props/prop_s5_ceiling_rail.webp",
+  prop_s5_arch_truss: "assets/sprites/props/prop_s5_arch_truss.webp",
+  prop_s5_cable_bundle: "assets/sprites/props/prop_s5_cable_bundle.webp",
+  prop_s5_ceiling_light: "assets/sprites/props/prop_s5_ceiling_light.webp",
+};
+
+// Uncharted Hull platform kit (input/stage5/stage5_platforms_*.jpeg).
+// Level 5 draws these sprite pieces over the procedural platform tiles so
+// the hull decks replace the stone-block platforms of Stages 1-4. No JSON
+// manifests — plain images sized at draw time.
+const PLATFORM_FILES = {
+  hull_deck_left: "assets/sprites/platforms/hull_deck_left.webp",
+  hull_deck_mid: "assets/sprites/platforms/hull_deck_mid.webp",
+  hull_deck_right: "assets/sprites/platforms/hull_deck_right.webp",
+  hull_block_left: "assets/sprites/platforms/hull_block_left.webp",
+  hull_block_mid: "assets/sprites/platforms/hull_block_mid.webp",
+  hull_block_right: "assets/sprites/platforms/hull_block_right.webp",
+  hull_block_corner: "assets/sprites/platforms/hull_block_corner.webp",
+  hull_step_platform: "assets/sprites/platforms/hull_step_platform.webp",
+  hull_strip_thin: "assets/sprites/platforms/hull_strip_thin.webp",
+  hull_strip_thick: "assets/sprites/platforms/hull_strip_thick.webp",
+  hull_strip_under: "assets/sprites/platforms/hull_strip_under.webp",
+  hull_strip_support: "assets/sprites/platforms/hull_strip_support.webp",
 };
 
 export class SpriteAtlas {
@@ -170,6 +203,20 @@ export class SpriteAtlas {
     this._loadSheet("vessel_plinth", "assets/sprites/vessel_plinth");
     // Pursuing Curse wraith (all stages; packed via --only-cursechase)
     this._loadSheet("curse_chase", "assets/sprites/curse_chase");
+    // Uncharted Hull (Stage 5) — enemies, hazards, portal & VFX
+    // (packed via `npm run pack-stage5`).
+    this._loadSheet("weld_skitter", "assets/sprites/weld_skitter");
+    this._loadSheet("optic_orb", "assets/sprites/optic_orb");
+    this._loadSheet("aegis_automaton", "assets/sprites/aegis_automaton");
+    this._loadSheet("grav_mine", "assets/sprites/grav_mine");
+    this._loadSheet("rail_cutter", "assets/sprites/rail_cutter");
+    this._loadSheet("blink_sentinel", "assets/sprites/blink_sentinel");
+    this._loadSheet("pulse_pylon", "assets/sprites/pulse_pylon");
+    this._loadSheet("gate_arbiter", "assets/sprites/gate_arbiter");
+    this._loadSheet("laser_sweep", "assets/sprites/laser_sweep");
+    this._loadSheet("grav_flux_vent", "assets/sprites/grav_flux_vent");
+    this._loadSheet("star_gate_portal", "assets/sprites/star_gate_portal");
+    this._loadSheet("stage5_vfx", "assets/sprites/stage5_vfx");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
     this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");
@@ -178,6 +225,9 @@ export class SpriteAtlas {
     this._loadImage("town_bg", "assets/textures/town_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
+      this._loadImage(key, rel);
+    }
+    for (const [key, rel] of Object.entries(PLATFORM_FILES)) {
       this._loadImage(key, rel);
     }
   }

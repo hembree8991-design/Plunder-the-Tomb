@@ -1,0 +1,63 @@
+{
+  "name": "aegis_automaton",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 448,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 219.63,
+  "clips": {
+    "march": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "brace": {
+      "start": 6,
+      "count": 6,
+      "fps": 7,
+      "loop": "once"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "telegraph": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 7,
+      "loop": "once"
+    },
+    "death": {
+      "start": 6,
+      "count": 6,
+      "fps": 4,
+      "loop": "once"
+    }
+  }
+}

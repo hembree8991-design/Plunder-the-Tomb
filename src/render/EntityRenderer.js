@@ -327,6 +327,40 @@ export class EntityRenderer {
         continue;
       }
 
+      if (p.kind === "ion_bolt") {
+        if (this.atlas?.isSheetReady("stage5_vfx")) {
+          // Cyan ion packet from the shared stage5_vfx sheet (~34px bolt).
+          this.atlas.drawAnim(
+            ctx,
+            "stage5_vfx",
+            "bolt",
+            p.animTime || time,
+            p.x,
+            p.y,
+            34,
+            p.vx < 0,
+          );
+          continue;
+        }
+        // Procedural fallback bolt
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+        const boltGrad = ctx.createLinearGradient(-14, 0, 12, 0);
+        boltGrad.addColorStop(0, "rgba(53, 224, 232, 0)");
+        boltGrad.addColorStop(1, "rgba(174, 246, 250, 1)");
+        ctx.fillStyle = boltGrad;
+        ctx.beginPath();
+        ctx.ellipse(-2, 0, 14, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#aef6fa";
+        ctx.beginPath();
+        ctx.arc(8, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
+
       if (p.kind === "solar_fire") {
         const ang = Math.atan2(p.vy || 0, p.vx || 1);
         ctx.save();

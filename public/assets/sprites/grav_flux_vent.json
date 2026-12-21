@@ -1,0 +1,33 @@
+{
+  "name": "grav_flux_vent",
+  "cellW": 224,
+  "cellH": 320,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1344,
+  "sheetH": 320,
+  "anchorX": 112,
+  "anchorY": 316,
+  "bodyHeight": 92.97,
+  "clips": {
+    "erupt": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    }
+  }
+}

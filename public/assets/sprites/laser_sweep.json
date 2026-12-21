@@ -1,0 +1,33 @@
+{
+  "name": "laser_sweep",
+  "cellW": 352,
+  "cellH": 128,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 2112,
+  "sheetH": 128,
+  "anchorX": 176,
+  "anchorY": 124,
+  "bodyHeight": 124,
+  "clips": {
+    "sweep": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 1,
+      "fps": 1,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    }
+  }
+}
