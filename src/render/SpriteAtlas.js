@@ -98,6 +98,8 @@ export class SpriteAtlas {
     this._level2BgPatternCtx = null;
     this._level3BgPattern = null;
     this._level3BgPatternCtx = null;
+    this._level4BgPattern = null;
+    this._level4BgPatternCtx = null;
     this._veiledBgCache = {};
     this._flashCanvas = null;
     this._flashCtx = null;
@@ -140,10 +142,23 @@ export class SpriteAtlas {
     this._loadSheet("censer_mummy", "assets/sprites/censer_mummy");
     this._loadSheet("painted_ushabti", "assets/sprites/painted_ushabti");
     this._loadSheet("brazier_beetle", "assets/sprites/brazier_beetle");
+    // Level 4: The Hollowed Court (packed via `npm run pack-assets -- --only-stage4`)
+    this._loadSheet("husked_pharaoh", "assets/sprites/husked_pharaoh");
+    this._loadSheet("crowned_wraith", "assets/sprites/crowned_wraith");
+    this._loadSheet("crown_amalgam", "assets/sprites/crown_amalgam");
+    this._loadSheet("split_mask_cantor", "assets/sprites/split_mask_cantor");
+    this._loadSheet("ossuary_wheel", "assets/sprites/ossuary_wheel");
+    this._loadSheet("weeping_stele", "assets/sprites/weeping_stele");
+    this._loadSheet("sovereign_reliquary", "assets/sprites/sovereign_reliquary");
+    this._loadSheet("weeping_mask_effigy", "assets/sprites/weeping_mask_effigy");
+    this._loadSheet("spirit_crescent", "assets/sprites/spirit_crescent");
+    this._loadSheet("curse_trigger", "assets/sprites/curse_trigger");
+    this._loadSheet("vessel_plinth", "assets/sprites/vessel_plinth");
     this._loadImage("sand", "assets/textures/sand.webp");
     this._loadImage("pyramid_bg", "assets/textures/pyramid_background.webp");
     this._loadImage("stage2_bg", "assets/textures/stage2_background.webp");
     this._loadImage("stage3_bg", "assets/textures/stage3_background.webp");
+    this._loadImage("stage4_bg", "assets/textures/stage4_background.webp");
     this._loadImage("town_bg", "assets/textures/town_background.webp");
 
     for (const [key, rel] of Object.entries(PROP_FILES)) {
@@ -237,6 +252,9 @@ export class SpriteAtlas {
   }
 
   getTombBgImage(stage) {
+    if (stage === 4) {
+      return this._getVeiledBgImage("stage4_bg", "rgba(18, 14, 26, 0.50)");
+    }
     if (stage === 3) {
       return this._getVeiledBgImage("stage3_bg", "rgba(22, 16, 12, 0.50)");
     }
@@ -267,6 +285,18 @@ export class SpriteAtlas {
     const pat = ctx.createPattern(img, "repeat");
     this._level3BgPattern = pat;
     this._level3BgPatternCtx = ctx;
+    return pat;
+  }
+
+  getLevel4BgPattern(ctx) {
+    const img = this._getVeiledBgImage("stage4_bg", "rgba(18, 14, 26, 0.50)");
+    if (!img) return null;
+    if (this._level4BgPattern && this._level4BgPatternCtx === ctx) {
+      return this._level4BgPattern;
+    }
+    const pat = ctx.createPattern(img, "repeat");
+    this._level4BgPattern = pat;
+    this._level4BgPatternCtx = ctx;
     return pat;
   }
 

@@ -1,0 +1,21 @@
+{
+  "name": "weeping_mask_effigy",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1056,
+  "sheetH": 224,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 220,
+  "clips": {
+    "fire": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    }
+  }
+}

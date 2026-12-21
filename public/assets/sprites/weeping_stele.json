@@ -1,0 +1,27 @@
+{
+  "name": "weeping_stele",
+  "cellW": 160,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 960,
+  "sheetH": 448,
+  "anchorX": 80,
+  "anchorY": 220,
+  "bodyHeight": 202.86,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 5,
+      "loop": "loop"
+    },
+    "summon": {
+      "start": 6,
+      "count": 6,
+      "fps": 8,
+      "loop": "once"
+    }
+  }
+}

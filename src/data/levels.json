@@ -66,6 +66,21 @@
         "tombWindow": 1.38,
         "summary": "Flame-grates, swinging pendulums, Three-Plinth Gauntlet, Rising-Tide Treasury, gilded guardians & 5-glyph trials"
       }
+    },
+    {
+      "id": "hollowed_court",
+      "index": 4,
+      "name": "Level 4: The Hollowed Court",
+      "curseChance": 0.25,
+      "playable": false,
+      "requiredStationId": null,
+      "requiredStationName": null,
+      "unlockGold": 0,
+      "description": "Drained royal vessels, zone denial and relentless forward pressure. Sprite art packed; gameplay not yet wired.",
+      "plannedTheme": "Obsidian, tarnished gold, lapis and bone; lingering hazards and pursuing curses",
+      "tileConfig": {
+        "summary": "Husked Pharaoh, Crowned Wraith, Crown-Amalgam, Split-Mask Cantor, Ossuary Wheel, Weeping Stele, Sovereign Reliquary boss; Weeping Mask Effigy, Spirit-Crescent Wave, Curse Floor-Trigger, Vessel's Plinth (Pursuing Curse sprite pending)"
+      }
     }
   ]
 }

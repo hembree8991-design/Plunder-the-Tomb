@@ -1,0 +1,27 @@
+{
+  "name": "crowned_wraith",
+  "cellW": 176,
+  "cellH": 144,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 288,
+  "anchorX": 88,
+  "anchorY": 140,
+  "bodyHeight": 138.35,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "swoop": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "loop"
+    }
+  }
+}

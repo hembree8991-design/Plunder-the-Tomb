@@ -1,0 +1,21 @@
+{
+  "name": "curse_trigger",
+  "cellW": 224,
+  "cellH": 112,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1344,
+  "sheetH": 112,
+  "anchorX": 112,
+  "anchorY": 108,
+  "bodyHeight": 35.87,
+  "clips": {
+    "trigger": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    }
+  }
+}

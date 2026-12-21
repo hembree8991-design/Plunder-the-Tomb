@@ -1,0 +1,33 @@
+{
+  "name": "sovereign_reliquary",
+  "cellW": 224,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 3,
+  "frameCount": 18,
+  "sheetW": 1344,
+  "sheetH": 672,
+  "anchorX": 112,
+  "anchorY": 220,
+  "bodyHeight": 219.02,
+  "clips": {
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "chorus": {
+      "start": 6,
+      "count": 6,
+      "fps": 8,
+      "loop": "once"
+    },
+    "slam": {
+      "start": 12,
+      "count": 6,
+      "fps": 8,
+      "loop": "once"
+    }
+  }
+}

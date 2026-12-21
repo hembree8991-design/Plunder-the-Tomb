@@ -1,0 +1,21 @@
+{
+  "name": "spirit_crescent",
+  "cellW": 160,
+  "cellH": 256,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 960,
+  "sheetH": 256,
+  "anchorX": 80,
+  "anchorY": 252,
+  "bodyHeight": 252,
+  "clips": {
+    "fly": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    }
+  }
+}

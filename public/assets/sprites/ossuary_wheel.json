@@ -1,0 +1,27 @@
+{
+  "name": "ossuary_wheel",
+  "cellW": 176,
+  "cellH": 176,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 352,
+  "anchorX": 88,
+  "anchorY": 172,
+  "bodyHeight": 168.09,
+  "clips": {
+    "patrol": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "spin": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "loop"
+    }
+  }
+}

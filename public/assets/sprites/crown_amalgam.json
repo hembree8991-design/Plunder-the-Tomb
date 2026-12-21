@@ -1,0 +1,27 @@
+{
+  "name": "crown_amalgam",
+  "cellW": 224,
+  "cellH": 144,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1344,
+  "sheetH": 288,
+  "anchorX": 112,
+  "anchorY": 140,
+  "bodyHeight": 136.6,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "pounce": {
+      "start": 6,
+      "count": 6,
+      "fps": 11,
+      "loop": "once"
+    }
+  }
+}

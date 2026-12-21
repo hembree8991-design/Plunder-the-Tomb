@@ -1,0 +1,27 @@
+{
+  "name": "split_mask_cantor",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 448,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 219.35,
+  "clips": {
+    "stalk": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "cast": {
+      "start": 6,
+      "count": 6,
+      "fps": 9,
+      "loop": "once"
+    }
+  }
+}

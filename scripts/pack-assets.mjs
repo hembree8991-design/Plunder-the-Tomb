@@ -1396,6 +1396,7 @@ async function packStage2GridSheet({
   clips,
   refFrame = 0,
   despillFire = false,
+  dropSmallFragments = false,
 }) {
   const meta = await sharp(srcPath).metadata();
   const srcCellW = Math.floor(meta.width / gridCols);
@@ -1415,6 +1416,42 @@ async function packStage2GridSheet({
       .toBuffer();
 
     chromaKeyStrictGreen(buf, srcCellW, h);
+    if (dropSmallFragments) {
+      // Level 4 sheets were generated with loose 6-column grids: limbs
+      // occasionally bleed across a cell boundary, leaving detached
+      // fingertip/foot fragments in the neighbouring cell. Drop opaque
+      // components much smaller than the main sprite (keeps real
+      // disconnected effects such as burst flames, which are large).
+      const seen = new Uint8Array(srcCellW * h);
+      const comps = [];
+      const stack = [];
+      for (let idx = 0; idx < srcCellW * h; idx++) {
+        if (seen[idx] || buf[idx * 4 + 3] === 0) continue;
+        const pixels = [];
+        stack.length = 0;
+        stack.push(idx);
+        seen[idx] = 1;
+        while (stack.length) {
+          const p = stack.pop();
+          pixels.push(p);
+          const x = p % srcCellW;
+          const y = (p / srcCellW) | 0;
+          if (x > 0 && !seen[p - 1] && buf[(p - 1) * 4 + 3] > 0) { seen[p - 1] = 1; stack.push(p - 1); }
+          if (x < srcCellW - 1 && !seen[p + 1] && buf[(p + 1) * 4 + 3] > 0) { seen[p + 1] = 1; stack.push(p + 1); }
+          if (y > 0 && !seen[p - srcCellW] && buf[(p - srcCellW) * 4 + 3] > 0) { seen[p - srcCellW] = 1; stack.push(p - srcCellW); }
+          if (y < h - 1 && !seen[p + srcCellW] && buf[(p + srcCellW) * 4 + 3] > 0) { seen[p + srcCellW] = 1; stack.push(p + srcCellW); }
+        }
+        comps.push(pixels);
+      }
+      if (comps.length > 1) {
+        const largest = Math.max(...comps.map((c) => c.length));
+        const keepMin = Math.max(200, largest * 0.1);
+        for (const c of comps) {
+          if (c.length >= keepMin) continue;
+          for (const p of c) buf[p * 4 + 3] = 0;
+        }
+      }
+    }
     if (despillFire) {
       for (let p = 0; p < srcCellW * h; p++) {
         const o = p * 4;
@@ -2687,6 +2724,7 @@ async function main() {
   const onlyBg = process.argv.includes("--only-bg");
   const onlyStage2 = process.argv.includes("--only-stage2");
   const onlyStage3 = process.argv.includes("--stage3");
+  const onlyStage4 = process.argv.includes("--only-stage4") || process.argv.includes("--stage4");
   const onlyWeapons = process.argv.includes("--only-weapons");
   const onlyMainChar = process.argv.includes("--only-mainchar");
   const outputs = [];
@@ -2816,6 +2854,93 @@ async function main() {
         name: o.name,
         frames: o.frameCount,
         sheet: `${o.sheetW}x${o.sheetH}`,
+        kb: Math.round(o.bytes / 1024),
+      })),
+    );
+    return;
+  }
+
+  if (onlyStage4) {
+    // Level 4: The Hollowed Court — raw green-screen sheets live in
+    // input/stage4/ (gitignored). All are 6-column grids: enemies 2 rows
+    // (row 0 = locomotion/idle, row 1 = attack/cast), the Sovereign
+    // Reliquary 3 rows (idle / chorus / slam), hazards 1 row.
+    console.log("Packing Level 4 (Hollowed Court) sprite sheets...");
+    const stage4BgSrc = path.join(ROOT, "input/stage4/stage4_background.jpeg");
+    if (fs.existsSync(stage4BgSrc)) {
+      console.log("Compressing stage4 background texture...");
+      const stage4BgOut = path.join(OUT_TEXTURES, "stage4_background.webp");
+      const info = await sharp(stage4BgSrc)
+        .resize(1024, 1820, { fit: "fill" })
+        .webp({ quality: 82, effort: 5 })
+        .toFile(stage4BgOut);
+      outputs.push({
+        rel: "public/assets/textures/stage4_background.webp",
+        info: `${info.width}x${info.height}`,
+        bytes: fs.statSync(stage4BgOut).size,
+      });
+    }
+    const sheets = [
+      { name: "husked_pharaoh", file: "husked_pharaoh.jpeg", cellW: 176, cellH: 224, clips: {
+          walk: { start: 0, count: 6, fps: 8, loop: "loop" },
+          attack: { start: 6, count: 6, fps: 10, loop: "once" } } },
+      { name: "crowned_wraith", file: "crowned_wraith.jpeg", cellW: 176, cellH: 144, clips: {
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          swoop: { start: 6, count: 6, fps: 12, loop: "loop" } } },
+      { name: "crown_amalgam", file: "crown_amalgam.jpeg", cellW: 224, cellH: 144, clips: {
+          walk: { start: 0, count: 6, fps: 10, loop: "loop" },
+          pounce: { start: 6, count: 6, fps: 11, loop: "once" } } },
+      { name: "split_mask_cantor", file: "split_mask_cantor.jpeg", cellW: 176, cellH: 224, clips: {
+          stalk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          cast: { start: 6, count: 6, fps: 9, loop: "once" } } },
+      { name: "ossuary_wheel", file: "ossuary_wheel.jpeg", cellW: 176, cellH: 176, clips: {
+          patrol: { start: 0, count: 6, fps: 6, loop: "loop" },
+          spin: { start: 6, count: 6, fps: 12, loop: "loop" } } },
+      { name: "weeping_stele", file: "weeping_stele.jpeg", cellW: 160, cellH: 224, clips: {
+          idle: { start: 0, count: 6, fps: 5, loop: "loop" },
+          summon: { start: 6, count: 6, fps: 8, loop: "once" } } },
+      { name: "sovereign_reliquary", file: "sovereign_reliquary.jpeg", gridRows: 3, cellW: 224, cellH: 224, clips: {
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          chorus: { start: 6, count: 6, fps: 8, loop: "once" },
+          slam: { start: 12, count: 6, fps: 8, loop: "once" } } },
+      { name: "weeping_mask_effigy", file: "weeping_mask_effigy.jpeg", gridRows: 1, cellW: 176, cellH: 224, clips: {
+          fire: { start: 0, count: 6, fps: 10, loop: "once" } } },
+      { name: "spirit_crescent", file: "spirit_crescent.jpeg", gridRows: 1, cellW: 160, cellH: 256, clips: {
+          fly: { start: 0, count: 6, fps: 10, loop: "loop" } } },
+      { name: "curse_trigger", file: "curse_trigger.jpeg", gridRows: 1, cellW: 224, cellH: 112, clips: {
+          trigger: { start: 0, count: 6, fps: 10, loop: "once" } } },
+      { name: "vessel_plinth", file: "vessel_plinth.jpeg", gridRows: 1, cellW: 176, cellH: 224, clips: {
+          detonate: { start: 0, count: 6, fps: 9, loop: "once" } } },
+    ];
+    for (const s of sheets) {
+      const srcPath = path.join(ROOT, "input/stage4", s.file);
+      if (!fs.existsSync(srcPath)) {
+        console.warn(`Skipping ${s.name}: missing ${srcPath}`);
+        continue;
+      }
+      console.log(`Packing ${s.name} sprite sheet...`);
+      const res = await packStage2GridSheet({
+        name: s.name,
+        srcPath,
+        gridCols: 6,
+        gridRows: s.gridRows || 2,
+        maxRows: s.gridRows || 2,
+        cellW: s.cellW,
+        cellH: s.cellH,
+        refFrame: 0,
+        dropSmallFragments: true,
+        clips: s.clips,
+      });
+      outputs.push({
+        rel: `public/assets/sprites/${s.name}.webp`,
+        info: `${res.frameCount} frames, ${res.sheetW}x${res.sheetH}`,
+        bytes: res.bytes,
+      });
+    }
+    console.table(
+      outputs.map((o) => ({
+        name: o.rel,
+        info: o.info,
         kb: Math.round(o.bytes / 1024),
       })),
     );

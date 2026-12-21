@@ -1,0 +1,27 @@
+{
+  "name": "husked_pharaoh",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1056,
+  "sheetH": 448,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 211.8,
+  "clips": {
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    }
+  }
+}

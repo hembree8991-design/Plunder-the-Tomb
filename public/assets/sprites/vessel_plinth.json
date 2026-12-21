@@ -1,0 +1,21 @@
+{
+  "name": "vessel_plinth",
+  "cellW": 176,
+  "cellH": 224,
+  "cols": 6,
+  "rows": 1,
+  "frameCount": 6,
+  "sheetW": 1056,
+  "sheetH": 224,
+  "anchorX": 88,
+  "anchorY": 220,
+  "bodyHeight": 194.49,
+  "clips": {
+    "detonate": {
+      "start": 0,
+      "count": 6,
+      "fps": 9,
+      "loop": "once"
+    }
+  }
+}
