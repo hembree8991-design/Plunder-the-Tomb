@@ -180,7 +180,7 @@ export class WorldRenderer {
     return canvas;
   }
 
-  _renderTileChunk(tomb, cx, cy, isLevel2, isLevel3) {
+  _renderTileChunk(tomb, cx, cy, isLevel2, isLevel3, isLevel4) {
     const map = tomb.tileMap;
     const tx0 = cx * CHUNK_TILES;
     const ty0 = cy * CHUNK_TILES;
@@ -226,7 +226,17 @@ export class WorldRenderer {
 
         if (t === TILES.SOLID || t === TILES.BEDROCK) {
           const h = tileHash(tx, ty);
-          if (isLevel3) {
+          if (isLevel4) {
+            // Obsidian, tarnished gold, lapis & bone
+            g.fillStyle =
+              t === TILES.BEDROCK
+                ? "#100d18"
+                : h > 0.65
+                  ? "#37314a"
+                  : h > 0.28
+                    ? "#2b2639"
+                    : "#211c2e";
+          } else if (isLevel3) {
             g.fillStyle =
               t === TILES.BEDROCK
                 ? "#221914"
@@ -258,7 +268,9 @@ export class WorldRenderer {
 
           // Top highlight if air is above
           if (map.get(tx, ty - 1) === TILES.EMPTY) {
-            if (isLevel3) {
+            if (isLevel4) {
+              g.fillStyle = t === TILES.BEDROCK ? "#4a4266" : "#b09546";
+            } else if (isLevel3) {
               g.fillStyle = t === TILES.BEDROCK ? "#59432d" : "#d9a94e";
             } else if (isLevel2) {
               g.fillStyle = t === TILES.BEDROCK ? "#2a4d57" : "#5bb8a9";
@@ -273,9 +285,21 @@ export class WorldRenderer {
           g.lineWidth = 1.5;
           g.strokeRect(lx + 0.5, ly + 0.5, TILE - 1, TILE - 1);
         } else if (t === TILES.PLATFORM) {
-          g.fillStyle = isLevel3 ? "#5e2028" : isLevel2 ? "#1f4d5c" : PALETTE.mahoganyLight;
+          g.fillStyle = isLevel4
+            ? "#26335c"
+            : isLevel3
+              ? "#5e2028"
+              : isLevel2
+                ? "#1f4d5c"
+                : PALETTE.mahoganyLight;
           g.fillRect(lx, ly, TILE, 9);
-          g.fillStyle = isLevel3 ? "#f2c94c" : isLevel2 ? "#e5b84b" : PALETTE.tombAmber;
+          g.fillStyle = isLevel4
+            ? "#d8c9a3"
+            : isLevel3
+              ? "#f2c94c"
+              : isLevel2
+                ? "#e5b84b"
+                : PALETTE.tombAmber;
           g.fillRect(lx + 2, ly + 2, TILE - 4, 2);
           g.strokeStyle = PALETTE.ink;
           g.lineWidth = 1.8;
@@ -1683,11 +1707,13 @@ export class WorldRenderer {
       if (p.x < rect.left || p.x > rect.right || p.bottomY < rect.top || p.topY > rect.bottom) {
         continue;
       }
-      ctx.fillStyle = isLevel3
-        ? "rgba(218, 168, 72, 0.28)"
-        : isLevel2
-          ? "rgba(45, 118, 126, 0.28)"
-          : "rgba(158, 130, 90, 0.25)";
+      ctx.fillStyle = isLevel4
+        ? "rgba(93, 127, 214, 0.28)"
+        : isLevel3
+          ? "rgba(218, 168, 72, 0.28)"
+          : isLevel2
+            ? "rgba(45, 118, 126, 0.28)"
+            : "rgba(158, 130, 90, 0.25)";
       ctx.fillRect(p.x - 10, p.topY, 20, p.bottomY - p.topY);
       ctx.strokeStyle = "rgba(30, 22, 16, 0.35)";
       ctx.lineWidth = 2;
@@ -1729,7 +1755,7 @@ export class WorldRenderer {
       ) {
         continue;
       }
-      this._drawPuzzleRoom(ctx, pr, time, isLevel2, isLevel3);
+      this._drawPuzzleRoom(ctx, pr, time, isLevel2, isLevel3, isLevel4);
     }
 
     // Locked Tomb quick-reaction trial rooms
@@ -1788,7 +1814,7 @@ export class WorldRenderer {
         const key = `${cx},${cy}`;
         let entry = this._tileChunkCache.chunks.get(key);
         if (!entry) {
-          entry = this._renderTileChunk(tomb, cx, cy, isLevel2, isLevel3);
+          entry = this._renderTileChunk(tomb, cx, cy, isLevel2, isLevel3, isLevel4);
           this._tileChunkCache.chunks.set(key, entry);
         }
         if (entry.canvas) {
@@ -1813,13 +1839,27 @@ export class WorldRenderer {
     }
 
     // Dynamic DOOR_LOCKED tiles (portcullis image may load async and doors unlock at runtime)
-    const portImg = !isLevel2 && !isLevel3 ? this.atlas?.getImage("prop_portcullis") : null;
+    const portImg = !isLevel2 && !isLevel3 && !isLevel4
+      ? this.atlas?.getImage("prop_portcullis")
+      : null;
     for (let ty = startTy; ty <= endTy; ty++) {
       for (let tx = startTx; tx <= endTx; tx++) {
         if (map.get(tx, ty) !== TILES.DOOR_LOCKED) continue;
         const wx = tx * TILE;
         const wy = ty * TILE;
-        if (isLevel3) {
+        if (isLevel4) {
+          ctx.fillStyle = "#16121f";
+          ctx.fillRect(wx, wy, TILE, TILE);
+          ctx.fillStyle = "#b09546";
+          ctx.fillRect(wx + 4, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 14, wy + 2, 4, TILE - 4);
+          ctx.fillRect(wx + 24, wy + 2, 4, TILE - 4);
+          ctx.fillStyle = "#9b59d0";
+          ctx.fillRect(wx + 2, wy + 13, TILE - 4, 6);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(wx + 1, wy + 1, TILE - 2, TILE - 2);
+        } else if (isLevel3) {
           ctx.fillStyle = "#2b1a14";
           ctx.fillRect(wx, wy, TILE, TILE);
           ctx.fillStyle = "#d9a94e";
@@ -2134,18 +2174,24 @@ export class WorldRenderer {
     }
   }
 
-  _drawPuzzleRoom(ctx, pr, time, isLevel2 = false, isLevel3 = false) {
+  _drawPuzzleRoom(ctx, pr, time, isLevel2 = false, isLevel3 = false, isLevel4 = false) {
     // Obelisk
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    const obeliskImg = isLevel2 || isLevel3 ? null : this.atlas?.getImage("prop_obelisk");
+    const obeliskImg = isLevel2 || isLevel3 || isLevel4 ? null : this.atlas?.getImage("prop_obelisk");
     if (obeliskImg) {
       const dh = 74;
       const dw = (obeliskImg.width / obeliskImg.height) * dh;
       ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
     } else {
-      ctx.fillStyle = isLevel3 ? "#2b211e" : isLevel2 ? "#2d5a63" : PALETTE.tombSandstone;
-      ctx.strokeStyle = isLevel3 ? "#f2c94c" : PALETTE.ink;
+      ctx.fillStyle = isLevel4
+        ? "#211c2e"
+        : isLevel3
+          ? "#2b211e"
+          : isLevel2
+            ? "#2d5a63"
+            : PALETTE.tombSandstone;
+      ctx.strokeStyle = isLevel4 || isLevel3 ? "#b09546" : PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ox - 12, oy);
@@ -2156,8 +2202,8 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (isLevel2 || isLevel3) {
-        ctx.strokeStyle = isLevel3 ? "#f2c94c" : "#5bb8a9";
+      if (isLevel2 || isLevel3 || isLevel4) {
+        ctx.strokeStyle = isLevel4 ? "#8ea4d8" : isLevel3 ? "#f2c94c" : "#5bb8a9";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(ox - 7, oy - 4);
@@ -2172,11 +2218,13 @@ export class WorldRenderer {
         ? PALETTE.curseEmerald
         : pr.state === "failed"
           ? "#5a3236"
-          : isLevel3
-            ? "#f2c94c"
-            : isLevel2
-              ? "#00d2d3"
-              : PALETTE.verdigris;
+          : isLevel4
+            ? "#d8c9a3"
+            : isLevel3
+              ? "#f2c94c"
+              : isLevel2
+                ? "#00d2d3"
+                : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();

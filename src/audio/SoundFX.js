@@ -622,9 +622,21 @@ export class SoundFX {
       const b = this._playSample("monster_roar", { gain: 0.65 });
       if (a || b) return;
     }
-    if (kind === "anubis" || kind === "gilded_sphinx" || kind === "spearcroc") {
+    if (
+      kind === "anubis" ||
+      kind === "gilded_sphinx" ||
+      kind === "spearcroc" ||
+      kind === "husked_pharaoh" ||
+      kind === "crowned_wraith"
+    ) {
       if (this._playSample("monster_roar", { gain: 0.5, maxDuration: 1.0 })) return;
-    } else if (kind === "mummy" || kind === "damp_mummy" || kind === "censer_mummy") {
+    } else if (
+      kind === "mummy" ||
+      kind === "damp_mummy" ||
+      kind === "censer_mummy" ||
+      kind === "crown_amalgam" ||
+      kind === "ossuary_wheel"
+    ) {
       if (this._playSample("monster_growl", { gain: 0.52, maxDuration: 0.9 })) return;
     } else if (kind === "croc") {
       if (this._playSample("croc_hiss", { gain: 0.46, rate: 0.85 })) return;
@@ -634,6 +646,8 @@ export class SoundFX {
       if (this._playSample("scorpion_attack", { gain: 0.48, rate: 0.85 })) return;
     } else if (kind === "brazier_beetle") {
       if (this._playSample("burn_flesh", { gain: 0.55 })) return;
+    } else if (kind === "split_mask_cantor" || kind === "weeping_stele") {
+      if (this._playSample("monster_bite", { gain: 0.42, rate: 0.7 })) return;
     } else if (this._playSample("monster_bite", { gain: 0.45, rate: 0.82 })) {
       return;
     }
@@ -646,6 +660,9 @@ export class SoundFX {
       const a = this._playSample("monster_roar", { gain: 0.48, maxDuration: 0.9 });
       const b = this._playSample("burn_flesh", { gain: 0.48, maxDuration: 0.6 });
       if (a || b) return;
+    }
+    if (projectileKind === "arcane") {
+      if (this._playSample("snake_hiss", { gain: 0.42, rate: 1.35 })) return;
     }
     if (kind === "scorpion") {
       if (this._playSample("scorpion_attack", { gain: 0.58 })) return;

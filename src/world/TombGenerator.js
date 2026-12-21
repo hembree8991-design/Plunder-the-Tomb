@@ -61,6 +61,26 @@ function pickStage3Enemy(rng, tier = 1) {
   return "brazier_beetle";
 }
 
+const STAGE4_ENEMY_CYCLE = [
+  "husked_pharaoh",
+  "crowned_wraith",
+  "crown_amalgam",
+  "split_mask_cantor",
+  "ossuary_wheel",
+  "weeping_stele",
+];
+
+function pickStage4Enemy(rng, tier = 1) {
+  const pharaohChance = tier >= 3 ? 0.22 : 0.16;
+  const roll = rng();
+  if (roll < pharaohChance) return "husked_pharaoh";
+  if (roll < pharaohChance + 0.2) return "crowned_wraith";
+  if (roll < pharaohChance + 0.4) return "crown_amalgam";
+  if (roll < pharaohChance + 0.58) return "split_mask_cantor";
+  if (roll < pharaohChance + 0.78) return "ossuary_wheel";
+  return "weeping_stele";
+}
+
 function canSupportFloorProp(tileMap, tx, floorTy, wide = false) {
   const supported = (x, y) => tileMap.isSolid(x, y) || tileMap.isPlatform(x, y);
   if (!supported(tx, floorTy)) return false;
@@ -260,7 +280,7 @@ function randomizeRoomFloorHazards(
   grateStartIdx,
   attachedDoors,
   isStage2,
-  isStage3,
+  hasFlameGrates,
   rng,
 ) {
   if (r.type !== ROOM_TYPES.CHAMBER || r.lineId === "sunken_aqueduct") return;
@@ -296,7 +316,7 @@ function randomizeRoomFloorHazards(
     return shuffle(slots, rng);
   };
 
-  if (isStage3) {
+  if (hasFlameGrates) {
     const placedXs = [];
     for (let i = grateStartIdx; i < flameGrates.length; i++) {
       const g = flameGrates[i];
@@ -390,7 +410,7 @@ function randomizeRoomFloorHazards(
   }
 }
 
-function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, isStage3 = false) {
+function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, hasFlameGrates = false) {
   const pw = r.w;
   const ph = r.h;
   const fromLeft = r.side === "right";
@@ -460,7 +480,7 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, i
   braziers.push({ x: (r.x + pw - 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
 
-  if (isStage3) {
+  if (hasFlameGrates) {
     const ceilingKeys = [
       "prop_s3_gold_chains",
       "prop_s3_chandelier",
@@ -731,7 +751,6 @@ function generateWebStageLayout({
   centerRows,
   gauntletRowIndex = -1,
 }) {
-  const isStage3 = level === 3;
   const usedIds = new Set();
 
   const pickLine = (predicate) => {
@@ -772,7 +791,7 @@ function generateWebStageLayout({
         centerDrop: false,
       };
       if (lane === "C") {
-        if (isStage3 && fr === gauntletRowIndex) {
+        if (gauntletRowIndex >= 0 && fr === gauntletRowIndex) {
           slot.type = ROOM_TYPES.PLINTH_GAUNTLET;
           slot.isGauntlet = true;
           slot.special = true;
@@ -1073,6 +1092,22 @@ function generateStage3Layout({ rng, levelPool }) {
   });
 }
 
+// Stage 4 — 11 descent floors (+2 floors over Stage 3). Center floors: 2 (drop), 5 (Plinth Gauntlet), 8 (drop).
+const STAGE4_WEB_ROWS = 11;
+const STAGE4_WEB_CENTER_ROWS = new Set([1, 4, 7]);
+const STAGE4_GAUNTLET_ROW = 4;
+
+function generateStage4Layout({ rng, levelPool }) {
+  return generateWebStageLayout({
+    level: 4,
+    rng,
+    levelPool,
+    rows: STAGE4_WEB_ROWS,
+    centerRows: STAGE4_WEB_CENTER_ROWS,
+    gauntletRowIndex: STAGE4_GAUNTLET_ROW,
+  });
+}
+
 export class TombGenerator {
   static generate({ seed = Date.now(), level = 1, upgradeTierCount = 0, tileConfig = null } = {}) {
     const rng = createRng(seed);
@@ -1085,6 +1120,10 @@ export class TombGenerator {
 
     const isStage2 = level === 2;
     const isStage3 = level === 3;
+    const isStage4 = level === 4;
+    // Flame-grates & swinging pendulums are Stage 3+ hazards; Stage 4 layers
+    // them with its own enemy roster and denser trap placement.
+    const hasFlameGrates = isStage3 || isStage4;
     let levelPool = getLinesForLevel(level);
     if (!levelPool || levelPool.length === 0) {
       levelPool = getLinesForLevel(1);
@@ -1094,7 +1133,12 @@ export class TombGenerator {
     const shafts = [];
     const lineIds = [];
 
-    if (isStage3) {
+    if (isStage4) {
+      const s4 = generateStage4Layout({ rng, levelPool });
+      rooms.push(...s4.rooms);
+      shafts.push(...s4.shafts);
+      lineIds.push(...s4.lineIds);
+    } else if (isStage3) {
       const s3 = generateStage3Layout({ rng, levelPool });
       rooms.push(...s3.rooms);
       shafts.push(...s3.shafts);
@@ -1409,7 +1453,8 @@ export class TombGenerator {
     let spawn = { x: 0, y: 0 };
     let extractionRope = { x: 0, topY: 0, bottomY: 0 };
 
-    const propChoices = isStage3
+    // Stage 4 reuses the Stage 3 noble-court props until dedicated obsidian/bone decor lands
+    const propChoices = isStage3 || isStage4
       ? [
           { key: "prop_s3_banquet_table", scale: 0.36, sinkY: 1, wide: true },
           { key: "prop_s3_canopic_trio", scale: 0.34, sinkY: 1, wide: false },
@@ -1488,7 +1533,7 @@ export class TombGenerator {
     for (const r of rooms) {
       if (r.type === ROOM_TYPES.CORRIDOR) {
         tileMap.fillRect(r.x, r.y, r.w, r.h, TILES.EMPTY);
-        if (isStage2 || isStage3) {
+        if (isStage2 || isStage3 || isStage4) {
           for (let bx = r.x + 4; bx <= r.x + r.w - 4; bx += 12) {
             braziers.push({ x: bx * TILE, y: (r.y + 1.5) * TILE });
           }
@@ -1535,7 +1580,7 @@ export class TombGenerator {
         }
         if (r.type === ROOM_TYPES.RISING_TIDE) {
           risingTideRooms.push(
-            buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, isStage3),
+            buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, hasFlameGrates),
           );
         }
         continue;
@@ -1564,7 +1609,7 @@ export class TombGenerator {
             if (isStage2) {
               tileMap.set(tx, ty, TILES.EMPTY);
               pendingWaterPits.push({ tx, ty });
-            } else if (isStage3) {
+            } else if (hasFlameGrates) {
               tileMap.set(tx, ty, TILES.EMPTY);
               flameGrates.push({
                 id: `grate_${flameGrates.length}`,
@@ -1667,7 +1712,7 @@ export class TombGenerator {
           roomGrateStartIdx,
           attachedDoors,
           isStage2,
-          isStage3,
+          hasFlameGrates,
           rng,
         );
       }
@@ -1685,15 +1730,19 @@ export class TombGenerator {
 
       // Register enemy spawns
       if (r.type === ROOM_TYPES.FIGHT) {
-        const fightLineup = isStage3
-          ? STAGE3_ENEMY_CYCLE
-          : isStage2
-            ? STAGE2_ENEMY_CYCLE
-            : ["anubis", "scorpion", "mummy", "scarab"];
+        const fightLineup = isStage4
+          ? STAGE4_ENEMY_CYCLE
+          : isStage3
+            ? STAGE3_ENEMY_CYCLE
+            : isStage2
+              ? STAGE2_ENEMY_CYCLE
+              : ["anubis", "scorpion", "mummy", "scarab"];
         const count =
-          isStage2 || isStage3
-            ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 6 : 5)
-            : Math.min(localScarabs.length, upgradeTierCount >= 2 ? 4 : 3);
+          isStage4
+            ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 7 : 6)
+            : isStage2 || isStage3
+              ? Math.min(localScarabs.length, upgradeTierCount >= 2 ? 6 : 5)
+              : Math.min(localScarabs.length, upgradeTierCount >= 2 ? 4 : 3);
         for (let i = 0; i < count; i++) {
           scarabSpawns.push({
             x: localScarabs[i].x,
@@ -1706,7 +1755,9 @@ export class TombGenerator {
         const anubisChance = r.tier >= 4 ? 0.2 : 0.1;
         for (const sp of localScarabs) {
           let kind;
-          if (isStage3) {
+          if (isStage4) {
+            kind = pickStage4Enemy(rng, r.tier);
+          } else if (isStage3) {
             kind = pickStage3Enemy(rng, r.tier);
           } else if (isStage2) {
             kind = pickStage2Enemy(rng, r.tier);
@@ -2173,33 +2224,33 @@ export class TombGenerator {
       // Flank the Locked Tomb sarcophagus with statue/stump/brazier (far wall) & gold/canopic
       const farWallTx = r.side === "right" ? r.x + r.w - 2 : r.x + 2;
       props.push({
-        key: isStage3
+        key: isStage3 || isStage4
           ? "prop_s3_brazier_stand"
           : isStage2
             ? "prop_s2_tree_stump"
             : "prop_anubis_statue",
         x: farWallTx * TILE,
         bottomY: floorY * TILE,
-        scale: isStage3 ? 0.42 : isStage2 ? 0.42 : 0.46,
+        scale: isStage3 || isStage4 ? 0.42 : isStage2 ? 0.42 : 0.46,
         sinkY: isStage2 ? 2 : 0,
         wide: isStage2,
       });
       props.push({
-        key: isStage3
+        key: isStage3 || isStage4
           ? "prop_s3_canopic_trio"
           : isStage2
             ? "prop_s2_lotus"
             : "prop_gold_pile",
         x: centerX + (r.side === "right" ? 56 : -56),
         bottomY: floorY * TILE,
-        scale: isStage3 ? 0.36 : isStage2 ? 0.34 : 0.38,
+        scale: isStage3 || isStage4 ? 0.36 : isStage2 ? 0.34 : 0.38,
         sinkY: isStage2 ? 2 : 0,
         wide: isStage2,
       });
     }
 
-    // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2/3) & locked tombs
-    const ceilingChoices = isStage3
+    // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2+) & locked tombs
+    const ceilingChoices = isStage3 || isStage4
       ? [
           { key: "prop_s3_chandelier", scale: 0.42 },
           { key: "prop_s3_gold_chains", scale: 0.38 },
@@ -2223,7 +2274,7 @@ export class TombGenerator {
         r.type !== ROOM_TYPES.CORRIDOR &&
         r.type !== ROOM_TYPES.FIGHT &&
         r.type !== ROOM_TYPES.LOCKED_TOMB &&
-        !((isStage2 || isStage3) && r.type === ROOM_TYPES.CHAMBER)
+        !((isStage2 || isStage3 || isStage4) && r.type === ROOM_TYPES.CHAMBER)
       ) {
         continue;
       }
@@ -2297,7 +2348,7 @@ export class TombGenerator {
             continue;
           }
           if (
-            isStage3 &&
+            hasFlameGrates &&
             flameGrates.some(
               (g) =>
                 Math.abs(g.x - (tx + 0.5) * TILE) < TILE * 1.5 &&
@@ -2393,8 +2444,11 @@ export class TombGenerator {
       );
     }
 
-    // In Stage 3, place standard flame-grates, swinging pendulums, props & extra patrols
-    if (isStage3) {
+    // In Stage 3+, place standard flame-grates, swinging pendulums, props & extra patrols
+    if (hasFlameGrates) {
+      const hazardCycle = isStage4 ? STAGE4_ENEMY_CYCLE : STAGE3_ENEMY_CYCLE;
+      const pickHazardStageEnemy = (tier) =>
+        isStage4 ? pickStage4Enemy(rng, tier) : pickStage3Enemy(rng, tier);
       for (const r of rooms) {
         if (
           r.type === ROOM_TYPES.PUZZLE ||
@@ -2472,10 +2526,16 @@ export class TombGenerator {
         }
       }
 
-      // Stage 3 enemy density boost across Fight Rooms, Chambers & Weave Corridors
+      // Stage 3+ enemy density boost across Fight Rooms, Chambers & Weave Corridors
       for (const r of rooms) {
         if (r.type === ROOM_TYPES.FIGHT) {
-          const targetFight = upgradeTierCount >= 2 ? 6 : 5;
+          const targetFight = isStage4
+            ? upgradeTierCount >= 2
+              ? 7
+              : 6
+            : upgradeTierCount >= 2
+              ? 6
+              : 5;
           const existing = scarabSpawns.filter((s) => s.roomId === r.id);
           const fightSpots = [];
           for (let ty = r.y + 3; ty <= r.y + r.h; ty++) {
@@ -2501,7 +2561,7 @@ export class TombGenerator {
               x: wx,
               y: wy,
               roomId: r.id,
-              kind: STAGE3_ENEMY_CYCLE[nextIdx % STAGE3_ENEMY_CYCLE.length],
+              kind: hazardCycle[nextIdx % hazardCycle.length],
             };
             existing.push(added);
             scarabSpawns.push(added);
@@ -2529,7 +2589,7 @@ export class TombGenerator {
                 x: (jx + 0.5) * TILE,
                 y: floorTy * TILE,
                 roomId: null,
-                kind: pickStage3Enemy(rng, r.tier),
+                kind: pickHazardStageEnemy(r.tier),
               });
             }
           }
@@ -2571,7 +2631,7 @@ export class TombGenerator {
               x: wx,
               y: wy,
               roomId: null,
-              kind: pickStage3Enemy(rng, r.tier),
+              kind: pickHazardStageEnemy(r.tier),
             };
             existing.push(sp);
             scarabSpawns.push(sp);
@@ -2581,8 +2641,8 @@ export class TombGenerator {
       }
     }
 
-    // Post-carve Stage 2/3 prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
-    if (isStage2 || isStage3) {
+    // Post-carve Stage 2+ prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
+    if (isStage2 || isStage3 || isStage4) {
       const narrowChoices = propChoices.filter((p) => !p.wide);
       for (let i = props.length - 1; i >= 0; i--) {
         const p = props[i];

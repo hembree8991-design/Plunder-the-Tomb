@@ -51,6 +51,10 @@ const COMPENDIUM_BESTIARY_GROUPS = [
     label: "Level 3 — Noble Tombs",
     kinds: ["painted_ushabti", "brazier_beetle", "bastet_dancer", "censer_mummy", "gilded_sphinx", "enhanced_bastet_dancer", "elite_gilded_sphinx"],
   },
+  {
+    label: "Level 4 — The Hollowed Court",
+    kinds: ["husked_pharaoh", "crowned_wraith", "crown_amalgam", "split_mask_cantor", "ossuary_wheel", "weeping_stele", "elite_husked_pharaoh"],
+  },
 ];
 
 const COMPENDIUM_BESTIARY = {
@@ -125,6 +129,34 @@ const COMPENDIUM_BESTIARY = {
   elite_gilded_sphinx: {
     name: "Elite Gilded Sphinx",
     blurb: "A 40-HP elite sphinx — the toughest guardian in the pyramid. Full Shell Loops and Bore upgrades recommended.",
+  },
+  husked_pharaoh: {
+    name: "Husked Pharaoh",
+    blurb: "A hollow royal shell wrapped in tarnished gold. Heavy hits, heavy knockback resist — stun it and keep your distance when it winds up.",
+  },
+  crowned_wraith: {
+    name: "Crowned Wraith",
+    blurb: "A spectral king perched overhead. It telegraphs a long swoop before diving — sidestep the first leap and punish the landing.",
+  },
+  crown_amalgam: {
+    name: "Crown Amalgam",
+    blurb: "A scuttling mass of fused crowns. Fast and springy; it pounces from perch to floor. Never let it corner you.",
+  },
+  split_mask_cantor: {
+    name: "Split Mask Cantor",
+    blurb: "Keeps its distance and chants arcane bolts at you. Close the gap fast or strafe its cast — it can't fight up close.",
+  },
+  ossuary_wheel: {
+    name: "Ossuary Wheel",
+    blurb: "A rolling ring of bone that builds speed as it charges. Jump the roll, then strike while it's spinning down.",
+  },
+  weeping_stele: {
+    name: "Weeping Stele",
+    blurb: "A dormant carved sentinel leaking arcane tears. It sleeps until you approach — kill it before it wakes and summons.",
+  },
+  elite_husked_pharaoh: {
+    name: "Elite Husked Pharaoh",
+    blurb: "A 42-HP elite hollow king guarding Level 4's Elite Rooms. Bring full Shell Loops — its blows hit for 3.",
   },
 };
 
@@ -1381,7 +1413,9 @@ export class Modals {
         const cursePct = Math.round((s.curseChance || 0) * 100);
         const req = s.requiredStationName
           ? `Unlock: <b>${s.unlockGold}g</b> + ${s.requiredStationName}`
-          : `Starting Bracket`;
+          : s.index === 1
+            ? `Starting Bracket`
+            : `Unlock: <b>${s.unlockGold}g</b> (gold only)`;
         return `
           <div class="shop-card compact-card">
             <div class="shop-title"><span>${s.name}</span> <span class="badge">☠ ${cursePct}% curse risk</span></div>
@@ -1395,7 +1429,7 @@ export class Modals {
     return `
       <h4 class="compendium-section-title">Relic Curses</h4>
       <div class="console-grid-3">${curses}</div>
-      <h4 class="compendium-section-title">The Three Levels</h4>
+      <h4 class="compendium-section-title">The Delve Levels</h4>
       <div class="console-grid-3">${levels}</div>
     `;
   }
@@ -2989,10 +3023,13 @@ export class Modals {
       `;
     } else if (offer.requirementMet) {
       const cost = offer.next.unlockGold || 0;
+      const stationLine = offer.next.requiredStationName
+        ? `Your ${offer.next.requiredStationName} is ready — chart ${offer.next.name} for ${cost}g.`
+        : `No compound clearance needed — chart ${offer.next.name} for ${cost}g.`;
       dialogueHtml = `
         <div class="vault-row compact-row gilded-row" style="margin-bottom:8px;">
           <div class="vault-info">
-            <div><b>“Your ${offer.next.requiredStationName} is ready — chart ${offer.next.name} for ${cost}g.”</b></div>
+            <div><b>“${stationLine}”</b></div>
             <div class="muted">Covers ropes, survey torches, and clearance for the lower shaft.</div>
           </div>
           <div class="vault-actions">
@@ -3029,7 +3066,9 @@ export class Modals {
 
         const reqText = s.requiredStationName
           ? `Requires: <b>${s.requiredStationName}</b>`
-          : "Starting Bracket";
+          : s.index === 1
+            ? "Starting Bracket"
+            : `Gold only: <b>${s.unlockGold}g</b>`;
         const tileSummary = s.tileConfig?.summary
           ? `<div class="muted" style="font-size:11px;">Tiles: ${s.tileConfig.summary}</div>`
           : "";
@@ -3048,7 +3087,7 @@ export class Modals {
     this._showFrame(
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
-      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Levels 1–3)</h4><div class="console-grid-3">${listHtml}</div>`,
+      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Levels 1–4)</h4><div class="console-grid-3">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 

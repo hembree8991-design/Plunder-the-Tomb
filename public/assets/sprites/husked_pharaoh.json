@@ -22,6 +22,24 @@
       "count": 6,
       "fps": 10,
       "loop": "once"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 8,
+      "loop": "loop"
+    },
+    "death": {
+      "start": 6,
+      "count": 6,
+      "fps": 4,
+      "loop": "once"
     }
   }
 }

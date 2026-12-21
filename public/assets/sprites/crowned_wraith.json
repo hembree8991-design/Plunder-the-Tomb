@@ -22,6 +22,42 @@
       "count": 6,
       "fps": 12,
       "loop": "loop"
+    },
+    "perch": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "walk": {
+      "start": 0,
+      "count": 6,
+      "fps": 6,
+      "loop": "loop"
+    },
+    "telegraph": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "once"
+    },
+    "pounce": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 12,
+      "loop": "once"
     }
   }
 }

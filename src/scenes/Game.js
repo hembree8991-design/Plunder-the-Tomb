@@ -3841,11 +3841,13 @@ export class Game {
     this.camera.shake(10, 0.38);
 
     const guardianKind =
-      this.tomb?.level === 3
-        ? "elite_gilded_sphinx"
-        : this.tomb?.level === 2
-          ? "elite_spearcroc"
-          : "elite_anubis";
+      this.tomb?.level === 4
+        ? "elite_husked_pharaoh"
+        : this.tomb?.level === 3
+          ? "elite_gilded_sphinx"
+          : this.tomb?.level === 2
+            ? "elite_spearcroc"
+            : "elite_anubis";
     const elite = new Scarab(
       lt.sarcophagus.x,
       lt.sarcophagus.y,

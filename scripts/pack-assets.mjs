@@ -2883,22 +2883,52 @@ async function main() {
     const sheets = [
       { name: "husked_pharaoh", file: "husked_pharaoh.jpeg", cellW: 176, cellH: 224, clips: {
           walk: { start: 0, count: 6, fps: 8, loop: "loop" },
-          attack: { start: 6, count: 6, fps: 10, loop: "once" } } },
+          attack: { start: 6, count: 6, fps: 10, loop: "once" },
+          // Engine-state aliases (Scarab behavior machine uses walk/attack)
+          idle: { start: 0, count: 6, fps: 8, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 8, loop: "loop" },
+          death: { start: 6, count: 6, fps: 4, loop: "once" } } },
       { name: "crowned_wraith", file: "crowned_wraith.jpeg", cellW: 176, cellH: 144, clips: {
           idle: { start: 0, count: 6, fps: 6, loop: "loop" },
-          swoop: { start: 6, count: 6, fps: 12, loop: "loop" } } },
+          swoop: { start: 6, count: 6, fps: 12, loop: "loop" },
+          // Engine-state aliases (perched pouncer uses perch/telegraph/pounce)
+          perch: { start: 0, count: 6, fps: 6, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 6, loop: "loop" },
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          telegraph: { start: 0, count: 6, fps: 10, loop: "once" },
+          pounce: { start: 6, count: 6, fps: 12, loop: "once" },
+          attack: { start: 6, count: 6, fps: 12, loop: "once" } } },
       { name: "crown_amalgam", file: "crown_amalgam.jpeg", cellW: 224, cellH: 144, clips: {
           walk: { start: 0, count: 6, fps: 10, loop: "loop" },
-          pounce: { start: 6, count: 6, fps: 11, loop: "once" } } },
+          pounce: { start: 6, count: 6, fps: 11, loop: "once" },
+          // Engine-state aliases (perched pouncer uses perch/telegraph/pounce)
+          perch: { start: 0, count: 6, fps: 10, loop: "loop" },
+          wake: { start: 0, count: 6, fps: 10, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 10, loop: "loop" },
+          telegraph: { start: 0, count: 6, fps: 14, loop: "once" },
+          attack: { start: 6, count: 6, fps: 11, loop: "once" } } },
       { name: "split_mask_cantor", file: "split_mask_cantor.jpeg", cellW: 176, cellH: 224, clips: {
           stalk: { start: 0, count: 6, fps: 6, loop: "loop" },
-          cast: { start: 6, count: 6, fps: 9, loop: "once" } } },
+          cast: { start: 6, count: 6, fps: 9, loop: "once" },
+          // Engine-state aliases (walk = locomotion, attack = ranged cast)
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          attack: { start: 6, count: 6, fps: 9, loop: "once" },
+          death: { start: 6, count: 6, fps: 4, loop: "once" } } },
       { name: "ossuary_wheel", file: "ossuary_wheel.jpeg", cellW: 176, cellH: 176, clips: {
           patrol: { start: 0, count: 6, fps: 6, loop: "loop" },
-          spin: { start: 6, count: 6, fps: 12, loop: "loop" } } },
+          spin: { start: 6, count: 6, fps: 12, loop: "loop" },
+          // Engine-state aliases (walk = patrol roll, attack = blade spin)
+          walk: { start: 0, count: 6, fps: 6, loop: "loop" },
+          idle: { start: 0, count: 6, fps: 6, loop: "loop" },
+          attack: { start: 6, count: 6, fps: 12, loop: "once" } } },
       { name: "weeping_stele", file: "weeping_stele.jpeg", cellW: 160, cellH: 224, clips: {
           idle: { start: 0, count: 6, fps: 5, loop: "loop" },
-          summon: { start: 6, count: 6, fps: 8, loop: "once" } } },
+          summon: { start: 6, count: 6, fps: 8, loop: "once" },
+          // Engine-state aliases (dormant sentinel wakes then summons/casts)
+          wake: { start: 0, count: 6, fps: 8, loop: "once" },
+          attack: { start: 6, count: 6, fps: 8, loop: "once" },
+          death: { start: 0, count: 6, fps: 3, loop: "once" } } },
       { name: "sovereign_reliquary", file: "sovereign_reliquary.jpeg", gridRows: 3, cellW: 224, cellH: 224, clips: {
           idle: { start: 0, count: 6, fps: 6, loop: "loop" },
           chorus: { start: 6, count: 6, fps: 8, loop: "once" },

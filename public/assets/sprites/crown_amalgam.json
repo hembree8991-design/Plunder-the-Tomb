@@ -22,6 +22,36 @@
       "count": 6,
       "fps": 11,
       "loop": "once"
+    },
+    "perch": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "wake": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "idle": {
+      "start": 0,
+      "count": 6,
+      "fps": 10,
+      "loop": "loop"
+    },
+    "telegraph": {
+      "start": 0,
+      "count": 6,
+      "fps": 14,
+      "loop": "once"
+    },
+    "attack": {
+      "start": 6,
+      "count": 6,
+      "fps": 11,
+      "loop": "once"
     }
   }
 }
