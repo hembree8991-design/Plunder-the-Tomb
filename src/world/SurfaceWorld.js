@@ -157,7 +157,7 @@ export class SurfaceWorld {
         y: this.groundY - 110,
         w: 120,
         h: 110,
-        label: "Antiquities Buyer (Sell)",
+        label: "Antiquities Buyer (Sell & Buy)",
         zone: "MARKET",
       },
       {

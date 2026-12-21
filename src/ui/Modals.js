@@ -383,6 +383,7 @@ export class Modals {
     this._marketTab = "sell";
     this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
     this._sellSubTab = "identified";
+    this._relicShopFilter = "all";
     this._suppliesSubTab = "upgrades";
     this._compTab = "bestiary";
     this._compReturnTo = "title";
@@ -693,7 +694,7 @@ export class Modals {
   }
 
   _marketTabsForVendor() {
-    return this._marketVendor === "buyer" ? ["sell"] : ["buy", "supplies"];
+    return this._marketVendor === "buyer" ? ["sell", "relics"] : ["buy", "supplies"];
   }
 
   setMarketTab(tab) {
@@ -2862,6 +2863,7 @@ export class Modals {
     if (!allowedTabs.includes(this._marketTab)) this._marketTab = allowedTabs[0];
     const tabDefs = [
       { id: "sell", label: `Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})` },
+      { id: "relics", label: `Buy Relics (${this.inventory.getShopRelicDefs().length})` },
       { id: "buy", label: `Rotating Gear (${stockDefs.length})` },
       { id: "supplies", label: `Supplies &amp; Upgrades` },
     ].filter((t) => allowedTabs.includes(t.id));
@@ -3101,6 +3103,65 @@ export class Modals {
       }
 
       tabBody = `${metaBar}${showcase}`;
+    } else if (this._marketTab === "relics") {
+      const allDefs = this.inventory.getShopRelicDefs();
+      const relicFilters = [
+        { id: "all", label: "All" },
+        { id: "common", label: "Common" },
+        { id: "gilded", label: "Gilded" },
+        { id: "royal", label: "Royal" },
+        { id: "mythic", label: "Mythic" },
+        { id: "cursed", label: "Cursed" },
+      ];
+      const countFor = (fid) =>
+        fid === "all" ? allDefs.length : allDefs.filter((d) => d.rarity === fid).length;
+      const relicSubBar = `
+        <div class="sub-filter-bar">
+          <div class="modal-footer-row" style="align-items:center;">
+            ${relicFilters
+              .map(
+                (f) =>
+                  `<button class="tab-btn btn-sm ${this._relicShopFilter === f.id ? "active" : ""}" data-relic-subtab="${f.id}" type="button">${f.label} (${countFor(f.id)})</button>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      `;
+      const shopDefs =
+        this._relicShopFilter === "all"
+          ? allDefs
+          : allDefs.filter((d) => d.rarity === this._relicShopFilter);
+      const relicRows = shopDefs
+        .map((def) => {
+          const cost = this.inventory.getShopRelicCost(def);
+          const canBuy = this.economy.canAfford(cost);
+          const rowCls =
+            def.rarity === "cursed"
+              ? "curse-row"
+              : def.rarity === "mythic"
+                ? "mythic-row"
+                : def.rarity === "royal"
+                  ? "royal-row"
+                  : def.rarity === "gilded"
+                    ? "gilded-row"
+                    : "";
+          const curseTag = def.builtInCurse
+            ? `<div class="badge-curse">☠ ${def.curseName}</div>`
+            : "";
+          const blurb = def.boostLabel || def.curseDescription || def.setTag || "";
+          return `
+            <div class="vault-row compact-row ${rowCls}">
+              ${getRelicIconSvg(def.id, { state: "revealed", size: 32 })}
+              <div class="vault-info">
+                <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • Lv ${def.level}</span></div>
+                <div class="${def.builtInCurse ? "warn-keep" : "muted"}" style="font-size:11px;">${blurb}</div>
+                ${curseTag}
+              </div>
+              <button class="btn btn-gold btn-sm" data-buy-relic="${def.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${cost}g)</button>
+            </div>`;
+        })
+        .join("");
+      tabBody = `${relicSubBar}<div class="console-grid-2">${relicRows}</div>`;
     } else {
       const subBar = `
         <div class="sub-filter-bar">
@@ -3165,7 +3226,7 @@ export class Modals {
     const frameSubtitle = isBuyer
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
-        : "Cairo Town Market — Sell appraised relics for Gold, or quick-sell unidentified finds at 40% value."
+        : "Cairo Town Market — Sell appraised relics for Gold, quick-sell unidentified finds at 40% value, or buy relics from the dealer's stock."
       : "Cairo Town Market — Restock Flares & Grapple charges and outfit yourself from rotating Kinetic Gear.";
     this._showFrame(
       frameTitle,
@@ -3194,6 +3255,31 @@ export class Modals {
         this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-relic-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this._relicShopFilter = btn.getAttribute("data-relic-subtab");
+        this._focusedEl = null;
+        this._focusIndex = 0;
+        this._renderMarket();
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-buy-relic]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-buy-relic");
+        const res = this.inventory.buyShopRelic(id, this.economy);
+        if (res.ok) {
+          this.sound.coin();
+          this.hud.toast(
+            `Purchased ${res.def.name} for ${res.cost}g — in your relic vault, ready to mount or sell`,
+            "good",
+          );
+          this._renderMarket();
+          this.onStateChange?.();
+        } else {
+          this.sound.error();
+        }
       });
     });
     this.modalLayer.querySelectorAll("[data-sell-unid]").forEach((btn) => {

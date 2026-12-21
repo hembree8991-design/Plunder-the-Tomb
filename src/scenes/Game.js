@@ -72,7 +72,7 @@ export class Game {
         if (this.hud) this._syncHud();
       },
     });
-    this.economy = new Economy(10000);
+    this.economy = new Economy(100000);
     this.inventory = new Inventory(relicsData, gearData, levelsData);
     this.playerStats = new PlayerStats(gearData);
     this.diveTimer = new DiveTimer();

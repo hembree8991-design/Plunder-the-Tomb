@@ -13,6 +13,7 @@ export const SHOP_MAX_REFRESH_RUNS = 5;
 export const SHOP_RARITY_WEIGHTS = { Fine: 60, Masterwork: 30, Legendary: 10 };
 const GEAR_TIER_ORDER = { Fine: 0, Masterwork: 1, Legendary: 2 };
 export const GEAR_SELL_RATIO = 0.5;
+export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x base value
 
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
@@ -167,6 +168,29 @@ export class Inventory {
 
   getRelicDef(defId) {
     return this.relicsData.relics.find((r) => r.id === defId) || null;
+  }
+
+  // ==================== Antiquities Buyer — Relic Shop ====================
+
+  /** Full catalog the Antiquities Buyer has on hand (testing shop: all relics). */
+  getShopRelicDefs() {
+    return this.relicsData.relics;
+  }
+
+  getShopRelicCost(def) {
+    return Math.max(5, Math.round(def.baseGold * SHOP_RELIC_MARKUP));
+  }
+
+  /** Buy a relic from the Antiquities Buyer — arrives revealed, vault-ready. */
+  buyShopRelic(defId, economy) {
+    const def = this.relicsData.relics.find((r) => r.id === defId);
+    if (!def) return { ok: false };
+    const cost = this.getShopRelicCost(def);
+    if (!economy.spend(cost)) return { ok: false, reason: "gold" };
+    const relic = this.createRelicInstance(def, null);
+    relic.state = "revealed"; // shop stock skips the dirty -> clean -> identify flow
+    this.revealedVault.push(relic);
+    return { ok: true, def, relic, cost };
   }
 
   _rollCondition(rng = Math.random) {
