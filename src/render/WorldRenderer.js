@@ -1577,15 +1577,22 @@ export class WorldRenderer {
 
     const isLevel2 = tomb.level === 2;
     const isLevel3 = tomb.level === 3;
+    const isLevel4 = tomb.level === 4;
     // Level 1: reduced-resolution veil-baked backdrop drawn ONCE as a
-    // screen-locked cover blit (no tiling/repeating pattern). Levels 2 and 3
-    // keep their repeating, parallax-scrolling backdrop pattern.
+    // screen-locked cover blit (no tiling/repeating pattern). Levels 2, 3 and
+    // 4 keep their repeating, parallax-scrolling backdrop pattern (Level 4's
+    // stage4_background.webp is wired ahead of gameplay so the dive renders
+    // correctly whenever `playable` is flipped on in levels.json).
     let bgVisible = false;
-    if (isLevel2 || isLevel3) {
-      const bgImg = this.atlas?.getTombBgImage(isLevel3 ? 3 : 2);
-      const bgPat = isLevel3
-        ? this.atlas?.getLevel3BgPattern(ctx)
-        : this.atlas?.getLevel2BgPattern(ctx);
+    if (isLevel2 || isLevel3 || isLevel4) {
+      const bgImg = this.atlas?.getTombBgImage(
+        isLevel4 ? 4 : isLevel3 ? 3 : 2,
+      );
+      const bgPat = isLevel4
+        ? this.atlas?.getLevel4BgPattern(ctx)
+        : isLevel3
+          ? this.atlas?.getLevel3BgPattern(ctx)
+          : this.atlas?.getLevel2BgPattern(ctx);
       if (bgPat && bgImg) {
         ctx.save();
         const pScale = 0.68;
