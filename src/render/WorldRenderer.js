@@ -1728,7 +1728,14 @@ export class WorldRenderer {
           continue;
         }
         const img = this.atlas?.getImage(p.key);
-        if (!img) continue;
+        if (!img) {
+          // Procedural placeholders for Hollowed Court decor while the
+          // green-screen prop art is still pending packing.
+          if (p.key.startsWith("prop_s4_")) {
+            this._drawStage4PropFallback(ctx, p, p.x, py);
+          }
+          continue;
+        }
         const dw = img.width * (p.scale || 0.6);
         const dh = img.height * (p.scale || 0.6);
         const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh + (p.sinkY || 0);
@@ -1780,6 +1787,7 @@ export class WorldRenderer {
     // Stage 3 Brazier Flame-Grates & Swinging Bronze Pendulums
     this._drawFlameGrates(ctx, tomb, rect, time);
     this._drawPendulums(ctx, tomb, rect, time);
+    this._drawStage4Hazards(ctx, tomb, rect, time);
 
     // Extraction Rope & Sunlight Beam
     const rope = tomb.extractionRope;
@@ -2934,6 +2942,216 @@ export class WorldRenderer {
         ctx.beginPath();
         ctx.arc(p.bladeX, p.bladeY + 8, 4, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+  }
+
+  // Procedural stand-ins for the four Hollowed Court props until the packed
+  // green-screen art lands (assets/sprites/props/prop_s4_*.webp).
+  _drawStage4PropFallback(ctx, p, x, baseY) {
+    const s = p.scale || 0.4;
+    ctx.save();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 2;
+    if (p.key === "prop_s4_obsidian_stele") {
+      const h = 92 * s * 2.5;
+      const w = 26 * s * 2.5;
+      ctx.fillStyle = "#1d1a26";
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, baseY);
+      ctx.lineTo(x - w / 2 + 3, baseY - h);
+      ctx.lineTo(x + w / 2 - 3, baseY - h);
+      ctx.lineTo(x + w / 2, baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#c9a227";
+      for (let i = 1; i <= 3; i++) {
+        ctx.fillRect(x - w / 4, baseY - (h * i) / 4.4, w / 2, 3);
+      }
+      ctx.fillStyle = "#2e5fa3";
+      ctx.fillRect(x - 4, baseY - h + 6, 8, 8);
+    } else if (p.key === "prop_s4_court_throne") {
+      const h = 64 * s * 2.5;
+      const w = 40 * s * 2.5;
+      ctx.fillStyle = "#1d1a26";
+      ctx.fillRect(x - w / 2, baseY - h, w * 0.32, h); // backrest
+      ctx.strokeRect(x - w / 2, baseY - h, w * 0.32, h);
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(x - w / 2, baseY - h * 0.42, w, h * 0.16); // seat
+      ctx.strokeRect(x - w / 2, baseY - h * 0.42, w, h * 0.16);
+      ctx.fillRect(x + w / 2 - 5, baseY - h * 0.42, 5, h * 0.42); // front leg
+      ctx.fillStyle = "#e8dfc8";
+      ctx.beginPath();
+      ctx.arc(x - w / 2 + w * 0.16, baseY - h, 5, 0, Math.PI * 2); // skull finial
+      ctx.fill();
+      ctx.stroke();
+    } else if (p.key === "prop_s4_offering_table") {
+      const h = 26 * s * 2.5;
+      const w = 74 * s * 2.5;
+      ctx.fillStyle = "#241f2e";
+      ctx.fillRect(x - w / 2, baseY - h, w, h * 0.4); // top slab
+      ctx.strokeRect(x - w / 2, baseY - h, w, h * 0.4);
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(x - w / 2, baseY - h, w, 3); // gold trim
+      ctx.fillStyle = "#241f2e";
+      ctx.fillRect(x - w / 2 + 5, baseY - h * 0.6, 6, h * 0.6); // legs
+      ctx.fillRect(x + w / 2 - 11, baseY - h * 0.6, 6, h * 0.6);
+      ctx.fillStyle = "#3a2f28";
+      ctx.beginPath();
+      ctx.arc(x - 10, baseY - h - 5, 6, 0, Math.PI * 2); // vessels
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + 8, baseY - h - 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // prop_s4_ossuary_pile — heap of pale bones
+      ctx.fillStyle = "#ddd3ba";
+      ctx.beginPath();
+      ctx.ellipse(x, baseY - 6, 30, 12, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x - 12, baseY - 16, 8, 0, Math.PI * 2); // skull
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.fillRect(x - 15, baseY - 18, 3, 3);
+      ctx.fillRect(x - 10, baseY - 18, 3, 3);
+      ctx.strokeStyle = "#ddd3ba";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + 2, baseY - 10);
+      ctx.lineTo(x + 20, baseY - 20);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 2, baseY - 6);
+      ctx.lineTo(x + 14, baseY - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Level 4 — curse trigger plates, detonating vessel plinths & weeping-mask effigies
+  _drawStage4Hazards(ctx, tomb, rect, time) {
+    // Curse trigger plates (flat floor glyphs)
+    if (tomb.cursePlates) {
+      const ready = this.atlas?.isSheetReady("curse_trigger");
+      for (const plate of tomb.cursePlates) {
+        if (
+          plate.x < rect.left - 80 ||
+          plate.x > rect.right + 80 ||
+          plate.floorY < rect.top - 40 ||
+          plate.floorY > rect.bottom + 40
+        ) {
+          continue;
+        }
+        if (ready) {
+          const frame =
+            plate.triggerTimer > 0
+              ? Math.min(5, Math.floor((plate.animTime || 0) * 10))
+              : 0;
+          this.atlas.drawFrame(ctx, "curse_trigger", frame, plate.x, plate.floorY + 2, 26, false);
+        } else {
+          ctx.fillStyle =
+            plate.triggerTimer > 0 ? "rgba(179, 157, 219, 0.9)" : "rgba(110, 80, 150, 0.55)";
+          ctx.fillRect(plate.x - 18, plate.floorY - 4, 36, 6);
+        }
+        // Quiet violet shimmer while armed
+        if (plate.triggerTimer <= 0 && plate.cooldownTimer <= 0) {
+          const pulse = 0.25 + 0.15 * Math.sin(time * 5 + plate.x * 0.05);
+          ctx.fillStyle = `rgba(142, 68, 173, ${pulse.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.ellipse(plate.x, plate.floorY - 2, 20, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Detonating vessel plinths
+    if (tomb.vesselPlinths) {
+      const ready = this.atlas?.isSheetReady("vessel_plinth");
+      for (const vp of tomb.vesselPlinths) {
+        if (vp.state === "gone") continue;
+        if (
+          vp.x < rect.left - 100 ||
+          vp.x > rect.right + 100 ||
+          vp.floorY < rect.top - 60 ||
+          vp.floorY > rect.bottom + 100
+        ) {
+          continue;
+        }
+        if (ready) {
+          let frame = 0;
+          if (vp.state === "detonating") {
+            frame = Math.min(5, Math.floor((vp.animTime || 0) * 9));
+          }
+          this.atlas.drawFrame(ctx, "vessel_plinth", frame, vp.x, vp.floorY + 2, 74, false);
+        } else {
+          ctx.fillStyle = "#2a2233";
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.fillRect(vp.x - 20, vp.floorY - 52, 40, 54);
+          ctx.strokeRect(vp.x - 20, vp.floorY - 52, 40, 54);
+        }
+        // Fuse warning: red pulsing glow + shrinking ring
+        if (vp.state === "fuse") {
+          const urgency = 1 - Math.max(0, vp.fuseTimer) / 0.85;
+          ctx.strokeStyle = `rgba(231, 76, 60, ${(0.35 + urgency * 0.55).toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(vp.x, vp.floorY - 30, 60 - urgency * 34, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(231, 76, 60, ${(0.12 + urgency * 0.2).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(vp.x, vp.floorY - 30, 60, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Wall-mounted weeping-mask effigies
+    if (tomb.weepingMasks) {
+      const ready = this.atlas?.isSheetReady("weeping_mask_effigy");
+      for (const mask of tomb.weepingMasks) {
+        if (
+          mask.x < rect.left - 90 ||
+          mask.x > rect.right + 90 ||
+          mask.y < rect.top - 60 ||
+          mask.y > rect.bottom + 90
+        ) {
+          continue;
+        }
+        if (ready) {
+          const frame =
+            mask.animTimer > 0 ? Math.min(5, Math.floor((0.6 - mask.animTimer) * 10)) : 0;
+          this.atlas.drawFrame(
+            ctx,
+            "weeping_mask_effigy",
+            frame,
+            mask.x,
+            mask.y,
+            46,
+            mask.dir < 0,
+          );
+        } else {
+          ctx.fillStyle = "#d9cdb4";
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(mask.x, mask.y - 22, 13, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Charging glow as the cooldown nears zero
+        if (mask.cooldownTimer > 0 && mask.cooldownTimer < 1) {
+          ctx.fillStyle = `rgba(142, 68, 173, ${(0.5 - mask.cooldownTimer * 0.4).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(mask.x, mask.y - 24, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }

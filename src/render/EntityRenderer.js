@@ -296,6 +296,36 @@ export class EntityRenderer {
         continue;
       }
 
+      if (p.kind === "crescent") {
+        if (this.atlas?.isSheetReady("spirit_crescent")) {
+          this.atlas.drawFrame(
+            ctx,
+            "spirit_crescent",
+            Math.floor((p.animTime || 0) * 10) % 6,
+            p.x,
+            p.y + 24,
+            48,
+            p.vx < 0,
+          );
+          continue;
+        }
+        // Fallback ghostly crescent if the sheet is missing
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(p.vy || 0, p.vx || 1));
+        ctx.fillStyle = "rgba(179, 157, 219, 0.8)";
+        ctx.strokeStyle = "#e1d3f5";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, -Math.PI * 0.75, Math.PI * 0.75);
+        ctx.arc(-7, 0, 11, Math.PI * 0.65, -Math.PI * 0.65, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
       if (p.kind === "solar_fire") {
         const ang = Math.atan2(p.vy || 0, p.vx || 1);
         ctx.save();

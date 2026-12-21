@@ -2765,7 +2765,7 @@ export class Game {
             p.y,
             p.kind === "pellet" || p.kind === "arrow" || p.kind === "bullet"
               ? PALETTE.tombSandstone
-              : p.kind === "arcane"
+              : p.kind === "arcane" || p.kind === "crescent"
                 ? "#b39ddb"
                 : "#7dff4f",
             p.kind === "pellet" || p.kind === "bullet" ? 4 : 6,
@@ -2913,7 +2913,11 @@ export class Game {
               p.damage,
               Math.sign(p.vx || 1) * 200,
               -200,
-              p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
+              p.kind === "arrow"
+                ? "#e74c3c"
+                : p.kind === "crescent"
+                  ? PALETTE.curseViolet
+                  : "#7dff4f",
               5,
             );
             removed = true;
@@ -3171,6 +3175,7 @@ export class Game {
     this._updateWaterPits(dt);
     this._updateFlameGrates(dt);
     this._updatePendulums(dt, stats);
+    this._updateStage4Hazards(dt);
     this._updatePlinthGauntlets(dt);
     this._updateRisingTideRooms(dt);
     this._updateLockedTombs(dt, stats);
@@ -3795,6 +3800,170 @@ export class Game {
         }
       }
     }
+  }
+
+  // ------------------------------------------------------------------
+  // Level 4 — The Hollowed Court dedicated hazards
+  // ------------------------------------------------------------------
+  _updateStage4Hazards(dt) {
+    this._updateCursePlates(dt);
+    this._updateVesselPlinths(dt);
+    this._updateWeepingMasks(dt);
+  }
+
+  _updateCursePlates(dt) {
+    if (!this.tomb?.cursePlates) return;
+    for (const plate of this.tomb.cursePlates) {
+      if (plate.cooldownTimer > 0) {
+        plate.cooldownTimer = Math.max(0, plate.cooldownTimer - dt);
+      }
+      if (plate.triggerTimer > 0) {
+        plate.triggerTimer = Math.max(0, plate.triggerTimer - dt);
+        plate.animTime = (plate.animTime || 0) + dt;
+        if (plate.triggerTimer <= 0) {
+          this._summonCursePlateStalker(plate);
+        }
+        continue;
+      }
+
+      const onPlate =
+        this.player.onGround &&
+        Math.abs(this.player.x - plate.x) < 22 &&
+        Math.abs(this.player.y - plate.floorY) < 16;
+      if (onPlate && plate.cooldownTimer <= 0) {
+        plate.triggerTimer = 0.6; // 6-frame trigger clip @ 10fps
+        plate.animTime = 0;
+        plate.cooldownTimer = 7;
+        this._playTilePulse();
+        this.particles.burst(plate.x, plate.floorY - 8, PALETTE.curseViolet, 12, 150, 0.4, 3);
+        this.particles.floatText(plate.x, plate.floorY - 34, "CURSE!", PALETTE.curseViolet);
+      }
+    }
+  }
+
+  _summonCursePlateStalker(plate) {
+    // Curse plates briefly wake a Stalker that hunts the player until extract.
+    if (this.stalkers.length >= 2) return;
+    this.sound.stalkerSpawn();
+    this.camera.shake(7, 0.4);
+    const st = new CurseStalker(plate.x, plate.floorY - 70);
+    this.stalkers.push(st);
+    this.particles.burst(
+      plate.x,
+      plate.floorY - 40,
+      PALETTE.curseViolet,
+      22,
+      240,
+      0.55,
+      4,
+    );
+    this.hud.toast(
+      "The plate's curse wakes a Stalker! Flares [Q] stun it — keep moving to the rope!",
+      "danger",
+      4200,
+    );
+  }
+
+  _updateVesselPlinths(dt) {
+    if (!this.tomb?.vesselPlinths) return;
+    for (const vp of this.tomb.vesselPlinths) {
+      if (vp.state === "gone") continue;
+
+      if (vp.state === "detonating") {
+        vp.animTime = (vp.animTime || 0) + dt;
+        if (vp.animTime >= 0.7) {
+          vp.state = "gone";
+        }
+        continue;
+      }
+
+      if (vp.state === "fuse") {
+        vp.fuseTimer -= dt;
+        vp.animTime = (vp.animTime || 0) + dt;
+        if (vp.fuseTimer <= 0) {
+          vp.state = "detonating";
+          vp.animTime = 0;
+          this.sound.rumble();
+          this.camera.shake(11, 0.5);
+          this.particles.burst(vp.x, vp.floorY - 44, PALETTE.curseViolet, 30, 320, 0.6, 5);
+          this.particles.burst(vp.x, vp.floorY - 20, PALETTE.gold, 16, 240, 0.45, 4);
+          const dx = this.player.cx - vp.x;
+          const dy = this.player.cy - (vp.floorY - 30);
+          if (Math.hypot(dx, dy) < 115) {
+            const kDir = Math.sign(dx) || (this.player.facing || 1) * -1;
+            this._damagePlayer(2, kDir * 340, -320, PALETTE.curseViolet, 10);
+          }
+        }
+        continue;
+      }
+
+      // idle — proximity fuse
+      const near =
+        Math.abs(this.player.cx - vp.x) < 54 &&
+        Math.abs(this.player.bottom - vp.floorY) < 46;
+      if (near && !this.player.dead) {
+        vp.state = "fuse";
+        vp.fuseTimer = 0.85;
+        vp.animTime = 0;
+        this.particles.floatText(vp.x, vp.floorY - 96, "FUSE!", "#e74c3c");
+        this._playTilePulse();
+      }
+    }
+  }
+
+  _updateWeepingMasks(dt) {
+    if (!this.tomb?.weepingMasks) return;
+    for (const mask of this.tomb.weepingMasks) {
+      if (mask.cooldownTimer > 0) {
+        mask.cooldownTimer = Math.max(0, mask.cooldownTimer - dt);
+      }
+      if (mask.animTimer > 0) {
+        mask.animTimer = Math.max(0, mask.animTimer - dt);
+      }
+      if (mask.cooldownTimer > 0 || this.player.dead) continue;
+
+      const dx = this.player.cx - mask.x;
+      const dy = this.player.cy - (mask.y - 24);
+      const dist = Math.hypot(dx, dy);
+      if (dist > 430 || dist < 46) continue;
+      // Effigies only face their mounting side — close shots hit regardless
+      if (Math.sign(dx) !== mask.dir && dist > 150) continue;
+      if (!this._hasClearShot(mask.x, mask.y - 24, this.player.cx, this.player.cy)) continue;
+
+      const ang = Math.atan2(dy, dx);
+      const speed = 250;
+      this.projectiles.push({
+        x: mask.x + mask.dir * 18,
+        y: mask.y - 24,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        radius: 17,
+        life: 2.8,
+        damage: 1,
+        kind: "crescent",
+        fromPlayer: false,
+      });
+      mask.cooldownTimer = 3.4;
+      mask.animTimer = 0.6;
+      this.particles.burst(mask.x + mask.dir * 14, mask.y - 24, "#8e44ad", 8, 120, 0.3, 3);
+    }
+  }
+
+  _hasClearShot(x1, y1, x2, y2) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(dist / (TILE * 0.5)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (
+        this.tomb.tileMap.isSolid(
+          Math.floor((x1 + (x2 - x1) * t) / TILE),
+          Math.floor((y1 + (y2 - y1) * t) / TILE),
+        )
+      ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   _startLockedTomb(lt, stats) {

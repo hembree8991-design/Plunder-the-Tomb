@@ -2967,6 +2967,32 @@ async function main() {
         bytes: res.bytes,
       });
     }
+    // Dedicated Hollowed Court floor props (green-screen JPEGs in input/stage4/)
+    const stage4Props = [
+      ["prop_s4_obsidian_stele.jpeg", "props/prop_s4_obsidian_stele.webp", 150],
+      ["prop_s4_court_throne.jpeg", "props/prop_s4_court_throne.webp", 170],
+      ["prop_s4_offering_table.jpeg", "props/prop_s4_offering_table.webp", 200],
+      ["prop_s4_ossuary_pile.jpeg", "props/prop_s4_ossuary_pile.webp", 200],
+    ];
+    for (const [file, outName, maxDim] of stage4Props) {
+      const srcAbs = path.join(ROOT, "input/stage4", file);
+      if (!fs.existsSync(srcAbs)) {
+        console.warn(`Skipping prop ${outName}: missing ${srcAbs}`);
+        continue;
+      }
+      console.log(`Extracting ${outName}...`);
+      const res = await extractGreenScreenProp(
+        path.join("input/stage4", file),
+        outName,
+        maxDim,
+        maxDim,
+      );
+      outputs.push({
+        rel: `public/assets/sprites/${outName}`,
+        info: `${res.width}x${res.height}`,
+        bytes: res.bytes,
+      });
+    }
     console.table(
       outputs.map((o) => ({
         name: o.rel,

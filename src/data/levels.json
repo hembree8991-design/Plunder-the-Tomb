@@ -79,11 +79,14 @@
       "description": "Drained royal vessels, zone denial and relentless forward pressure. 25% curse risk on eligible relics.",
       "plannedTheme": "Obsidian, tarnished gold, lapis and bone; lingering hazards and pursuing curses",
       "tileConfig": {
-        "maxArrowTraps": 14,
+        "maxArrowTraps": 0,
+        "maxCursePlates": 8,
+        "maxVesselPlinths": 6,
+        "maxWeepingMasks": 6,
         "puzzleLength": 5,
         "tombSteps": 5,
         "tombWindow": 1.3,
-        "summary": "11 descent floors, flame-grates & swinging pendulums, Three-Plinth Gauntlet, Husked Pharaohs, Crowned Wraiths, Crown-Amalgam pouncers, Split-Mask Cantors & Ossuary Wheels; 5-glyph trials"
+        "summary": "11 descent floors, curse trigger plates that wake Stalkers, detonating vessel plinths, weeping-mask effigies firing spirit crescents, Three-Plinth Gauntlet, Husked Pharaohs, Crowned Wraiths, Crown-Amalgam pouncers, Split-Mask Cantors & Ossuary Wheels; 5-glyph trials"
       }
     }
   ]

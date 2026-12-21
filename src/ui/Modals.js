@@ -171,7 +171,7 @@ const COMPENDIUM_HAZARDS = [
   {
     icon: "🏹",
     name: "Wall Arrow Trap",
-    stage: "Level 1+",
+    stage: "Level 1",
     text: "Red-telegraphed pressure sensors trip volleys of arrows from the wall. Watch for the red glint before you step. The Brass Weight-Stone delays triggers by 0.25s; the Star-Chart Astrolabe shuts all traps off for 1s when they enter view.",
   },
   {
@@ -199,6 +199,24 @@ const COMPENDIUM_HAZARDS = [
     text: "Swinging blades sweep the mid-air jump lanes. They snap free the moment a Mythic or Cursed relic is taken. The Bronze Counterweight slows them by 20%.",
   },
   {
+    icon: "🌀",
+    name: "Curse Trigger Plates",
+    stage: "Level 4",
+    text: "Hollowed glyph plates set into the court floors. Step on one and its curse flare briefly wakes a Curse Stalker that hunts you until you extract. Stun it with Flares [Q] — or simply don't stand on the shimmering plates.",
+  },
+  {
+    icon: "🏺",
+    name: "Detonating Vessel Plinths",
+    stage: "Level 4",
+    text: "Obsidian plinths crowned with sealed ritual vessels. Approach within a step and the fuse lights — back out fast or eat a 2-HP blast and heavy knockback. Each vessel detonates once, then the plinth is rubble.",
+  },
+  {
+    icon: "🎭",
+    name: "Weeping Mask Effigies",
+    stage: "Level 4",
+    text: "Masked effigies mounted on the court walls, weeping violet tears. When you enter their sightline they loose a spirit crescent that tracks your position. Break line of sight or roll through the crescent.",
+  },
+  {
     icon: "🪦",
     name: "Cursed Crypts",
     stage: "All Levels",
@@ -207,7 +225,7 @@ const COMPENDIUM_HAZARDS = [
   {
     icon: "🏛️",
     name: "Plinth Gauntlets",
-    stage: "Level 3",
+    stage: "Level 3 & 4",
     text: "Three-Plinth vaults where grabbing loot escalates the tomb: Rare → enhanced Flame-Grates, Mythic → loose Pendulums, Cursed → everything at once plus a rafted Bastet-Dancer drop. Greed has a body count.",
   },
   {

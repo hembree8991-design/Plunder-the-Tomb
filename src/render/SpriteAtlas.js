@@ -84,6 +84,10 @@ const PROP_FILES = {
   prop_s3_chandelier: "assets/sprites/props/prop_s3_chandelier.webp",
   prop_s3_gold_chains: "assets/sprites/props/prop_s3_gold_chains.webp",
   prop_s3_crimson_drape: "assets/sprites/props/prop_s3_crimson_drape.webp",
+  prop_s4_obsidian_stele: "assets/sprites/props/prop_s4_obsidian_stele.webp",
+  prop_s4_court_throne: "assets/sprites/props/prop_s4_court_throne.webp",
+  prop_s4_offering_table: "assets/sprites/props/prop_s4_offering_table.webp",
+  prop_s4_ossuary_pile: "assets/sprites/props/prop_s4_ossuary_pile.webp",
 };
 
 export class SpriteAtlas {

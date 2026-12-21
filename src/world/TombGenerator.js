@@ -410,7 +410,16 @@ function randomizeRoomFloorHazards(
   }
 }
 
-function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, hasFlameGrates = false) {
+function buildRisingTideInterior(
+  r,
+  tileMap,
+  lootSpawns,
+  props,
+  braziers,
+  rng,
+  hasFlameGrates = false,
+  isStage4 = false,
+) {
   const pw = r.w;
   const ph = r.h;
   const fromLeft = r.side === "right";
@@ -480,7 +489,33 @@ function buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, h
   braziers.push({ x: (r.x + pw - 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
 
-  if (hasFlameGrates) {
+  if (isStage4) {
+    // Hollowed Court: obsidian steles & offering table flank the flooded vault
+    props.push({
+      key: "prop_s4_obsidian_stele",
+      x: (toWorldTx(2) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: false,
+    });
+    props.push({
+      key: "prop_s4_offering_table",
+      x: (toWorldTx(19) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.38,
+      sinkY: 1,
+      wide: true,
+    });
+    props.push({
+      key: "prop_s4_ossuary_pile",
+      x: (toWorldTx(11) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: true,
+    });
+  } else if (hasFlameGrates) {
     const ceilingKeys = [
       "prop_s3_gold_chains",
       "prop_s3_chandelier",
@@ -572,6 +607,7 @@ function buildPlinthGauntletRoom(
   props,
   braziers,
   rng,
+  isStage4,
 ) {
   // Carve hollow interior; floor is solid row at r.y + r.h, ceiling at r.y - 1
   tileMap.fillRect(r.x, r.y, r.w, r.h, TILES.EMPTY);
@@ -697,36 +733,56 @@ function buildPlinthGauntletRoom(
     kind: "enhanced_bastet_dancer",
   });
 
-  // Decorate the Treasure Gauntlet chamber with Stage 3 noble props & lotus sconces
+  // Decorate the Treasure Gauntlet chamber: Stage 3 gets noble banners &
+  // chandeliers; Stage 4 (Hollowed Court) gets obsidian steles instead.
   braziers.push({ x: (r.x + 7) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 19) * TILE, y: (r.y + 4) * TILE });
   braziers.push({ x: (r.x + 35) * TILE, y: (r.y + 4) * TILE });
 
-  const ceilingDecor = [
-    { cx: 8, key: "prop_s3_royal_banner", scale: 0.42 },
-    { cx: 12, key: "prop_s3_crimson_drape", scale: 0.44 },
-    { cx: 16, key: "prop_s3_royal_banner", scale: 0.42 },
-    { cx: 21, key: "prop_s3_gold_chains", scale: 0.36 },
-    { cx: 31, key: "prop_s3_gold_chains", scale: 0.36 },
-    { cx: 38, key: "prop_s3_chandelier", scale: 0.44 },
-  ];
-  for (const cd of ceilingDecor) {
+  if (isStage4) {
     props.push({
-      key: cd.key,
-      x: (r.x + cd.cx + 0.5) * TILE,
-      topY: r.y * TILE,
-      anchor: "top",
-      scale: cd.scale,
+      key: "prop_s4_obsidian_stele",
+      x: (r.x + 6.5) * TILE,
+      bottomY: floorTy * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: false,
+    });
+    props.push({
+      key: "prop_s4_obsidian_stele",
+      x: (r.x + r.w - 6.5) * TILE,
+      bottomY: floorTy * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: false,
+    });
+  } else {
+    const ceilingDecor = [
+      { cx: 8, key: "prop_s3_royal_banner", scale: 0.42 },
+      { cx: 12, key: "prop_s3_crimson_drape", scale: 0.44 },
+      { cx: 16, key: "prop_s3_royal_banner", scale: 0.42 },
+      { cx: 21, key: "prop_s3_gold_chains", scale: 0.36 },
+      { cx: 31, key: "prop_s3_gold_chains", scale: 0.36 },
+      { cx: 38, key: "prop_s3_chandelier", scale: 0.44 },
+    ];
+    for (const cd of ceilingDecor) {
+      props.push({
+        key: cd.key,
+        x: (r.x + cd.cx + 0.5) * TILE,
+        topY: r.y * TILE,
+        anchor: "top",
+        scale: cd.scale,
+      });
+    }
+    props.push({
+      key: rng() < 0.5 ? "prop_s3_canopic_trio" : "prop_s3_brazier_stand",
+      x: (r.x + 6.5) * TILE,
+      bottomY: floorTy * TILE,
+      scale: 0.36,
+      sinkY: 1,
+      wide: false,
     });
   }
-  props.push({
-    key: rng() < 0.5 ? "prop_s3_canopic_trio" : "prop_s3_brazier_stand",
-    x: (r.x + 6.5) * TILE,
-    bottomY: floorTy * TILE,
-    scale: 0.36,
-    sinkY: 1,
-    wide: false,
-  });
 
   return {
     id: r.id,
@@ -1121,9 +1177,13 @@ export class TombGenerator {
     const isStage2 = level === 2;
     const isStage3 = level === 3;
     const isStage4 = level === 4;
-    // Flame-grates & swinging pendulums are Stage 3+ hazards; Stage 4 layers
-    // them with its own enemy roster and denser trap placement.
-    const hasFlameGrates = isStage3 || isStage4;
+    // Flame-grates & swinging pendulums are Stage 3 hazards. Stage 4 keeps only
+    // the carried-over event rooms and gets its own hazard identity instead:
+    // curse trigger plates, detonating vessel plinths & weeping-mask effigies.
+    const hasFlameGrates = isStage3;
+    const maxCursePlates = tileConfig?.maxCursePlates ?? 8;
+    const maxVesselPlinths = tileConfig?.maxVesselPlinths ?? 6;
+    const maxWeepingMasks = tileConfig?.maxWeepingMasks ?? 6;
     let levelPool = getLinesForLevel(level);
     if (!levelPool || levelPool.length === 0) {
       levelPool = getLinesForLevel(1);
@@ -1449,12 +1509,22 @@ export class TombGenerator {
     const waterPitRows = [];
     const flameGrates = [];
     const pendulums = [];
+    const cursePlates = [];
+    const vesselPlinths = [];
+    const weepingMasks = [];
 
     let spawn = { x: 0, y: 0 };
     let extractionRope = { x: 0, topY: 0, bottomY: 0 };
 
-    // Stage 4 reuses the Stage 3 noble-court props until dedicated obsidian/bone decor lands
-    const propChoices = isStage3 || isStage4
+    // Stage 4: dedicated obsidian/bone Hollowed Court decor (packed from input/stage4/prop_s4_*.jpeg)
+    const propChoices = isStage4
+      ? [
+          { key: "prop_s4_obsidian_stele", scale: 0.4, sinkY: 1, wide: false },
+          { key: "prop_s4_court_throne", scale: 0.38, sinkY: 1, wide: false },
+          { key: "prop_s4_offering_table", scale: 0.38, sinkY: 1, wide: true },
+          { key: "prop_s4_ossuary_pile", scale: 0.4, sinkY: 1, wide: true },
+        ]
+      : isStage3
       ? [
           { key: "prop_s3_banquet_table", scale: 0.36, sinkY: 1, wide: true },
           { key: "prop_s3_canopic_trio", scale: 0.34, sinkY: 1, wide: false },
@@ -1556,6 +1626,7 @@ export class TombGenerator {
             props,
             braziers,
             rng,
+            isStage4,
           ),
         );
         continue;
@@ -1580,7 +1651,16 @@ export class TombGenerator {
         }
         if (r.type === ROOM_TYPES.RISING_TIDE) {
           risingTideRooms.push(
-            buildRisingTideInterior(r, tileMap, lootSpawns, props, braziers, rng, hasFlameGrates),
+            buildRisingTideInterior(
+              r,
+              tileMap,
+              lootSpawns,
+              props,
+              braziers,
+              rng,
+              hasFlameGrates,
+              isStage4,
+            ),
           );
         }
         continue;
@@ -1628,6 +1708,10 @@ export class TombGenerator {
                 state: "dormant",
                 emberTimer: 0,
               });
+            } else if (isStage4) {
+              // Level 4: hollow the glyph tile; curse trigger plates are placed
+              // by the dedicated hazard pass below (spacing + cap enforced there).
+              tileMap.set(tx, ty, TILES.EMPTY);
             } else {
               tileMap.set(tx, ty, TILES.SPIKE);
             }
@@ -2221,54 +2305,65 @@ export class TombGenerator {
         openAnimTime: 0,
       });
 
-      // Flank the Locked Tomb sarcophagus with statue/stump/brazier (far wall) & gold/canopic
+      // Flank the Locked Tomb sarcophagus with themed statues/stumps (far wall)
+      // & a companion prop. Stage 4 uses dedicated Hollowed Court decor.
       const farWallTx = r.side === "right" ? r.x + r.w - 2 : r.x + 2;
       props.push({
-        key: isStage3 || isStage4
-          ? "prop_s3_brazier_stand"
-          : isStage2
-            ? "prop_s2_tree_stump"
-            : "prop_anubis_statue",
+        key: isStage4
+          ? "prop_s4_obsidian_stele"
+          : isStage3
+            ? "prop_s3_brazier_stand"
+            : isStage2
+              ? "prop_s2_tree_stump"
+              : "prop_anubis_statue",
         x: farWallTx * TILE,
         bottomY: floorY * TILE,
-        scale: isStage3 || isStage4 ? 0.42 : isStage2 ? 0.42 : 0.46,
-        sinkY: isStage2 ? 2 : 0,
-        wide: isStage2,
+        scale: isStage4 ? 0.4 : isStage3 ? 0.42 : isStage2 ? 0.42 : 0.46,
+        sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
+        wide: isStage2 || isStage4,
       });
       props.push({
-        key: isStage3 || isStage4
-          ? "prop_s3_canopic_trio"
-          : isStage2
-            ? "prop_s2_lotus"
-            : "prop_gold_pile",
+        key: isStage4
+          ? "prop_s4_ossuary_pile"
+          : isStage3
+            ? "prop_s3_canopic_trio"
+            : isStage2
+              ? "prop_s2_lotus"
+              : "prop_gold_pile",
         x: centerX + (r.side === "right" ? 56 : -56),
         bottomY: floorY * TILE,
-        scale: isStage3 || isStage4 ? 0.36 : isStage2 ? 0.34 : 0.38,
-        sinkY: isStage2 ? 2 : 0,
-        wide: isStage2,
+        scale: isStage4 ? 0.4 : isStage3 ? 0.36 : isStage2 ? 0.34 : 0.38,
+        sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
+        wide: isStage2 || isStage4,
       });
     }
 
-    // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2+) & locked tombs
-    const ceilingChoices = isStage3 || isStage4
-      ? [
-          { key: "prop_s3_chandelier", scale: 0.42 },
-          { key: "prop_s3_gold_chains", scale: 0.38 },
-          { key: "prop_s3_crimson_drape", scale: 0.42 },
-          { key: "prop_s3_royal_banner", scale: 0.40 },
-        ]
-      : isStage2
+    // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2+)
+    // & locked tombs. Level 4's dedicated hanging decor (obsidian pennants,
+    // bone chandeliers) hasn't been packed yet, so the Hollowed Court keeps
+    // bare ceilings for now rather than reusing Stage 3 banners.
+    const ceilingChoices = isStage4
+      ? []
+      : isStage3
         ? [
-            { key: "prop_s2_vines_a", scale: 0.40 },
-            { key: "prop_s2_vines_b", scale: 0.40 },
+            { key: "prop_s3_chandelier", scale: 0.42 },
+            { key: "prop_s3_gold_chains", scale: 0.38 },
+            { key: "prop_s3_crimson_drape", scale: 0.42 },
+            { key: "prop_s3_royal_banner", scale: 0.40 },
           ]
-        : [
-            { key: "prop_banner", scale: 0.42 },
-            { key: "prop_chains", scale: 0.40 },
-            { key: "prop_cobweb_beam", scale: 0.44 },
-            { key: "prop_coiled_rope", scale: 0.38 },
-            { key: "prop_canteens", scale: 0.38 },
-          ];
+        : isStage2
+          ? [
+              { key: "prop_s2_vines_a", scale: 0.40 },
+              { key: "prop_s2_vines_b", scale: 0.40 },
+            ]
+          : [
+              { key: "prop_banner", scale: 0.42 },
+              { key: "prop_chains", scale: 0.40 },
+              { key: "prop_cobweb_beam", scale: 0.44 },
+              { key: "prop_coiled_rope", scale: 0.38 },
+              { key: "prop_canteens", scale: 0.38 },
+            ];
+    if (ceilingChoices.length > 0)
     for (const r of rooms) {
       if (
         r.type !== ROOM_TYPES.CORRIDOR &&
@@ -2444,8 +2539,9 @@ export class TombGenerator {
       );
     }
 
-    // In Stage 3+, place standard flame-grates, swinging pendulums, props & extra patrols
-    if (hasFlameGrates) {
+    // Stage 3 & 4: floor props + extra enemy patrols. Flame-grates & pendulums
+    // are Stage 3 only; Level 4 gets its dedicated hazard pass further down.
+    if (isStage3 || isStage4) {
       const hazardCycle = isStage4 ? STAGE4_ENEMY_CYCLE : STAGE3_ENEMY_CYCLE;
       const pickHazardStageEnemy = (tier) =>
         isStage4 ? pickStage4Enemy(rng, tier) : pickStage3Enemy(rng, tier);
@@ -2476,7 +2572,9 @@ export class TombGenerator {
       }
 
       // Standard Swinging Bronze Pendulums in wide chambers & weave corridors (away from shafts)
-      for (const r of rooms) {
+      // Stage 3 only — Level 4 answers with curse plates, vessel plinths & mask effigies.
+      const pendulumRooms = isStage3 ? rooms : [];
+      for (const r of pendulumRooms) {
         if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
         if (r.w < 18) continue;
         const isNearShaft = (tx) =>
@@ -2641,6 +2739,153 @@ export class TombGenerator {
       }
     }
 
+    // Level 4 — dedicated Hollowed Court hazard pass: scatter curse trigger
+    // plates, detonating vessel plinths & wall-mounted weeping-mask effigies.
+    if (isStage4) {
+      const hazardRooms = shuffle(
+        rooms.filter(
+          (r) => r.type === ROOM_TYPES.CHAMBER || r.type === ROOM_TYPES.CORRIDOR,
+        ),
+        rng,
+      );
+      const isNearShaft = (tx, r) =>
+        shafts.some(
+          (s) =>
+            tx >= s.x - 3 &&
+            tx <= s.x + s.w + 2 &&
+            s.y + s.h >= r.y - 1 &&
+            s.y <= r.y + r.h + 1,
+        );
+      const floorSpotsFor = (r) => {
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        const spots = [];
+        for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx++) {
+          if (!tileMap.isSolid(tx, floorTy)) continue;
+          if (tileMap.get(tx, floorTy - 1) !== TILES.EMPTY) continue;
+          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+          if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) continue;
+          if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
+          if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
+          if (isNearShaft(tx, r)) continue;
+          spots.push(tx);
+        }
+        return shuffle(spots, rng);
+      };
+      const propBlocks = (px, floorY) =>
+        props.some(
+          (p) =>
+            p.anchor !== "top" &&
+            Math.abs(p.x - px) < TILE &&
+            Math.abs(p.bottomY - floorY) < TILE,
+        );
+
+      // Curse trigger plates — up to 2 per room, spread across the level
+      for (const r of hazardRooms) {
+        if (cursePlates.length >= maxCursePlates) break;
+        const floorY = (r.y + r.h) * TILE;
+        let roomCount = 0;
+        for (const tx of floorSpotsFor(r)) {
+          if (roomCount >= 2 || cursePlates.length >= maxCursePlates) break;
+          const px = (tx + 0.5) * TILE;
+          if (propBlocks(px, floorY)) continue;
+          if (
+            cursePlates.some(
+              (c) =>
+                Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
+            )
+          ) {
+            continue;
+          }
+          roomCount++;
+          cursePlates.push({
+            id: `plate_${cursePlates.length}`,
+            x: px,
+            floorY,
+            triggerTimer: 0,
+            animTime: 0,
+            cooldownTimer: 1.2 + rng() * 2.4,
+          });
+        }
+      }
+
+      // Detonating vessel plinths — 1 per room at most, well away from plates
+      for (const r of hazardRooms) {
+        if (vesselPlinths.length >= maxVesselPlinths) break;
+        const floorY = (r.y + r.h) * TILE;
+        for (const tx of floorSpotsFor(r)) {
+          if (vesselPlinths.length >= maxVesselPlinths) break;
+          const px = (tx + 0.5) * TILE;
+          if (propBlocks(px, floorY)) continue;
+          if (
+            vesselPlinths.some(
+              (v) =>
+                Math.abs(v.x - px) < TILE * 5 && Math.abs(v.floorY - floorY) < TILE * 2,
+            ) ||
+            cursePlates.some(
+              (c) =>
+                Math.abs(c.x - px) < TILE * 4 && Math.abs(c.floorY - floorY) < TILE * 2,
+            )
+          ) {
+            continue;
+          }
+          vesselPlinths.push({
+            id: `vplinth_${vesselPlinths.length}`,
+            x: px,
+            floorY,
+            state: "idle", // idle | fuse | detonating | gone
+            fuseTimer: 0,
+            animTime: 0,
+          });
+          break;
+        }
+      }
+
+      // Wall-mounted weeping-mask effigies — head-height tiles beside solid walls
+      for (const r of hazardRooms) {
+        if (weepingMasks.length >= maxWeepingMasks) break;
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        const cands = [];
+        for (let ty = floorTy - 4; ty <= floorTy - 2; ty++) {
+          for (let tx = r.x + 2; tx <= r.x + r.w - 3; tx++) {
+            if (tileMap.get(tx, ty) !== TILES.EMPTY) continue;
+            if (tileMap.get(tx, ty - 1) !== TILES.EMPTY) continue;
+            const leftWall = tileMap.isSolid(tx - 1, ty);
+            const rightWall = tileMap.isSolid(tx + 1, ty);
+            if (!leftWall && !rightWall) continue;
+            if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) continue;
+            if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
+            if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
+            if (isNearShaft(tx, r)) continue;
+            cands.push({ tx, ty, dir: leftWall ? 1 : -1 });
+          }
+        }
+        let placed = 0;
+        for (const c of shuffle(cands, rng)) {
+          if (placed >= 1 || weepingMasks.length >= maxWeepingMasks) break;
+          const mx = (c.tx + 0.5) * TILE;
+          const my = (c.ty + 1) * TILE;
+          if (
+            weepingMasks.some(
+              (m) => Math.abs(m.x - mx) < TILE * 6 && Math.abs(m.y - my) < TILE * 2.5,
+            )
+          ) {
+            continue;
+          }
+          weepingMasks.push({
+            id: `mask_${weepingMasks.length}`,
+            x: mx,
+            y: my,
+            dir: c.dir,
+            cooldownTimer: 1.5 + rng() * 2.5,
+            animTimer: 0,
+          });
+          placed++;
+        }
+      }
+    }
+
     // Post-carve Stage 2+ prop footprint validation (prevent overhanging shafts, pits & narrow ledges)
     if (isStage2 || isStage3 || isStage4) {
       const narrowChoices = propChoices.filter((p) => !p.wide);
@@ -2695,6 +2940,9 @@ export class TombGenerator {
       waterPitRows,
       flameGrates,
       pendulums,
+      cursePlates,
+      vesselPlinths,
+      weepingMasks,
       pixelWidth: mapWidth * TILE,
       pixelHeight: mapHeight * TILE,
     };
