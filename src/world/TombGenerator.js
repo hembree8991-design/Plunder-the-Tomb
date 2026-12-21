@@ -1607,6 +1607,7 @@ export class TombGenerator {
     const weepingMasks = [];
     const laserSweeps = [];
     const gravVents = [];
+    const ceilingSpikes = [];
     let starGate = null;
 
     let spawn = { x: 0, y: 0 };
@@ -3116,6 +3117,10 @@ export class TombGenerator {
       // anything standing on them skyward. Placed as contiguous runs of
       // tile-sized grates (stacked like the Stage 2 water pools); every
       // grate in a run shares its eruption timer so it fires as one column.
+      // Budgeted per room (max 2 runs each) so long halls actually carry
+      // vents, and every run is paired with a random overhead threat —
+      // ceiling spike strips, hovering flyers, or both — so the launch has
+      // teeth: riding a vent throws you into whatever waits above it.
       const ventPool = [];
       for (const r of hazardRooms) {
         const floorTy = r.y + r.h;
@@ -3128,20 +3133,23 @@ export class TombGenerator {
           if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
           if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
           if (isNearShaft(tx, r)) continue;
-          ventPool.push({ px: (tx + 0.5) * TILE, floorY: floorTy * TILE, tx });
+          ventPool.push({ px: (tx + 0.5) * TILE, floorY: floorTy * TILE, tx, room: r });
         }
       }
       shuffle(ventPool, rng);
       const ventByTile = new Map(ventPool.map((s) => [`${s.tx}:${s.floorY}`, s]));
       const claimedVents = new Set();
+      const runsByRoom = new Map();
       for (const spot of ventPool) {
         if (gravVents.length >= maxGravVents) break;
+        if ((runsByRoom.get(spot.room.id) || 0) >= 2) continue;
         const spotKey = `${spot.tx}:${spot.floorY}`;
         if (claimedVents.has(spotKey)) continue;
         // Lay a 2-3 tile run along this floor, stopping at invalid tiles.
         const runLen = 2 + (rng() < 0.45 ? 1 : 0);
         const runTimer = rng() * 2;
         const runIdle = 2.2 + rng() * 1.8;
+        let laid = 0;
         for (let i = 0; i < runLen && gravVents.length < maxGravVents; i++) {
           const s = ventByTile.get(`${spot.tx + i}:${spot.floorY}`);
           if (!s) break;
@@ -3156,10 +3164,84 @@ export class TombGenerator {
             state: "idle", // idle | erupting
             animTimer: 0,
           });
+          laid++;
         }
+        if (laid === 0) continue;
+        runsByRoom.set(spot.room.id, (runsByRoom.get(spot.room.id) || 0) + 1);
         // Reserve the tile after the run so separate runs never touch —
         // each run reads as its own pool with a gap, like Stage 2 water.
         claimedVents.add(`${spot.tx + runLen}:${spot.floorY}`);
+
+        // Overhead threat pairing (random groupings): find the ceiling above
+        // the run, then roll spikes / flyer independently — at least one
+        // threat whenever the geometry allows it.
+        const r = spot.room;
+        const floorTy = Math.round(spot.floorY / TILE);
+        const runTx0 = spot.tx;
+        const runTx1 = spot.tx + laid - 1;
+        let ceilTy = -1;
+        for (let ty = floorTy - 3; ty >= r.y - 2; ty--) {
+          let solidAcross = true;
+          for (let tx = runTx0; tx <= runTx1; tx++) {
+            if (!tileMap.isSolid(tx, ty)) {
+              solidAcross = false;
+              break;
+            }
+          }
+          if (solidAcross) {
+            ceilTy = ty;
+            break;
+          }
+        }
+        const clearanceTiles = ceilTy >= 0 ? floorTy - ceilTy - 1 : 99;
+        // Spikes pair down to a 2-tile ceiling (the vent pool guarantees
+        // floorTy-1/-2 are empty, so 2 is the minimum clearance); tall halls
+        // with 10+ clearance take the floater instead.
+        const spikesOk = ceilTy >= 0 && clearanceTiles >= 2 && clearanceTiles <= 9;
+        const floaterOk = clearanceTiles >= 5;
+        const wantSpikes = rng() < 0.5;
+        const wantFloater = rng() < 0.5;
+        let paired = false;
+        if (wantSpikes && spikesOk) {
+          ceilingSpikes.push({
+            id: `spike_${ceilingSpikes.length}`,
+            x0: runTx0 * TILE,
+            x1: (runTx1 + 1) * TILE,
+            y: (ceilTy + 1) * TILE, // ceiling underside
+            h: 20,
+          });
+          paired = true;
+        }
+        if (wantFloater && floaterOk) {
+          scarabSpawns.push({
+            x: ((runTx0 + runTx1 + 1) / 2) * TILE,
+            y: spot.floorY - (3.2 + rng() * 0.8) * TILE,
+            roomId: r.id,
+            kind: rng() < 0.5 ? "optic_orb" : "rail_cutter",
+            pairedVent: true,
+          });
+          paired = true;
+        }
+        if (!paired) {
+          // Guarantee every run carries a threat when geometry allows.
+          if (spikesOk) {
+            ceilingSpikes.push({
+              id: `spike_${ceilingSpikes.length}`,
+              x0: runTx0 * TILE,
+              x1: (runTx1 + 1) * TILE,
+              y: (ceilTy + 1) * TILE,
+              h: 20,
+            });
+          } else if (floaterOk) {
+            scarabSpawns.push({
+              x: ((runTx0 + runTx1 + 1) / 2) * TILE,
+              y: spot.floorY - (3.2 + rng() * 0.8) * TILE,
+              roomId: r.id,
+              kind: rng() < 0.5 ? "optic_orb" : "rail_cutter",
+              pairedVent: true,
+            });
+          }
+        }
       }
 
       // Ceiling hull decor — trusses/rails/lights hanging from room ceilings.
@@ -3242,6 +3324,7 @@ export class TombGenerator {
       weepingMasks,
       laserSweeps,
       gravVents,
+      ceilingSpikes,
       starGate,
       pixelWidth: mapWidth * TILE,
       pixelHeight: mapHeight * TILE,

@@ -3879,6 +3879,16 @@ export class Game {
       }
     }
 
+    // Vent SFX & particles only fire while the vent is on-screen (the run
+    // shares one timer, so without a throttle a 3-tile run stacks three
+    // identical surges in the same frame).
+    this._gravVentSfxTimer = (this._gravVentSfxTimer || 0) - dt;
+    const camHalfW = this.camera.viewWidth / (2 * this.camera.zoom) + 96;
+    const camHalfH = this.camera.viewHeight / (2 * this.camera.zoom) + 128;
+    const ventOnScreen = (vent) =>
+      Math.abs(vent.x - this.camera.x) <= camHalfW &&
+      Math.abs(vent.floorY - 60 - this.camera.y) <= camHalfH;
+
     for (const vent of this.tomb.gravVents || []) {
       vent.animTimer = (vent.animTimer || 0) + dt;
       if (vent.state === "erupting") {
@@ -3898,49 +3908,75 @@ export class Game {
             this.player.onGround = false;
           }
         }
-        if (Math.random() < dt * 22) {
-          this.particles.burst(
-            vent.x + (Math.random() - 0.5) * 26,
-            vent.floorY - 10 - Math.random() * 120,
-            PALETTE.hullCyan,
-            2,
-            60,
-            0.5,
-            2.5,
-          );
+        if (ventOnScreen(vent)) {
+          if (Math.random() < dt * 22) {
+            this.particles.burst(
+              vent.x + (Math.random() - 0.5) * 26,
+              vent.floorY - 10 - Math.random() * 120,
+              PALETTE.hullCyan,
+              2,
+              60,
+              0.5,
+              2.5,
+            );
+          }
         }
       } else {
         vent.timer -= dt;
         if (vent.timer <= 0) {
           vent.state = "erupting";
           vent.timer = vent.eruptDuration;
-          this.sound.gravVent();
-          this.particles.burst(
-            vent.x,
-            vent.floorY - 12,
-            PALETTE.hullCyanBright,
-            12,
-            140,
-            0.45,
-            3,
-          );
-        } else if (vent.timer < 0.6) {
-          // Pre-eruption sputter tell.
-          if (Math.random() < dt * 6) {
-            this.sound.gravVentSputter();
+          if (ventOnScreen(vent) && this._gravVentSfxTimer <= 0) {
+            this.sound.gravVent();
+            this._gravVentSfxTimer = 0.2;
           }
-          if (Math.random() < dt * 10) {
+          if (ventOnScreen(vent)) {
             this.particles.burst(
-              vent.x + (Math.random() - 0.5) * 18,
-              vent.floorY - 6,
-              PALETTE.hullCyan,
-              1,
-              40,
-              0.35,
-              2,
+              vent.x,
+              vent.floorY - 12,
+              PALETTE.hullCyanBright,
+              12,
+              140,
+              0.45,
+              3,
             );
           }
+        } else if (vent.timer < 0.6) {
+          // Pre-eruption sputter tell — only while on screen.
+          if (ventOnScreen(vent)) {
+            if (Math.random() < dt * 6 && this._gravVentSfxTimer <= 0) {
+              this.sound.gravVentSputter();
+              this._gravVentSfxTimer = 0.12;
+            }
+            if (Math.random() < dt * 10) {
+              this.particles.burst(
+                vent.x + (Math.random() - 0.5) * 18,
+                vent.floorY - 6,
+                PALETTE.hullCyan,
+                1,
+                40,
+                0.35,
+                2,
+              );
+            }
+          }
         }
+      }
+    }
+
+    // Ceiling spike strips above vent runs — the updraft throws you into
+    // them. Overlap deals 2 damage and slams you back down to the deck.
+    for (const spike of this.tomb.ceilingSpikes || []) {
+      const spikeBottom = spike.y + spike.h;
+      if (
+        this.player.cx > spike.x0 - 6 &&
+        this.player.cx < spike.x1 + 6 &&
+        this.player.top < spikeBottom &&
+        this.player.bottom > spike.y
+      ) {
+        const midX = (spike.x0 + spike.x1) / 2;
+        const kDir = this.player.cx >= midX ? 1 : -1;
+        this._damagePlayer(2, kDir * 220, 340, PALETTE.hullCrimson, 8);
       }
     }
   }

@@ -1850,6 +1850,7 @@ export class WorldRenderer {
     // Stage 5: grav-flux vents (floor), laser sweeps (walls) & hull-deck platforms
     if (isLevel5) {
       this._drawGravVents(ctx, tomb, rect, time);
+      this._drawCeilingSpikes(ctx, tomb, rect);
       this._drawLaserSweeps(ctx, tomb, rect, time);
       this._drawStage5HullPlatforms(ctx, tomb, rect);
     }
@@ -3007,6 +3008,46 @@ export class WorldRenderer {
         const flick = 0.25 + 0.2 * Math.sin(time * 30);
         ctx.fillStyle = `rgba(53, 224, 232, ${flick.toFixed(2)})`;
         ctx.fillRect(vent.x - 12, vent.floorY + 4, 24, 4);
+      }
+    }
+  }
+
+  _drawCeilingSpikes(ctx, tomb, rect) {
+    for (const spike of tomb.ceilingSpikes || []) {
+      if (
+        spike.x1 + 8 < rect.left ||
+        spike.x0 - 8 > rect.right ||
+        spike.y + spike.h + 8 < rect.top ||
+        spike.y - 8 > rect.bottom
+      ) {
+        continue;
+      }
+      const w = spike.x1 - spike.x0;
+      // Mounting rail bolted to the ceiling underside.
+      ctx.fillStyle = PALETTE.hullSlateDark;
+      ctx.fillRect(spike.x0, spike.y - 5, w, 7);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(spike.x0, spike.y - 5, w, 7);
+      // Downward teeth — steel bodies with a crimson danger edge.
+      const teeth = Math.max(2, Math.round(w / 12));
+      const tw = w / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const tx = spike.x0 + i * tw;
+        ctx.fillStyle = PALETTE.hullSteel;
+        ctx.beginPath();
+        ctx.moveTo(tx + 1, spike.y + 1);
+        ctx.lineTo(tx + tw / 2, spike.y + spike.h);
+        ctx.lineTo(tx + tw - 1, spike.y + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.hullCrimson;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tx + tw * 0.28, spike.y + spike.h * 0.55);
+        ctx.lineTo(tx + tw / 2, spike.y + spike.h);
+        ctx.lineTo(tx + tw * 0.72, spike.y + spike.h * 0.55);
+        ctx.stroke();
       }
     }
   }

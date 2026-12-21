@@ -24,6 +24,7 @@ for (let i = 0; i < 12; i++) {
   const tomb = TombGenerator.generate({ seed, level: 5, upgradeTierCount: i % 3, tileConfig: cfg5 });
   const lasers = tomb.laserSweeps?.length ?? 0;
   const vents = tomb.gravVents?.length ?? 0;
+  const spikes = tomb.ceilingSpikes?.length ?? 0;
   const starGate = tomb.starGate ? 1 : 0;
   const arrowTraps = tomb.arrowTraps?.length ?? 0;
   const plates = tomb.cursePlates?.length ?? 0;
@@ -44,7 +45,7 @@ for (let i = 0; i < 12; i++) {
     gauntlet: tomb.plinthGauntlets?.length ?? 0,
   };
   console.log(
-    `seed ${seed}: rooms=${rooms} lasers=${lasers} vents=${vents} starGate=${starGate} arrowTraps=${arrowTraps} plates=${plates} masks=${masks} s5props=${s5props} ceilingProps=${ceilingProps} flyerSpawns=${flyerSpawns} events=${JSON.stringify(events)}`,
+    `seed ${seed}: rooms=${rooms} lasers=${lasers} vents=${vents} spikes=${spikes} starGate=${starGate} arrowTraps=${arrowTraps} plates=${plates} masks=${masks} s5props=${s5props} ceilingProps=${ceilingProps} flyerSpawns=${flyerSpawns} events=${JSON.stringify(events)}`,
   );
   if (arrowTraps !== 0 || plates !== 0 || masks !== 0) {
     failures++;
@@ -61,6 +62,35 @@ for (let i = 0; i < 12; i++) {
   if (lasers + vents === 0) {
     failures++;
     console.error("  !! No Stage 5 hazards placed");
+  }
+  // Every vent run must be paired with an overhead threat (spike strip
+  // overlapping the run, or a pairedVent flyer above it) — the launch
+  // mechanic has no teeth without them.
+  const runs = [];
+  for (const v of tomb.gravVents || []) {
+    const vtx = Math.round(v.x / 32 - 0.5);
+    const prev = runs.find(
+      (run) => run.floorY === v.floorY && Math.abs(run.txEnd + 1 - vtx) <= 1,
+    );
+    if (prev) prev.txEnd = vtx;
+    else runs.push({ floorY: v.floorY, tx0: vtx, txEnd: vtx });
+  }
+  const pairedFloaters = (tomb.scarabSpawns || []).filter((s) => s.pairedVent);
+  let unpairedRuns = 0;
+  for (const run of runs) {
+    const rx0 = run.tx0 * 32;
+    const rx1 = (run.txEnd + 1) * 32;
+    const spikeHit = (tomb.ceilingSpikes || []).some(
+      (sp) => sp.x0 < rx1 && sp.x1 > rx0 && Math.abs(sp.y - run.floorY) < 12 * 32,
+    );
+    const floaterHit = pairedFloaters.some(
+      (f) => f.x > rx0 - 32 && f.x < rx1 + 32 && f.y < run.floorY - 48,
+    );
+    if (!spikeHit && !floaterHit) unpairedRuns++;
+  }
+  if (unpairedRuns > 0) {
+    failures++;
+    console.error(`  !! ${unpairedRuns}/${runs.length} vent runs have no overhead threat`);
   }
   if (!tomb.starGate) {
     failures++;

@@ -270,7 +270,13 @@ const COMPENDIUM_HAZARDS = [
     icon: "🌀",
     name: "Grav-Flux Vents",
     stage: "Level 5",
-    text: "Floor vents that sputter cyan before erupting into an updraft column. Ride them to reach high decks — or don't get caught standing on one when it fires.",
+    text: "Stacked floor grates that sputter cyan before erupting into an updraft column. Every vent run is rigged — riding one throws you at the ceiling spine strips or the flyers hovering overhead. Pick your launches carefully.",
+  },
+  {
+    icon: "🔻",
+    name: "Ceiling Spine Strips",
+    stage: "Level 5",
+    text: "Crimson-edged spike rails bolted to the hull ceiling directly above vent runs. A grav-flux launch that carries you too high slams you back down for 2 damage — drop short, roll through, or kill the flyers waiting up there.",
   },
   {
     icon: "🪦",
