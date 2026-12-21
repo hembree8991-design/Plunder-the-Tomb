@@ -1732,7 +1732,13 @@ export class WorldRenderer {
         const dw = img.width * (p.scale || 0.6);
         const dh = img.height * (p.scale || 0.6);
         const drawY = p.anchor === "top" ? p.topY : p.bottomY - dh + (p.sinkY || 0);
-        if (p.anchor !== "top" && (p.sinkY || 0) > 0) {
+        if (p.anchor === "top" && p.maxDrop && dh > p.maxDrop) {
+          // Hanging art droops at most `maxDrop` px (corridors are short —
+          // a full-size bell would touch the floor and read as a floor prop).
+          const clampedH = p.maxDrop;
+          const clampedW = dw * (clampedH / dh);
+          ctx.drawImage(img, p.x - clampedW * 0.5, p.topY, clampedW, clampedH);
+        } else if (p.anchor !== "top" && (p.sinkY || 0) > 0) {
           ctx.save();
           ctx.beginPath();
           ctx.rect(p.x - dw * 0.55, p.bottomY - dh - 4, dw * 1.1, dh + 5);

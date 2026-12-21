@@ -2399,7 +2399,10 @@ export class TombGenerator {
         }
       }
       if (candidateTxs.length === 0) continue;
-      const count = Math.min(2, candidateTxs.length);
+      // Corridors are low & narrow — a single hanging prop keeps them readable
+      // instead of curtain-ing the whole lane.
+      const maxHang = r.type === ROOM_TYPES.CORRIDOR ? 1 : 2;
+      const count = Math.min(maxHang, candidateTxs.length);
       for (let i = 0; i < count; i++) {
         const idx = Math.floor(((i + 0.5) * candidateTxs.length) / count);
         const tx = candidateTxs[idx];
@@ -2410,6 +2413,9 @@ export class TombGenerator {
           topY: r.y * TILE,
           anchor: "top",
           scale: chosen.scale,
+          // Clamp how far hanging art may droop (corridors are ~4 tiles tall,
+          // so a full-size bell would reach the floor and read as a floor prop).
+          maxDrop: Math.round(r.h * TILE * 0.55),
         });
       }
     }
@@ -2567,9 +2573,14 @@ export class TombGenerator {
         ) {
           continue;
         }
+        // Level 4 corridors are speedrun lanes — decor stays sparse (wide
+        // spacing, low odds) instead of carpeting the lane like Stage 3.
+        const isCorridor = r.type === ROOM_TYPES.CORRIDOR;
+        const step = isStage4 && isCorridor ? 16 : 10;
+        const placeOdds = isStage4 ? (isCorridor ? 0.3 : 0.5) : 0.55;
         const floorTy = r.y + r.h;
-        for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx += 10) {
-          if (rng() > 0.55) continue;
+        for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx += step) {
+          if (rng() > placeOdds) continue;
           const chosen = pickOne(propChoices, rng);
           if (canSupportFloorProp(tileMap, tx, floorTy, Boolean(chosen.wide))) {
             props.push({
