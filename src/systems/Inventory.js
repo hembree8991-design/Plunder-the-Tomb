@@ -1,4 +1,5 @@
 import relicsBatch1 from "../data/relics_batch1.json";
+import enchantingData from "../data/enchanting.json";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
@@ -12,7 +13,6 @@ export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x 
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
   { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 3.5 },
-  { id: "exorcist", stationId: "wing_exorcist", label: "Exorcist", cost: 220, speedMult: 3.5 },
 ];
 
 export function isPassiveRarity(rarity) {
@@ -49,22 +49,20 @@ export class Inventory {
     this.unknownChest = [];
     this.identifyBatch = [];
     this.identifyJob = null;
-    this.curseQueue = [];
-    this.exorciseBatch = [];
-    this.exorciseJob = null;
     this.revealedVault = [];
-    this.cabinet = [];
     this.staff = {
       cleaner: false,
       identifier: false,
-      exorcist: false,
-      watchguard: false,
-      archivist: false,
-      courier: false,
-      accountant: false,
     };
-    this.maxPedestals = 2;
-    this.pedestals = [];
+
+    // ==================== Enchanter (socketed enchantments) ====================
+    // Empowerment: repeatable per-item stat purchases ({ itemId: buys }).
+    // Slots: purchased enchantment-slot counts per item ({ itemId: n }).
+    // Sockets: identified relics installed per item ({ itemId: [relic, ...] }).
+    this.enchantData = enchantingData;
+    this.enchantEmpowers = {};
+    this.enchantSlots = {};
+    this.enchantSockets = {};
 
     this.consumables = {
       flare: gearData.consumables.flare.start,
@@ -160,9 +158,9 @@ export class Inventory {
 
   // ==================== Antiquities Buyer — Relic Shop ====================
 
-  /** Full catalog the Antiquities Buyer has on hand (testing shop: all relics). */
+  /** Full catalog the Antiquities Buyer has on hand (Forbidden relics are not for sale). */
   getShopRelicDefs() {
-    return this.relicsData.relics;
+    return this.relicsData.relics.filter((r) => r.rarity !== "cursed");
   }
 
   getShopRelicCost(def) {
@@ -191,31 +189,11 @@ export class Inventory {
     return list[1] || list[0];
   }
 
-  createRelicInstance(
-    relicDef,
-    levelDef,
-    rng = Math.random,
-    { forceCursed = false, forbidCursed = false } = {},
-  ) {
+  createRelicInstance(relicDef, levelDef, rng = Math.random) {
     const condition = this._rollCondition(rng);
     const cleanSeconds =
       this.relicsData.cleanDurations[relicDef.cleanTime] || 2.6;
-    const baseValue = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
-    const curseRate =
-      levelDef?.curseChance || levelDef?.testCurseChance || 0;
-    const cursed = relicDef.builtInCurse
-      ? true
-      : forceCursed
-        ? true
-        : forbidCursed
-          ? false
-          : Boolean(relicDef.curseEligible) && curseRate > 0 && rng() < curseRate;
-    const value = forceCursed && !relicDef.builtInCurse ? Math.round(baseValue * 1.35) : baseValue;
-    const curseList = this.relicsData.curses || [];
-    const curseDef =
-      !relicDef.builtInCurse && cursed && curseList.length > 0
-        ? curseList[Math.floor(rng() * curseList.length)]
-        : null;
+    const value = Math.max(5, Math.round(relicDef.baseGold * condition.mult));
 
     return {
       uid: `rel_${this._nextUid++}`,
@@ -234,20 +212,16 @@ export class Inventory {
       category: relicDef.category,
       group: relicDef.group || null,
       boostLabel: relicDef.boostLabel,
+      boundItem: relicDef.boundItem || "universal",
       effect: relicDef.effect || null,
       curseEffect: relicDef.curseEffect || null,
       builtInCurse: Boolean(relicDef.builtInCurse),
       setTag: relicDef.setTag,
-      curseEligible: Boolean(relicDef.curseEligible),
-      cursed,
-      curseId: relicDef.builtInCurse ? relicDef.id : curseDef ? curseDef.id : null,
-      curseName: relicDef.builtInCurse ? relicDef.curseName : curseDef ? curseDef.name : null,
-      curseSeverity: relicDef.builtInCurse ? "Forbidden" : curseDef ? curseDef.severity : null,
-      curseDescription: relicDef.builtInCurse
-        ? relicDef.curseDescription
-        : curseDef
-          ? curseDef.description
-          : null,
+      cursed: Boolean(relicDef.builtInCurse),
+      curseId: relicDef.builtInCurse ? relicDef.id : null,
+      curseName: relicDef.builtInCurse ? relicDef.curseName : null,
+      curseSeverity: relicDef.builtInCurse ? "Forbidden" : null,
+      curseDescription: relicDef.builtInCurse ? relicDef.curseDescription : null,
     };
   }
 
@@ -263,15 +237,14 @@ export class Inventory {
     } = {},
   ) {
     const levelDef = this.getLevelDef(levelId);
-    const hasScalesOfMaat = this.hasMountedPassive("scales_of_maat");
-    const mythicBonus = this.getMountedEffectSum("mythicDropBonus");
 
-    // Force Forbidden/Cursed pool directly when rolling a Cursed plinth
+    // Force the Forbidden pool directly when rolling a Cursed plinth
+    // (in-dive Three-Plinth Gauntlet gamble).
     if (forceCursed) {
       const forbiddenPool = this.relicsData.relics.filter((r) => r.rarity === "cursed");
       if (forbiddenPool.length > 0) {
         const def = forbiddenPool[Math.floor(rng() * forbiddenPool.length)];
-        return this.createRelicInstance(def, levelDef, rng, { forceCursed: true });
+        return this.createRelicInstance(def, levelDef, rng);
       }
     }
 
@@ -282,10 +255,7 @@ export class Inventory {
       pool = this.relicsData.relics.filter((r) => r.level === 1 && r.rarity !== "cursed");
     }
     const passivePool = pool.filter((r) => r.rarity !== "common");
-    const commonPool =
-      hasScalesOfMaat && levelDef.index >= 3
-        ? pool.filter((r) => r.rarity === "gilded")
-        : pool.filter((r) => r.rarity === "common");
+    const commonPool = pool.filter((r) => r.rarity === "common");
 
     const minRank =
       minRarity && RARITY_RANK[minRarity] !== undefined
@@ -298,7 +268,7 @@ export class Inventory {
       const targetRarity =
         minRarity === "mythic"
           ? "mythic"
-          : rng() < Math.max(0.45, 0.77 - mythicBonus)
+          : rng() < 0.45
             ? "royal"
             : "mythic";
       const targetPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
@@ -314,12 +284,12 @@ export class Inventory {
     } else {
       const pickPassive =
         guaranteedGilded ||
-        minRank === RARITY_RANK.gilded ||
-        (passivePool.length > 0 && rng() < gildedChance + mythicBonus);
+        minRarity === "gilded" ||
+        (passivePool.length > 0 && rng() < gildedChance);
 
       if (pickPassive && passivePool.length > 0) {
         const tierRoll = rng();
-        const mythicCutoff = 0.08 + mythicBonus;
+        const mythicCutoff = 0.08;
         const targetRarity =
           tierRoll < mythicCutoff ? "mythic" : tierRoll < mythicCutoff + 0.27 ? "royal" : "gilded";
         const tierPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
@@ -328,10 +298,7 @@ export class Inventory {
     }
 
     const def = chosenPool[Math.floor(rng() * chosenPool.length)];
-    return this.createRelicInstance(def, levelDef, rng, {
-      forceCursed,
-      forbidCursed,
-    });
+    return this.createRelicInstance(def, levelDef, rng);
   }
 
   // ==================== Batch 1 (Clean Event-Drop Relics) ====================
@@ -394,7 +361,7 @@ export class Inventory {
     const all = this.getBatch1Pool();
     if (all.length === 0) return this.rollRandomLoot(levelId, { rng });
 
-    const weights = { common: 44, gilded: 30, royal: 17, mythic: 7, cursed: 2 };
+    const weights = { common: 44, gilded: 30, royal: 17, mythic: 9 };
     let pool = all;
     if (minRarity && RARITY_RANK[minRarity] !== undefined) {
       const minRank = RARITY_RANK[minRarity];
@@ -406,7 +373,7 @@ export class Inventory {
       }
     }
 
-    const tiers = ["common", "gilded", "royal", "mythic", "cursed"];
+    const tiers = ["common", "gilded", "royal", "mythic"];
     const allowed = tiers.filter((t) => pool.some((r) => r.rarity === t));
     if (allowed.length === 0) {
       allowed.push(...new Set(pool.map((r) => r.rarity)));
@@ -487,13 +454,6 @@ export class Inventory {
       const upgraded = isBatch1
         ? this.createBatch1Instance(def, levelDef, rng)
         : this.createRelicInstance(def, levelDef, rng);
-      if (item.cursed) {
-        upgraded.cursed = true;
-        upgraded.curseId = item.curseId;
-        upgraded.curseName = item.curseName;
-        upgraded.curseSeverity = item.curseSeverity;
-        upgraded.curseDescription = item.curseDescription;
-      }
       upgraded.upgradedFrom = item.rarity;
       this.satchel[i] = upgraded;
       upgradedCount += 1;
@@ -625,25 +585,12 @@ export class Inventory {
     return map[relic?.cleanTime] || 20;
   }
 
-  getExorciseSeconds(relic) {
-    const map = { fast: 24, medium: 36, slow: 50, very_slow: 65 };
-    return map[relic?.cleanTime] || 36;
-  }
-
   getActiveIdentifyCount() {
     return this.identifyBatch.length + (this.identifyJob ? 1 : 0);
   }
 
   getTotalIdentifyCount() {
     return this.unknownChest.length + this.getActiveIdentifyCount();
-  }
-
-  getActiveExorciseCount() {
-    return this.exorciseBatch.length + (this.exorciseJob ? 1 : 0);
-  }
-
-  getTotalExorciseCount() {
-    return this.curseQueue.length + this.getActiveExorciseCount();
   }
 
   _pullNextIdentifyJob() {
@@ -676,7 +623,6 @@ export class Inventory {
         active: false,
         completed: false,
         relic: null,
-        isCursed: false,
         progress: 0,
       };
     }
@@ -688,19 +634,13 @@ export class Inventory {
     if (this.identifyJob.elapsedSeconds >= total) {
       const relic = this.identifyJob.item;
       relic.state = "revealed";
-      const isCursed = Boolean(relic.cursed);
-      if (isCursed) {
-        this.curseQueue.push(relic);
-      } else {
-        this.revealedVault.push(relic);
-      }
+      this.revealedVault.push(relic);
       this.identifyJob = null;
       this._pullNextIdentifyJob();
       return {
         active: Boolean(this.identifyJob),
         completed: true,
         relic,
-        isCursed,
         progress: 1,
       };
     }
@@ -709,67 +649,6 @@ export class Inventory {
       active: true,
       completed: false,
       relic: this.identifyJob.item,
-      isCursed: Boolean(this.identifyJob.item.cursed),
-      progress,
-    };
-  }
-
-  _pullNextExorciseJob() {
-    if (this.exorciseJob || this.exorciseBatch.length === 0) return null;
-    const item = this.exorciseBatch.shift();
-    this.exorciseJob = {
-      item,
-      totalSeconds: this.getExorciseSeconds(item),
-      elapsedSeconds: 0,
-    };
-    return this.exorciseJob;
-  }
-
-  startExorciseBatch() {
-    if (this.curseQueue.length === 0) {
-      return { started: false, addedCount: 0 };
-    }
-    const batch = this.curseQueue.splice(0, this.curseQueue.length);
-    this.exorciseBatch.push(...batch);
-    this._pullNextExorciseJob();
-    return { started: true, addedCount: batch.length };
-  }
-
-  advanceExorcise(deltaSec, speedMult = 1) {
-    if (!this.exorciseJob && this.exorciseBatch.length > 0) {
-      this._pullNextExorciseJob();
-    }
-    if (!this.exorciseJob) {
-      return { active: false, completed: false, relic: null, progress: 0 };
-    }
-
-    this.exorciseJob.elapsedSeconds += deltaSec * Math.max(0.1, speedMult);
-    const total = Math.max(0.1, this.exorciseJob.totalSeconds);
-    const progress = Math.min(1, this.exorciseJob.elapsedSeconds / total);
-
-    if (this.exorciseJob.elapsedSeconds >= total) {
-      const relic = this.exorciseJob.item;
-      relic.cursed = false;
-      relic.curseId = null;
-      relic.curseName = null;
-      relic.curseSeverity = null;
-      relic.curseDescription = null;
-      relic.purified = true;
-      this.revealedVault.push(relic);
-      this.exorciseJob = null;
-      this._pullNextExorciseJob();
-      return {
-        active: Boolean(this.exorciseJob),
-        completed: true,
-        relic,
-        progress: 1,
-      };
-    }
-
-    return {
-      active: true,
-      completed: false,
-      relic: this.exorciseJob.item,
       progress,
     };
   }
@@ -790,68 +669,9 @@ export class Inventory {
     const def = this.getStaffDef(staffId);
     if (!def) return { ok: false, reason: "invalid", def: null };
     if (this.hasStaff(staffId)) return { ok: false, reason: "owned", def };
-    const discount =
-      staffId === "cleaner" ? Math.min(0.5, this.getMountedEffectSum("cleanerDiscountPct")) : 0;
-    const cost = Math.max(10, Math.round(def.cost * (1 - discount)));
-    if (!economy.spend(cost)) return { ok: false, reason: "gold", def };
+    if (!economy.spend(def.cost)) return { ok: false, reason: "gold", def };
     this.staff[staffId] = true;
-    return { ok: true, def, cost };
-  }
-
-  getCabinetCapacity() {
-    return 6 + Math.max(0, this.maxPedestals - 2) * 2;
-  }
-
-  storeInCabinet(uid) {
-    if (this.cabinet.length >= this.getCabinetCapacity()) return false;
-    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
-    if (idx === -1) return false;
-    const [relic] = this.revealedVault.splice(idx, 1);
-    this.cabinet.push(relic);
-    return true;
-  }
-
-  retrieveFromCabinet(uid) {
-    const idx = this.cabinet.findIndex((r) => r.uid === uid);
-    if (idx === -1) return null;
-    const [relic] = this.cabinet.splice(idx, 1);
-    this.revealedVault.push(relic);
-    return relic;
-  }
-
-  mountFromCabinet(uid) {
-    if (!this.canMountPedestal()) return false;
-    const idx = this.cabinet.findIndex((r) => r.uid === uid);
-    if (idx === -1) return false;
-    const relic = this.cabinet[idx];
-    if (!isPassiveRarity(relic.rarity)) return false;
-    this.cabinet.splice(idx, 1);
-    this.pedestals.push(relic);
-    return true;
-  }
-
-  unmountToCabinet(slotIndex) {
-    if (this.cabinet.length >= this.getCabinetCapacity()) return null;
-    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return null;
-    const [existing] = this.pedestals.splice(slotIndex, 1);
-    if (!existing) return null;
-    this.cabinet.push(existing);
-    return existing;
-  }
-
-  getMountedEffectSum(key) {
-    let sum = 0;
-    for (const r of this.pedestals) {
-      if (r?.effect?.[key]) sum += r.effect[key];
-      if (r?.curseEffect?.[key]) sum += r.curseEffect[key];
-    }
-    return sum;
-  }
-
-  hasMountedPassive(name) {
-    return this.pedestals.some(
-      (r) => r?.effect?.passive === name || r?.effect?.[name] === true,
-    );
+    return { ok: true, def, cost: def.cost };
   }
 
   getUnidentifiedSellValue(relic) {
@@ -879,43 +699,6 @@ export class Inventory {
     return { count, gold: total };
   }
 
-  getNextPedestalCost() {
-    const base = 100 + Math.max(0, this.maxPedestals - 2) * 75;
-    const discount = Math.min(0.5, this.getMountedEffectSum("pedestalDiscountPct"));
-    return Math.max(25, Math.round(base * (1 - discount)));
-  }
-
-  canMountPedestal() {
-    return this.getMountedPedestalCount() < this.maxPedestals;
-  }
-
-  buyPedestalSlot(economy) {
-    const cost = this.getNextPedestalCost();
-    if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
-    this.maxPedestals += 1;
-    return { ok: true, maxPedestals: this.maxPedestals, cost };
-  }
-
-  mountPedestal(uid) {
-    if (!this.canMountPedestal()) return false;
-    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
-    if (idx === -1) return false;
-    const relic = this.revealedVault[idx];
-    if (!isPassiveRarity(relic.rarity)) return false;
-
-    this.revealedVault.splice(idx, 1);
-    this.pedestals.push(relic);
-    return true;
-  }
-
-  unmountPedestal(slotIndex) {
-    if (slotIndex < 0 || slotIndex >= this.pedestals.length) return null;
-    const [existing] = this.pedestals.splice(slotIndex, 1);
-    if (!existing) return null;
-    this.revealedVault.push(existing);
-    return existing;
-  }
-
   removeRevealed(uid) {
     const idx = this.revealedVault.findIndex((r) => r.uid === uid);
     if (idx === -1) return null;
@@ -929,10 +712,6 @@ export class Inventory {
       sum += val || 0;
     }
     return sum;
-  }
-
-  getMountedPedestalCount() {
-    return this.pedestals.filter(Boolean).length;
   }
 
   getNextUpgradeTier(upgradeId) {
@@ -990,33 +769,155 @@ export class Inventory {
     return this.satchel.some((r) => r.cursed);
   }
 
-  getActiveCurseIds() {
-    const ids = new Set();
-    for (const r of this.satchel) {
-      if (r?.cursed && r.curseId) ids.add(r.curseId);
-    }
-    for (const r of this.pedestals) {
-      if (r?.cursed && r.curseId) ids.add(r.curseId);
-    }
-    return ids;
+  // ==================== Enchanter ====================
+  // Empowerment tracks: repeatable stat purchases with climbing cost.
+  // Slot tracks: buy extra enchantment slots (1 by default, hard cap).
+  // Sockets: identified vault relics installed as enchantments (fit-checked
+  // against the item's `fits` list; `universal` relics fit everything).
+
+  getEnchantItemDef(itemId) {
+    return this.enchantData?.items?.find((it) => it.id === itemId) || null;
   }
 
-  crackRandomSatchelRelic(rng = Math.random) {
-    const conds = this.relicsData.conditions || [];
-    const candidates = this.satchel.filter((r) => {
-      const idx = conds.findIndex((c) => c.id === r.conditionId);
-      return idx > 0;
-    });
-    if (candidates.length === 0) return null;
-    const target = candidates[Math.floor(rng() * candidates.length)];
-    const oldIdx = conds.findIndex((c) => c.id === target.conditionId);
-    const oldLabel = target.conditionLabel;
-    const newCond = conds[oldIdx - 1];
-    target.conditionId = newCond.id;
-    target.conditionLabel = newCond.label;
-    const baseGold = this.getRelicDef(target.defId)?.baseGold ?? target.value;
-    target.value = Math.max(5, Math.round(baseGold * newCond.mult));
-    return { relic: target, oldLabel, newLabel: newCond.label };
+  getEnchantItems() {
+    return this.enchantData?.items || [];
+  }
+
+  getEmpowerBuys(itemId) {
+    return this.enchantEmpowers[itemId] || 0;
+  }
+
+  getEmpowerCost(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return Infinity;
+    const buys = this.getEmpowerBuys(itemId);
+    return Math.round(def.baseCost * Math.pow(def.costMult, buys));
+  }
+
+  isEmpowerMaxed(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return true;
+    return this.getEmpowerBuys(itemId) >= (def.maxBuys ?? Infinity);
+  }
+
+  // Gear items need their Outfitter tier 1 first; flare/grapple are always available.
+  canEmpower(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return false;
+    if (itemId === "flare" || itemId === "grapple") return true;
+    return (this.ownedUpgrades[itemId] || 0) >= 1;
+  }
+
+  buyEmpower(itemId, economy) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return { ok: false, reason: "invalid" };
+    if (!this.canEmpower(itemId)) return { ok: false, reason: "locked" };
+    if (this.isEmpowerMaxed(itemId)) return { ok: false, reason: "maxed" };
+    const cost = this.getEmpowerCost(itemId);
+    if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
+    this.enchantEmpowers[itemId] = this.getEmpowerBuys(itemId) + 1;
+    return { ok: true, cost, count: this.enchantEmpowers[itemId], def };
+  }
+
+  getSlotCount(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    const base = def?.slots?.startSlots ?? this.enchantData?.slots?.startSlots ?? 1;
+    return this.enchantSlots[itemId] || base;
+  }
+
+  getSlotBuys(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    const base = def?.slots?.startSlots ?? this.enchantData?.slots?.startSlots ?? 1;
+    return Math.max(0, this.getSlotCount(itemId) - base);
+  }
+
+  getMaxSlots(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    return def?.slots?.maxSlots ?? this.enchantData?.slots?.maxSlots ?? 3;
+  }
+
+  isSlotMaxed(itemId) {
+    return this.getSlotCount(itemId) >= this.getMaxSlots(itemId);
+  }
+
+  getSlotCost(itemId) {
+    const cfg = this.enchantData?.slots || {};
+    const base = cfg.baseCost ?? 250;
+    const mult = cfg.costMult ?? 2.5;
+    return Math.round(base * Math.pow(mult, this.getSlotBuys(itemId)));
+  }
+
+  buyEnchantSlot(itemId, economy) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return { ok: false, reason: "invalid" };
+    if (!this.canEmpower(itemId)) return { ok: false, reason: "locked" };
+    // Extra slots only unlock once the item's empowerment track is maxed.
+    if (!this.isEmpowerMaxed(itemId)) return { ok: false, reason: "empower_first" };
+    if (this.isSlotMaxed(itemId)) return { ok: false, reason: "maxed" };
+    const cost = this.getSlotCost(itemId);
+    if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
+    this.enchantSlots[itemId] = this.getSlotCount(itemId) + 1;
+    return { ok: true, cost, count: this.enchantSlots[itemId] };
+  }
+
+  isRelicSocketed(uid) {
+    return Object.values(this.enchantSockets).some((list) =>
+      list?.some((r) => r?.uid === uid),
+    );
+  }
+
+  // A relic can socket into an item when the item's `fits` list contains the
+  // relic's boundItem, or the relic is universal.
+  relicFitsItem(relic, itemDef) {
+    if (!relic || !itemDef) return false;
+    const bound = relic.boundItem || "universal";
+    if (bound === "universal") return true;
+    return (itemDef.fits || []).includes(bound);
+  }
+
+  socketEnchantment(itemId, uid) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return { ok: false, reason: "invalid" };
+    const sockets = this.enchantSockets[itemId] || (this.enchantSockets[itemId] = []);
+    if (sockets.length >= this.getSlotCount(itemId)) {
+      return { ok: false, reason: "full" };
+    }
+    const idx = this.revealedVault.findIndex((r) => r.uid === uid);
+    if (idx === -1) return { ok: false, reason: "missing" };
+    const relic = this.revealedVault[idx];
+    if (!this.relicFitsItem(relic, def)) return { ok: false, reason: "fit" };
+    this.revealedVault.splice(idx, 1);
+    sockets.push(relic);
+    return { ok: true, relic };
+  }
+
+  unsocketEnchantment(itemId, slotIndex) {
+    const sockets = this.enchantSockets[itemId];
+    if (!sockets || slotIndex < 0 || slotIndex >= sockets.length) {
+      return { ok: false, reason: "missing" };
+    }
+    const [relic] = sockets.splice(slotIndex, 1);
+    if (relic) this.revealedVault.push(relic);
+    return { ok: true, relic };
+  }
+
+  getSocketedRelics(itemId = null) {
+    if (itemId) return this.enchantSockets[itemId] || [];
+    return Object.values(this.enchantSockets).flat();
+  }
+
+  getSocketedCount() {
+    return Object.values(this.enchantSockets).reduce(
+      (sum, list) => sum + (list?.length || 0),
+      0,
+    );
+  }
+
+  getEnchantTotalBuys() {
+    return Object.values(this.enchantEmpowers).reduce(
+      (sum, n) => sum + (n || 0),
+      0,
+    );
   }
 
   removeHighestValueSatchelRelic() {

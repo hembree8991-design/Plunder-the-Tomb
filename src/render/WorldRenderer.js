@@ -578,14 +578,6 @@ export class WorldRenderer {
         } else if (hasJob || hasWaiting) {
           promptY = nearestInteractable.y - 68;
         }
-      } else if (nearestInteractable.id === "wing_exorcist") {
-        const hasJob = Boolean(inv.exorciseJob);
-        const hasWaiting = inv.curseQueue.length > 0;
-        if (hasJob && hasWaiting) {
-          promptY = nearestInteractable.y - 84;
-        } else if (hasJob || hasWaiting) {
-          promptY = nearestInteractable.y - 68;
-        }
       }
 
       const keyLabel = inputMode === "gamepad" ? "[Y]" : "[E]";
@@ -630,14 +622,9 @@ export class WorldRenderer {
     };
     const minWalkX = surface?.getMinWalkX?.() ?? 48;
     const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 1411;
-    const pedX = surface?.getInteractableById?.("pedestal_0")?.x ?? 1236;
     const idX = surface?.getInteractableById?.("identifier")?.x ?? 1105;
-    const teaX = surface?.getInteractableById?.("wing_tea")?.x ?? 887;
-    const schX = surface?.getInteractableById?.("wing_scholar")?.x ?? 713;
-    const courX = surface?.getInteractableById?.("wing_courier")?.x ?? 538;
-    const accX = surface?.getInteractableById?.("wing_accountant")?.x ?? 364;
+    const enchX = surface?.getInteractableById?.("enchanter")?.x ?? 887;
     const chestX = surface?.unknownChestX ?? 1015;
-    const exX = surface?.getInteractableById?.("wing_exorcist")?.x ?? 189;
     const inv = state.inventory;
     const playerX = state?.player?.x ?? null;
     const near = (nx, dist = 80) => playerX != null && Math.abs(playerX - nx) <= dist;
@@ -657,106 +644,22 @@ export class WorldRenderer {
     if (inv.hasStaff("cleaner") || inv.hasStaff("identifier")) {
       this._drawPipelineDashes(ctx, cleanX - 24, idX + 24, gY - 144, time, "rgba(242, 201, 76, 0.52)");
     }
-    if (inv.hasStaff("identifier") || inv.hasStaff("exorcist")) {
-      this._drawPipelineDashes(ctx, idX - 24, exX + 24, gY - 144, time, "rgba(195, 155, 211, 0.48)");
-    }
 
-    // Live mounted relics floating in the Display Museum bay
-    const pedestals = inv.pedestals.filter(Boolean);
-    [pedX - 30, pedX + 30].forEach((px, idx) => {
-      const mounted = pedestals[idx];
-      if (!mounted) return;
-      const bob = Math.sin(time * 2.5 + idx) * 2.5;
-      ctx.fillStyle = "rgba(242, 201, 76, 0.24)";
-      ctx.beginPath();
-      ctx.arc(px, gY - 76 + bob, 18, 0, Math.PI * 2);
-      ctx.fill();
-      drawRelicMiniOnCanvas(ctx, mounted.defId, px, gY - 76 + bob, 1.08);
-    });
-    if (pedestals.length > 2) {
-      this._drawStationBadge(
-        ctx,
-        pedX,
-        gY - 108,
-        `+${pedestals.length - 2} MORE`,
-        PALETTE.gold,
-      );
-    }
-
-    // Under-case Cabinet drawer pips beneath the Display Cases
-    const cabCap = inv.getCabinetCapacity();
-    const cabUsed = inv.cabinet.length;
-    const pipCount = Math.min(8, cabCap);
-    const pipGap = 11;
-    const pipStartX = pedX - ((pipCount - 1) * pipGap) * 0.5;
-    for (let i = 0; i < pipCount; i++) {
-      const px = pipStartX + i * pipGap;
-      const filled = i < cabUsed;
-      ctx.fillStyle = filled ? PALETTE.gold : "rgba(42, 24, 14, 0.85)";
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.roundRect(px - 4, gY - 17, 8, 6, 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (cabCap > 8) {
-      ctx.font = "bold 9px system-ui, sans-serif";
-      ctx.fillStyle = PALETTE.gold;
-      ctx.textAlign = "left";
-      ctx.fillText(`+${cabCap - 8}`, pipStartX + pipCount * pipGap - 2, gY - 11.5);
-    }
-    if (cabUsed > 0 && state.player && Math.abs(state.player.x - pedX) <= 78) {
-      this._drawStationBadge(
-        ctx,
-        pedX,
-        gY - 32,
-        `${cabUsed}/${cabCap}`,
-        PALETTE.surfaceSand,
-      );
-    }
-
-    // Compound station townsfolk NPCs (full preview across unlocked bays; automation still follows inv.hasStaff)
-    if (
-      !this._drawTownsfolkNpc(ctx, exX + 24, gY, "npc_curse_remover", {
-        active: Boolean(inv.exorciseJob),
+    // The Enchanter tends their workshop whenever the bay is unlocked
+    // (left-most bay, so it is unlocked once the walk barrier clears it).
+    if (minWalkX <= enchX) {
+      this._drawTownsfolkNpc(ctx, enchX + 24, gY, "npc_archivist", {
+        active: near(enchX, 90),
         time,
         targetBodyH: 66,
         defaultFlipX: true,
         playerX,
-      }) &&
-      inv.hasStaff("exorcist")
-    ) {
-      this._drawCompoundWorker(ctx, exX + 28, gY, "exorcist", Boolean(inv.exorciseJob), time);
+      });
+      const socketed = inv.getSocketedCount?.() ?? 0;
+      if (socketed > 0) {
+        this._drawStationBadge(ctx, enchX, gY - 108, `✦ ×${socketed}`, "#c39bd3");
+      }
     }
-    this._drawTownsfolkNpc(ctx, accX + 12, gY, "npc_accountant", {
-      active: near(accX, 80),
-      time,
-      targetBodyH: 66,
-      defaultFlipX: false,
-      playerX,
-    });
-    this._drawTownsfolkNpc(ctx, courX, gY, "npc_courier", {
-      active: near(courX, 90),
-      time,
-      targetBodyH: 92,
-      defaultFlipX: false,
-      playerX,
-    });
-    this._drawTownsfolkNpc(ctx, schX + 12, gY, "npc_archivist", {
-      active: near(schX, 80),
-      time,
-      targetBodyH: 66,
-      defaultFlipX: false,
-      playerX,
-    });
-    this._drawTownsfolkNpc(ctx, teaX + 30, gY, "npc_watchguard", {
-      active: near(teaX, 80),
-      time,
-      targetBodyH: 66,
-      defaultFlipX: false,
-      playerX,
-    });
     if (
       !this._drawTownsfolkNpc(ctx, idX + 18, gY, "npc_identifier", {
         active: Boolean(inv.identifyJob),
@@ -782,7 +685,7 @@ export class WorldRenderer {
       this._drawCompoundWorker(ctx, cleanX + 28, gY, "cleaner", Boolean(inv.cleaningJob), time);
     }
 
-    // Physical queue stacks (dirty bundles, sealed parcels, cursed orbs)
+    // Physical queue stacks (dirty bundles, sealed parcels)
     if (inv.dirtyVault.length > 0) {
       const n = Math.min(5, inv.dirtyVault.length);
       for (let i = 0; i < n; i++) {
@@ -829,34 +732,7 @@ export class WorldRenderer {
       );
     }
 
-    if (inv.curseQueue.length > 0) {
-      const n = Math.min(4, inv.curseQueue.length);
-      for (let i = 0; i < n; i++) {
-        const angle = time * 2.1 + (i * Math.PI * 2) / n;
-        const ox = exX - 26 + Math.cos(angle) * 9;
-        const oy = gY - 48 + Math.sin(angle * 1.4) * 5;
-        ctx.fillStyle = "rgba(142, 68, 173, 0.35)";
-        ctx.beginPath();
-        ctx.arc(ox, oy, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#c39bd3";
-        ctx.strokeStyle = PALETTE.ink;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(ox, oy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      this._drawStationBadge(
-        ctx,
-        exX - 26,
-        gY - 72,
-        `×${inv.curseQueue.length}`,
-        "#c39bd3",
-      );
-    }
-
-    // Station progress bars (Cleaning, Identifier, Exorcist)
+    // Station progress bars (Cleaning, Identifier)
     const job = inv.cleaningJob;
     if (job) {
       const pct = Math.min(1, job.elapsedSeconds / Math.max(0.1, job.totalSeconds));
@@ -918,20 +794,6 @@ export class WorldRenderer {
       ctx.fillRect(idX - 1.5, gY - 65, 3, 8);
     }
 
-    const exJob = inv.exorciseJob;
-    if (exJob) {
-      const pct = Math.min(1, exJob.elapsedSeconds / Math.max(0.1, exJob.totalSeconds));
-      this._drawStationProgressBar(ctx, exX, gY - 114, pct, {
-        colorStart: PALETTE.curseViolet,
-        colorEnd: PALETTE.curseEmerald,
-        borderColor: "#c39bd3",
-        iconType: "star",
-        count: inv.getActiveExorciseCount(),
-        paused: false,
-        time,
-      });
-    }
-
     // Diegetic transit orbs & floating relic reveals
     if (state.compoundFx && state.compoundFx.length > 0) {
       this._drawCompoundFx(ctx, state.compoundFx, time);
@@ -957,7 +819,7 @@ export class WorldRenderer {
       if (nextBay) {
         const px = minWalkX - 96;
         const py = gY - 122;
-        const staffText = nextBay.staffId ? "Includes Staff Operator" : "Display Facility";
+        const staffText = nextBay.staffId ? "Includes Staff Operator" : "Enchantment Workshop";
         ctx.fillStyle = "rgba(28, 20, 14, 0.94)";
         ctx.strokeStyle = PALETTE.gold;
         ctx.lineWidth = 2;
@@ -1012,8 +874,8 @@ export class WorldRenderer {
   ) {
     if (!this.atlas?.isSheetReady(sheetName)) return false;
 
-    const shadowRX = sheetName === "npc_courier" ? 28 : 18;
-    const shadowRY = sheetName === "npc_courier" ? 6 : 5;
+    const shadowRX = 18;
+    const shadowRY = 5;
     ctx.fillStyle = "rgba(30, 22, 16, 0.34)";
     ctx.beginPath();
     ctx.ellipse(x, gY, shadowRX, shadowRY, 0, 0, Math.PI * 2);
@@ -1081,18 +943,8 @@ export class WorldRenderer {
     ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const tunic =
-      role === "cleaner"
-        ? "#4db6ac"
-        : role === "identifier"
-          ? "#8c1d2c"
-          : "#5b2c6f";
-    const hat =
-      role === "cleaner"
-        ? "#e6cfa8"
-        : role === "identifier"
-          ? "#4a2518"
-          : "#c39bd3";
+    const tunic = role === "cleaner" ? "#4db6ac" : "#8c1d2c";
+    const hat = role === "cleaner" ? "#e6cfa8" : "#4a2518";
 
     ctx.fillStyle = tunic;
     ctx.strokeStyle = PALETTE.ink;
@@ -1109,23 +961,6 @@ export class WorldRenderer {
     if (role === "cleaner") {
       ctx.fillStyle = "#e6cfa8";
       ctx.fillRect(-6, -28 + bob, 12, 22);
-    } else if (role === "exorcist") {
-      ctx.fillStyle = PALETTE.gold;
-      ctx.fillRect(-7, -32 + bob, 14, 4);
-      // Glowing staff orb
-      ctx.strokeStyle = "#8c5a2b";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-12, 0);
-      ctx.lineTo(-13, -46 + bob);
-      ctx.stroke();
-      ctx.fillStyle = active ? PALETTE.curseEmerald : PALETTE.verdigris;
-      ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(-13, -48 + bob, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
     }
 
     // Head
@@ -1247,82 +1082,36 @@ export class WorldRenderer {
 
   _drawCompoundFx(ctx, list, time) {
     for (const fx of list) {
-      if (fx.kind === "reveal") {
-        const progress = 1 - fx.life / Math.max(0.1, fx.maxLife);
-        const alpha = fx.life < fx.maxLife * 0.3 ? fx.life / (fx.maxLife * 0.3) : 1;
-        const y = fx.y - progress * 38;
-        const haloCol = fx.cursed
-          ? "rgba(142, 68, 173, 0.55)"
-          : fx.purified
-            ? "rgba(46, 204, 113, 0.55)"
-            : fx.rarity === "mythic"
-              ? "rgba(126, 249, 255, 0.55)"
-              : fx.rarity === "royal"
-                ? "rgba(195, 155, 211, 0.55)"
-                : fx.rarity === "gilded"
-                  ? "rgba(242, 201, 76, 0.55)"
-                  : "rgba(230, 207, 168, 0.4)";
+      if (fx.kind !== "reveal") continue;
+      const progress = 1 - fx.life / Math.max(0.1, fx.maxLife);
+      const alpha = fx.life < fx.maxLife * 0.3 ? fx.life / (fx.maxLife * 0.3) : 1;
+      const y = fx.y - progress * 38;
+      const haloCol =
+        fx.rarity === "mythic"
+          ? "rgba(126, 249, 255, 0.55)"
+          : fx.rarity === "royal"
+            ? "rgba(195, 155, 211, 0.55)"
+            : fx.rarity === "gilded"
+              ? "rgba(242, 201, 76, 0.55)"
+              : "rgba(230, 207, 168, 0.4)";
 
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-        ctx.fillStyle = haloCol;
-        ctx.beginPath();
-        ctx.arc(fx.x, y, 22, 0, Math.PI * 2);
-        ctx.fill();
-        drawRelicMiniOnCanvas(ctx, fx.defId, fx.x, y, 1.05);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = haloCol;
+      ctx.beginPath();
+      ctx.arc(fx.x, y, 22, 0, Math.PI * 2);
+      ctx.fill();
+      drawRelicMiniOnCanvas(ctx, fx.defId, fx.x, y, 1.05);
 
-        const tag = fx.cursed ? "☠" : fx.purified ? "✦" : `${fx.value}g`;
-        ctx.font = "bold 11px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.strokeStyle = PALETTE.ink;
-        ctx.lineWidth = 3;
-        ctx.strokeText(tag, fx.x, y + 23);
-        ctx.fillStyle = fx.cursed
-          ? "#e8c7ff"
-          : fx.purified
-            ? "#9bf5c8"
-            : fx.rarity === "common"
-              ? "#f9ecd2"
-              : PALETTE.gold;
-        ctx.fillText(tag, fx.x, y + 23);
-        ctx.restore();
-      } else {
-        if (fx.t < 0) continue;
-        const t = Math.min(1, fx.t);
-        const x = fx.fromX + (fx.toX - fx.fromX) * t;
-        const arcH = Math.min(72, Math.abs(fx.toX - fx.fromX) * 0.12 + 26);
-        const y = fx.y - Math.sin(t * Math.PI) * arcH;
-
-        ctx.save();
-        if (fx.kind === "parcel") {
-          ctx.fillStyle = "rgba(242, 201, 76, 0.32)";
-          ctx.beginPath();
-          ctx.arc(x, y, 13, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#e6cfa8";
-          ctx.strokeStyle = PALETTE.ink;
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.roundRect(x - 6, y - 5, 12, 10, 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = PALETTE.crimsonVelvet;
-          ctx.fillRect(x - 1.5, y - 4, 3, 8);
-        } else {
-          const col =
-            fx.kind === "cursed"
-              ? "rgba(142, 68, 173, 0.5)"
-              : "rgba(46, 204, 113, 0.5)";
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.arc(x, y, 16 + Math.sin(time * 16) * 2, 0, Math.PI * 2);
-          ctx.fill();
-          if (fx.defId) {
-            drawRelicMiniOnCanvas(ctx, fx.defId, x, y, 0.88);
-          }
-        }
-        ctx.restore();
-      }
+      const tag = `${fx.value}g`;
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 3;
+      ctx.strokeText(tag, fx.x, y + 23);
+      ctx.fillStyle = fx.rarity === "common" ? "#f9ecd2" : PALETTE.gold;
+      ctx.fillText(tag, fx.x, y + 23);
+      ctx.restore();
     }
   }
 

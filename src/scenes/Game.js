@@ -104,11 +104,9 @@ export class Game {
     this.shockwaves = [];
     this.groundTrails = [];
     this.decoys = [];
-    this.ghostHands = [];
     this.tetherFx = [];
     this.compoundFx = [];
     this._visitedRooms = new Set();
-    this._whisperTimer = 6;
     this._oilTrailTimer = 0;
     this._hireRejectTimer = 0;
     this._hireRejectStationId = null;
@@ -284,21 +282,26 @@ export class Game {
 
   _getCurrentStats() {
     const ownedUpgrades = this.inventory.ownedUpgrades;
-    const pedestals = this.inventory.pedestals;
+    const enchantments = this.inventory.getSocketedRelics();
+    const empowers = this.inventory.enchantEmpowers;
     const inTomb = this.mode === "TOMB";
 
     const upg = Object.entries(ownedUpgrades)
       .map(([k, v]) => `${k}:${v}`)
       .join(",");
-    const ped = pedestals.map((p) => (p ? p.uid : "-")).join(",");
-    const key = `${upg}|${ped}|${inTomb ? 1 : 0}|${this.inventory.selectedWeapon}`;
+    const sock = enchantments.map((r) => (r ? r.uid : "-")).join(",");
+    const emp = Object.entries(empowers)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(",");
+    const key = `${upg}|${sock}|${emp}|${inTomb ? 1 : 0}|${this.inventory.selectedWeapon}`;
     if (this._statsCache.key === key && this._statsCache.value) {
       return this._statsCache.value;
     }
 
     const computed = this.playerStats.compute({
       ownedUpgrades,
-      pedestals,
+      enchantments,
+      empowers,
       inTomb,
       selectedWeapon: this.inventory.selectedWeapon,
     });
@@ -718,16 +721,6 @@ export class Game {
     this.camera.shake(shakeMag, 0.24);
     this.particles.burst(this.player.cx, this.player.cy, burstColor, 12, 150, 0.4, 3.5);
 
-    if (this.inventory.getActiveCurseIds().has("shatter_bound")) {
-      const cracked = this.inventory.crackRandomSatchelRelic();
-      if (cracked) {
-        this.hud.toast(
-          `Shatter-Bound Curse! ${cracked.relic.name} cracked (${cracked.oldLabel} → ${cracked.newLabel})!`,
-          "danger",
-          3200,
-        );
-      }
-    }
     return true;
   }
 
@@ -984,19 +977,19 @@ export class Game {
       this.shockwaves = [];
       this.groundTrails = [];
       this.decoys = [];
-      this.ghostHands = [];
       this.tetherFx = [];
       this._visitedRooms = new Set();
       if (this.tomb.rooms[0]?.id) this._visitedRooms.add(this.tomb.rooms[0].id);
-      this._whisperTimer = 6;
       this._oilTrailTimer = 0;
       this._bailoutUsedThisDive = false;
 
       this.diveTimer.start(
         {
           divesCompleted: this.divesCompleted,
-          ownedUpgradeTiers: this.inventory.getOwnedUpgradeTierCount(),
-          mountedPedestals: this.inventory.getMountedPedestalCount(),
+          ownedUpgradeTiers:
+            this.inventory.getOwnedUpgradeTierCount() +
+            this.inventory.getEnchantTotalBuys(),
+          socketedEnchantments: this.inventory.getSocketedCount(),
           extraSeconds: stats.extraDiveSeconds,
         },
         levelDef.hiddenTimer || baseTimer,
@@ -1035,7 +1028,6 @@ export class Game {
       this.shockwaves = [];
       this.groundTrails = [];
       this.decoys = [];
-      this.ghostHands = [];
       this.tetherFx = [];
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
@@ -1088,7 +1080,6 @@ export class Game {
       this.shockwaves = [];
       this.groundTrails = [];
       this.decoys = [];
-      this.ghostHands = [];
       this.tetherFx = [];
       this._visitedRooms.clear();
       const stats = this._getCurrentStats();
@@ -1183,6 +1174,17 @@ export class Game {
       }
       if (this.input.gpJustPressed("attack")) {
         this.modals.clickBySelector("#sell-all-common");
+        return;
+      }
+    }
+
+    if (this.modals.activeType === "enchanter") {
+      if (this.input.gpJustPressed("tabPrev")) {
+        this.modals.cycleEnchanterTab(-1);
+        return;
+      }
+      if (this.input.gpJustPressed("tabNext")) {
+        this.modals.cycleEnchanterTab(1);
         return;
       }
     }
@@ -1298,18 +1300,6 @@ export class Game {
           this.particles.burst(p.x, p.y, PALETTE.tombAmberBright, 8, 120, 0.35, 3);
         } else {
           this.particles.burst(p.x, p.y, PALETTE.surfaceSandDark, 5, 80, 0.28, 3);
-        }
-        if (
-          this.mode === "TOMB" &&
-          this.inventory.getActiveCurseIds().has("haunted_satchel")
-        ) {
-          this.ghostHands.push({
-            x: p.x,
-            y: p.y,
-            life: 3.5,
-            maxLife: 3.5,
-            hitCooldown: 0,
-          });
         }
       },
       onLand: (p, info) => {
@@ -1639,8 +1629,6 @@ export class Game {
     const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
     const chestX = this.surface.unknownChestX ?? 1015;
     const idX = this.surface.getInteractableById("identifier")?.x ?? 1105;
-    const exX = this.surface.getInteractableById("wing_exorcist")?.x ?? 189;
-    const pedX = this.surface.getInteractableById("pedestal_0")?.x ?? 1236;
     const gY = this.surface.groundY;
 
     // 1. Cleaning Station (one relic at a time; auto-started & 3.5x faster when Cleaner hired; player collects when >= 1 ready)
@@ -1689,13 +1677,10 @@ export class Game {
             maxLife: 1.55,
             defId: res.relic.defId,
             rarity: res.relic.rarity,
-            cursed: res.isCursed,
-            purified: false,
             value: res.relic.value,
           });
-          const burstCol = res.isCursed
-            ? PALETTE.curseViolet
-            : res.relic.rarity === "mythic"
+          const burstCol =
+            res.relic.rarity === "mythic"
               ? "#7ef9ff"
               : res.relic.rarity === "royal"
                 ? "#e056fd"
@@ -1703,19 +1688,7 @@ export class Game {
                   ? PALETTE.gold
                   : PALETTE.verdigris;
           this.particles.burst(idX, gY - 76, burstCol, 14, 150, 0.48, 3.5);
-          if (res.isCursed) {
-            this.sound.tilePulse();
-            this.compoundFx.push({
-              kind: "cursed",
-              fromX: idX,
-              toX: exX,
-              y: gY - 68,
-              t: 0,
-              duration: 0.95,
-              defId: res.relic.defId,
-              rarity: res.relic.rarity,
-            });
-          } else if (isPassiveRarity(res.relic.rarity)) {
+          if (isPassiveRarity(res.relic.rarity)) {
             this.sound.revealGilded();
           } else {
             this.sound.revealCommon();
@@ -1725,47 +1698,7 @@ export class Game {
       }
     }
 
-    // 3. Exorcist Shrine (1-tap batch, or auto-started & 3.5x faster when Exorcist hired)
-    const exStaffed = this.inventory.hasStaff("exorcist");
-    if (exStaffed && this.inventory.curseQueue.length > 0) {
-      this.inventory.startExorciseBatch();
-    }
-    if (this.inventory.exorciseJob || this.inventory.exorciseBatch.length > 0) {
-      const exMult = exStaffed ? this.inventory.getStaffDef("exorcist").speedMult : 1;
-      const res = this.inventory.advanceExorcise(dt, exMult);
-      if (res.completed && res.relic) {
-        if (this.mode === "SURFACE") {
-          this.compoundFx.push({
-            kind: "reveal",
-            x: exX,
-            y: gY - 96,
-            life: 1.6,
-            maxLife: 1.6,
-            defId: res.relic.defId,
-            rarity: res.relic.rarity,
-            cursed: false,
-            purified: true,
-            value: res.relic.value,
-          });
-          this.particles.burst(exX, gY - 76, PALETTE.curseEmerald, 12, 150, 0.48, 3.5);
-          this.particles.burst(exX, gY - 76, PALETTE.gold, 8, 120, 0.42, 3);
-          this.sound.puzzleWin();
-          this.compoundFx.push({
-            kind: "purified",
-            fromX: exX,
-            toX: pedX,
-            y: gY - 68,
-            t: 0,
-            duration: 0.95,
-            defId: res.relic.defId,
-            rarity: res.relic.rarity,
-          });
-        }
-        this._syncHud();
-      }
-    }
-
-    // 4. Advance world-space Compound transit orbs & floating reveals
+    // 3. Advance world-space Compound transit orbs & floating reveals
     if (this.mode === "SURFACE") {
       for (let i = this.compoundFx.length - 1; i >= 0; i--) {
         const fx = this.compoundFx[i];
@@ -1835,26 +1768,6 @@ export class Game {
           subPromptAffordable: this.economy.canAfford(staffDef.cost),
         };
       }
-    } else if (rawNearest?.id === "wing_exorcist") {
-      if (this.inventory.hasStaff("exorcist")) {
-        this._nearestInteractable = { ...rawNearest, hidePrompt: true };
-      } else {
-        const staffDef = this.inventory.getStaffDef("exorcist");
-        const waiting = this.inventory.curseQueue.length;
-        const running = Boolean(this.inventory.exorciseJob);
-        this._nearestInteractable = {
-          ...rawNearest,
-          label:
-            waiting > 0
-              ? running
-                ? `Add ${waiting}`
-                : `Purify ${waiting}`
-              : rawNearest.label,
-          hidePrimary: waiting === 0,
-          subPrompt: `${hireKey} Hire Exorcist • ${staffDef.cost}g (${staffDef.speedMult}×)`,
-          subPromptAffordable: this.economy.canAfford(staffDef.cost),
-        };
-      }
     } else if (rawNearest?.id === "tomb_entrance") {
       const sel = this.inventory.getSelectedLevelDef();
       const playable = this.inventory.getPlayableUnlockedLevels();
@@ -1875,10 +1788,12 @@ export class Game {
             }
           : {}),
       };
-    } else if (rawNearest?.id === "pedestal_0") {
+    } else if (rawNearest?.id === "enchanter") {
+      const socketed = this.inventory.getSocketedCount();
       this._nearestInteractable = {
         ...rawNearest,
-        label: "Display & Cabinets",
+        subPrompt: `${socketed} enchantment${socketed === 1 ? "" : "s"} socketed • Empower, expand slots & bind relics`,
+        subPromptAffordable: true,
       };
     } else {
       this._nearestInteractable = rawNearest;
@@ -2027,26 +1942,6 @@ export class Game {
         return;
       }
 
-      if (id === "wing_exorcist") {
-        if (this.inventory.curseQueue.length > 0) {
-          this.inventory.startExorciseBatch();
-          this.sound.tilePulse();
-          const exX =
-            this.surface.getInteractableById("wing_exorcist")?.x ?? 189;
-          this.particles.burst(
-            exX,
-            this.surface.groundY - 72,
-            PALETTE.curseViolet,
-            10,
-            120,
-            0.4,
-            3,
-          );
-          this._syncHud();
-        }
-        return;
-      }
-
       const gpMode = this.input.inputMode === "gamepad";
       this.input.clearAll();
       if (id === "tomb_entrance") {
@@ -2054,8 +1949,8 @@ export class Game {
       } else if (id === "pyramid_guide") {
         this.modals.openPyramidGuide();
         this.modals.setGamepadFocus(gpMode);
-      } else if (id === "pedestal_0" || id === "pedestal_1") {
-        this.modals.openPedestals();
+      } else if (id === "enchanter") {
+        this.modals.openEnchanter();
         this.modals.setGamepadFocus(gpMode);
       } else if (id === "market_sell") {
         this.modals.openMarket("sell", "buyer");
@@ -2063,18 +1958,6 @@ export class Game {
       } else if (id === "market_buy") {
         this.modals.openMarket("supplies", "outfitter");
         this.modals.setGamepadFocus(gpMode);
-      } else if (this._nearestInteractable.comingSoon) {
-        this.sound.pickup();
-        const reqLevel = this.inventory
-          .getAllLevels()
-          .find((s) => s.requiredStationId === id);
-        this.hud.toast(
-          reqLevel
-            ? `${this._nearestInteractable.label} is staffed! Use the Pyramid Guide to chart ${reqLevel.name}.`
-            : `${this._nearestInteractable.label} is staffed and active.`,
-          "info",
-          3200,
-        );
       }
     }
   }
@@ -2814,7 +2697,7 @@ export class Game {
     }
     this.player.onSunTrail = onSun;
 
-    // Update shockwaves, decoys, tetherFx & ghost hands (Haunted Satchel curse)
+    // Update shockwaves, decoys & tetherFx
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       this.shockwaves[i].life -= dt;
       if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
@@ -2826,51 +2709,6 @@ export class Game {
     for (let i = this.tetherFx.length - 1; i >= 0; i--) {
       this.tetherFx[i].life -= dt;
       if (this.tetherFx[i].life <= 0) this.tetherFx.splice(i, 1);
-    }
-
-    const activeCurses = this.inventory.getActiveCurseIds();
-    for (let i = this.ghostHands.length - 1; i >= 0; i--) {
-      const gh = this.ghostHands[i];
-      gh.life -= dt;
-      if (gh.hitCooldown > 0) gh.hitCooldown = Math.max(0, gh.hitCooldown - dt);
-      if (gh.life <= 0) {
-        this.ghostHands.splice(i, 1);
-        continue;
-      }
-      if (
-        activeCurses.has("haunted_satchel") &&
-        this.player.standStillTimer > 2.0 &&
-        gh.hitCooldown <= 0
-      ) {
-        gh.hitCooldown = 2.0;
-        this.player.standStillTimer = 0;
-        this._damagePlayer(1, -this.player.facing * 120, -180, PALETTE.curseViolet, 5);
-        this.particles.floatText(this.player.x, this.player.top, "HAUNTED!", PALETTE.curseViolet);
-      }
-    }
-
-    // Whispering Gold curse (mimic Stalker audio near unopened relics)
-    if (activeCurses.has("whispering_gold") && this.pickups.length > 0) {
-      this._whisperTimer -= dt;
-      if (this._whisperTimer <= 0) {
-        this._whisperTimer = 7 + Math.random() * 6;
-        const nearby = this.pickups.find(
-          (lp) =>
-            !lp.collected &&
-            Math.hypot(lp.x - this.player.cx, lp.y - this.player.cy) < 420,
-        );
-        if (nearby) {
-          this.sound.stalkerSpawn();
-          this.shockwaves.push({
-            x: nearby.x,
-            y: nearby.y - 12,
-            maxRadius: 65,
-            color: PALETTE.curseViolet,
-            life: 0.45,
-            maxLife: 0.45,
-          });
-        }
-      }
     }
 
     if (this.player.dead) {
@@ -4149,7 +3987,6 @@ export class Game {
       const stats = this._getCurrentStats();
       this.entityRenderer.renderGroundTrails(ctx, this.groundTrails, this.time, visibleRect);
       this.entityRenderer.renderDecoys(ctx, this.decoys);
-      this.entityRenderer.renderGhostHands(ctx, this.ghostHands, this.time);
       this.entityRenderer.renderLootPickups(ctx, this.pickups, this.time, visibleRect);
       this.entityRenderer.renderFlares(ctx, this.flares, this.time, visibleRect);
       this.entityRenderer.renderGrapples(ctx, this.grapples, this.player);

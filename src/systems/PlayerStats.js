@@ -1,11 +1,15 @@
+import enchantingData from "../data/enchanting.json";
+
 export class PlayerStats {
   constructor(gearData) {
     this.gearData = gearData;
+    this.enchantData = enchantingData;
   }
 
   compute({
     ownedUpgrades = {},
-    pedestals = [],
+    enchantments = [],
+    empowers = {},
     inTomb = false,
     selectedWeapon = "shotgun",
   } = {}) {
@@ -40,8 +44,6 @@ export class PlayerStats {
     let sellRoyalMythicBonus = 0;
     let sellAllBonus = 0;
     let marketDiscountPct = 0;
-    let pedestalDiscountPct = 0;
-    let cleanerDiscountPct = 0;
     let extraMarketSlots = 0;
     let dailyVaultInterest = 0;
     let fightRoomExtraEnemies = 0;
@@ -53,7 +55,6 @@ export class PlayerStats {
     let openFightRoom = false;
     let extractionEarlier = false;
     let doubleSpillwayRelics = false;
-    let shatterBound = false;
     let refreshEveryRun = false;
     const passives = new Set();
 
@@ -91,8 +92,6 @@ export class PlayerStats {
       if (fx.sellRoyalMythicBonus) sellRoyalMythicBonus += fx.sellRoyalMythicBonus;
       if (fx.sellAllBonus) sellAllBonus += fx.sellAllBonus;
       if (fx.marketDiscountPct) marketDiscountPct += fx.marketDiscountPct;
-      if (fx.pedestalDiscountPct) pedestalDiscountPct += fx.pedestalDiscountPct;
-      if (fx.cleanerDiscountPct) cleanerDiscountPct += fx.cleanerDiscountPct;
       if (fx.extraMarketSlots) extraMarketSlots += fx.extraMarketSlots;
       if (fx.dailyVaultInterest) dailyVaultInterest += fx.dailyVaultInterest;
       if (fx.fightRoomExtraEnemies) fightRoomExtraEnemies += fx.fightRoomExtraEnemies;
@@ -104,7 +103,6 @@ export class PlayerStats {
       if (fx.openFightRoom) openFightRoom = true;
       if (fx.extractionEarlier) extractionEarlier = true;
       if (fx.doubleSpillwayRelics) doubleSpillwayRelics = true;
-      if (fx.shatterBound) shatterBound = true;
       if (fx.refreshEveryRun) refreshEveryRun = true;
       if (fx.passive) passives.add(fx.passive);
     };
@@ -150,10 +148,23 @@ export class PlayerStats {
       ? selectedWeapon
       : "shotgun";
 
-    for (const relic of pedestals) {
+    // Enchanter empowerment tracks: each purchase of an item's repeatable
+    // track adds `amount` of its stat. Weapon-specific keys fold into the
+    // pistol/scepter accumulators above; everything else goes through applyFx.
+    for (const itemDef of this.enchantData?.items || []) {
+      const buys = empowers[itemDef.id] || 0;
+      if (buys <= 0) continue;
+      const total = itemDef.amount * buys;
+      if (itemDef.stat === "pistolFireRatePct") pistolFireRatePct += total;
+      else if (itemDef.stat === "scepterCooldownPct") scepterCooldownPct += total;
+      else applyFx({ [itemDef.stat]: total });
+    }
+
+    // Socketed enchantments: identified relics installed in gear slots.
+    // Only their positive `effect` applies (built-in curse effects are inert).
+    for (const relic of enchantments) {
       if (!relic) continue;
       applyFx(relic.effect);
-      applyFx(relic.curseEffect);
     }
 
     const grappleRange = Math.round(350 * (1 + grappleRangePct));
@@ -216,8 +227,6 @@ export class PlayerStats {
       sellRoyalMythicBonus,
       sellAllBonus,
       marketDiscountPct,
-      pedestalDiscountPct,
-      cleanerDiscountPct,
       extraMarketSlots,
       dailyVaultInterest,
       fightRoomExtraEnemies,
@@ -229,7 +238,6 @@ export class PlayerStats {
       openFightRoom,
       extractionEarlier,
       doubleSpillwayRelics,
-      shatterBound,
       refreshEveryRun,
       passives,
     };

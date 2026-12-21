@@ -11,26 +11,6 @@
     "slow": 32,
     "very_slow": 44
   },
-  "curses": [
-    {
-      "id": "haunted_satchel",
-      "name": "Haunted Satchel",
-      "severity": "Minor/Moderate",
-      "description": "Every jump spawns a ghostly hand reaching for your ankles—standing still for more than 2 seconds deals damage."
-    },
-    {
-      "id": "whispering_gold",
-      "name": "Whispering Gold",
-      "severity": "Moderate",
-      "description": "Unopened relics in the tomb occasionally mimic the Stalker’s audio cue to bait you into burning flares."
-    },
-    {
-      "id": "shatter_bound",
-      "name": "Shatter-Bound",
-      "severity": "Moderate/Lethal",
-      "description": "Taking any hit in the tomb cracks one random relic in your satchel, dropping its condition tier by one step."
-    }
-  ],
   "relics": [
     { "id": "architects_plumb_bob", "name": "Architect’s Plumb-Bob", "rarity": "common", "level": 1, "baseGold": 35, "slots": 1, "cleanTime": "fast", "category": "Architecture", "boostLabel": "Increases Grapple Hook leash range by +20% and pull speed by +15%.", "effect": { "grappleRangePct": 0.2, "grappleSpeedPct": 0.15 }, "setTag": "Architecture", "curseEligible": false },
     { "id": "gilded_scarab_stamp", "name": "Gilded Scarab Stamp", "rarity": "common", "level": 1, "baseGold": 40, "slots": 1, "cleanTime": "fast", "category": "Loot", "boostLabel": "Common relics have a 15% chance to upgrade to Rare upon extraction.", "effect": { "commonUpgradeChance": 0.15 }, "setTag": "Loot", "curseEligible": false },

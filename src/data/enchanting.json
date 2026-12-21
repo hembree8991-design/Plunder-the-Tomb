@@ -1,0 +1,121 @@
+{
+  "note": "Enchanter service data. Each core item has (1) an infinitely-repeatable empowerment track: every purchase adds `amount` of `stat`, cost climbs as round(baseCost * costMult^buys) until `maxBuys`, and (2) an enchantment-slot track: items start with `slots.startSlots` slot(s) and extra slots can be bought (climbing cost) up to `slots.maxSlots`. Identified relics are socketed into slots as enchantments; `fits` lists the relic `boundItem` values that may socket there (`universal` relics fit everything). Gear items require their Outfitter tier 1 before empowering; flare/grapple are available immediately.",
+  "slots": {
+    "startSlots": 1,
+    "maxSlots": 3,
+    "baseCost": 250,
+    "costMult": 2.5
+  },
+  "items": [
+    {
+      "id": "speed_shoes",
+      "name": "Speed Shoes",
+      "fits": ["boots"],
+      "stat": "moveSpeedPct",
+      "amount": 0.02,
+      "buffLabel": "+2% move speed",
+      "baseCost": 100,
+      "costMult": 1.55,
+      "maxBuys": 10
+    },
+    {
+      "id": "jump_boots",
+      "name": "Boosted Jump Boots",
+      "fits": ["boots"],
+      "stat": "jumpVelocityPct",
+      "amount": 0.02,
+      "buffLabel": "+2% jump height",
+      "baseCost": 120,
+      "costMult": 1.55,
+      "maxBuys": 8
+    },
+    {
+      "id": "pickaxe",
+      "name": "Combat Pickaxe",
+      "fits": ["pickaxe"],
+      "stat": "pickaxeKnockbackPct",
+      "amount": 0.05,
+      "buffLabel": "+5% pickaxe knockback",
+      "baseCost": 110,
+      "costMult": 1.5,
+      "maxBuys": 8
+    },
+    {
+      "id": "reinforced_vest",
+      "name": "Reinforced Vest",
+      "fits": ["vest"],
+      "stat": "maxHpBonus",
+      "amount": 1,
+      "buffLabel": "+1 Max HP",
+      "baseCost": 160,
+      "costMult": 1.7,
+      "maxBuys": 6
+    },
+    {
+      "id": "shotgun_bore",
+      "name": "Shotgun Bore",
+      "fits": ["shotgun"],
+      "stat": "shotgunDamagePct",
+      "amount": 0.05,
+      "buffLabel": "+5% shotgun pellet damage",
+      "baseCost": 170,
+      "costMult": 1.6,
+      "maxBuys": 8
+    },
+    {
+      "id": "shell_loops",
+      "name": "Shell Loops",
+      "fits": ["shotgun"],
+      "stat": "shellBonus",
+      "amount": 1,
+      "buffLabel": "+1 shell in the clip",
+      "baseCost": 220,
+      "costMult": 2.2,
+      "maxBuys": 3
+    },
+    {
+      "id": "pistol",
+      "name": "9mm Pistol",
+      "fits": ["pistol"],
+      "stat": "pistolFireRatePct",
+      "amount": 0.03,
+      "buffLabel": "+3% pistol fire rate",
+      "baseCost": 200,
+      "costMult": 1.6,
+      "maxBuys": 8
+    },
+    {
+      "id": "scepter",
+      "name": "Duat Scepter",
+      "fits": ["scepter"],
+      "stat": "scepterCooldownPct",
+      "amount": 0.03,
+      "buffLabel": "-3% scepter cooldown",
+      "baseCost": 200,
+      "costMult": 1.6,
+      "maxBuys": 8
+    },
+    {
+      "id": "flare",
+      "name": "Magnesium Flare",
+      "fits": ["flare"],
+      "stat": "flareStunRadiusPct",
+      "amount": 0.05,
+      "buffLabel": "+5% flare stun radius",
+      "baseCost": 150,
+      "costMult": 1.5,
+      "maxBuys": 8
+    },
+    {
+      "id": "grapple",
+      "name": "Grapple Hook",
+      "fits": ["grapple"],
+      "stat": "grappleRangePct",
+      "amount": 0.05,
+      "buffLabel": "+5% grapple range",
+      "baseCost": 150,
+      "costMult": 1.5,
+      "maxBuys": 8
+    }
+  ]
+}

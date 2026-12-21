@@ -791,30 +791,6 @@ export class EntityRenderer {
     }
   }
 
-  renderGhostHands(ctx, hands, time) {
-    for (const h of hands) {
-      const alpha = Math.max(0, Math.min(1, h.life / h.maxLife));
-      const rise = Math.sin(time * 8 + h.x) * 2;
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.85;
-      ctx.fillStyle = "rgba(142, 68, 173, 0.75)";
-      ctx.strokeStyle = PALETTE.curseEmerald;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(h.x - 7, h.y);
-      ctx.lineTo(h.x - 8, h.y - 14 + rise);
-      ctx.lineTo(h.x - 3, h.y - 20 + rise);
-      ctx.lineTo(h.x, h.y - 13 + rise);
-      ctx.lineTo(h.x + 3, h.y - 21 + rise);
-      ctx.lineTo(h.x + 8, h.y - 14 + rise);
-      ctx.lineTo(h.x + 7, h.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
   renderTetherFx(ctx, tethers) {
     for (const t of tethers) {
       ctx.save();

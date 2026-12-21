@@ -3,8 +3,6 @@ const PROP_FILES = {
   identifier_desk: "assets/sprites/identifier_desk.webp",
   unknown_chest: "assets/sprites/unknown_chest.webp",
   buyer_desk: "assets/sprites/buyer_desk.webp",
-  pedestal_set: "assets/sprites/pedestal_set.webp",
-  tea_house: "assets/sprites/tea_house.webp",
   outfitter_table: "assets/sprites/outfitter_table.webp",
   tomb_sarcophagus: "assets/sprites/tomb_sarcophagus.webp",
   tomb_mummy_niche: "assets/sprites/tomb_mummy_niche.webp",
@@ -163,16 +161,12 @@ export class SpriteAtlas {
     this._loadSheet("anubis", "assets/sprites/anubis");
     this._loadSheet("mummy", "assets/sprites/mummy");
     this._loadSheet("scorpion", "assets/sprites/scorpion");
-    this._loadSheet("npc_accountant", "assets/sprites/townsfolk/accountant");
     this._loadSheet("npc_antiques_buyer", "assets/sprites/townsfolk/antiques_buyer");
     this._loadSheet("npc_archivist", "assets/sprites/townsfolk/archivist");
     this._loadSheet("npc_cleaner", "assets/sprites/townsfolk/cleaner");
-    this._loadSheet("npc_courier", "assets/sprites/townsfolk/courier");
-    this._loadSheet("npc_curse_remover", "assets/sprites/townsfolk/curse_remover");
     this._loadSheet("npc_identifier", "assets/sprites/townsfolk/identifier");
     this._loadSheet("npc_outfitter", "assets/sprites/townsfolk/outfitter");
     this._loadSheet("npc_site_guide", "assets/sprites/townsfolk/site_guide");
-    this._loadSheet("npc_watchguard", "assets/sprites/townsfolk/watchguard");
     this._loadSheet("elite_coffin", "assets/sprites/elite_coffin");
     this._loadSheet("water_pit", "assets/sprites/water_pit");
     this._loadSheet("wave_trap", "assets/sprites/wave_trap");

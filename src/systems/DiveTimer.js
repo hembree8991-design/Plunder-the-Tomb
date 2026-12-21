@@ -12,20 +12,20 @@ export class DiveTimer {
   }
 
   start(
-    { divesCompleted = 0, ownedUpgradeTiers = 0, mountedPedestals = 0, extraSeconds = 0 } = {},
+    { divesCompleted = 0, ownedUpgradeTiers = 0, socketedEnchantments = 0, extraSeconds = 0 } = {},
     timerConfig = {},
   ) {
     const base = timerConfig.baseSeconds ?? 135;
     const perDive = timerConfig.perDiveDelta ?? -5;
     const perUpgrade = timerConfig.perUpgradeDelta ?? -12;
-    const perPedestal = timerConfig.perPedestalDelta ?? -5;
+    const perSocket = timerConfig.perSocketDelta ?? -5;
     const minSec = timerConfig.minSeconds ?? 75;
 
     const rawDuration =
       base +
       divesCompleted * perDive +
       ownedUpgradeTiers * perUpgrade +
-      mountedPedestals * perPedestal;
+      socketedEnchantments * perSocket;
 
     this.duration = Math.max(minSec, rawDuration) + Math.max(0, extraSeconds);
     this.secondStalkerAt =

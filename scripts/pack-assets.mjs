@@ -3732,8 +3732,6 @@ async function main() {
       ["identifier_desk.webp", { left: 512, top: 0, width: 512, height: 590 }, 220],
       ["unknown_chest.webp", { left: 1024, top: 0, width: 512, height: 590 }, 200],
       ["buyer_desk.webp", { left: 0, top: 590, width: 512, height: 590 }, 220],
-      ["pedestal_set.webp", { left: 512, top: 590, width: 512, height: 590 }, 200],
-      ["tea_house.webp", { left: 1536, top: 590, width: 512, height: 590 }, 240],
       ["outfitter_table.webp", { left: 1536, top: 1180, width: 512, height: 590 }, 230],
     ];
     for (const [outName, rect, maxDim] of townProps) {
@@ -3927,16 +3925,12 @@ async function main() {
       work: { start: 6, count: 6, fps: 4, loop: "loop" },
     };
     const townsfolkList = [
-      ["accountant", 144, 192],
       ["antiques_buyer", 144, 192],
       ["archivist", 144, 192],
       ["cleaner", 144, 192],
-      ["courier", 192, 192],
-      ["curse_remover", 144, 192],
       ["identifier", 144, 192],
       ["outfitter", 144, 192],
       ["site_guide", 144, 192],
-      ["watchguard", 144, 192],
     ];
     for (const [name, cellW, cellH] of townsfolkList) {
       const srcPath = path.join(townsfolkDir, `${name}.jpeg`);

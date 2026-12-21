@@ -152,13 +152,16 @@ export class HUD {
       this.grapplesEl.textContent = grapplesSig;
     }
 
-    // Active pedestal buffs (toggleable in Pause Menu, capped at 4)
-    const pedestalIds = inventory.pedestals.map((p) => (p ? p.uid : "-")).join(",");
+    // Socketed enchantments from the Enchanter's Workshop
+    const socketedIds = inventory
+      .getSocketedRelics?.()
+      .map((r) => r.uid)
+      .join(",");
     const showBuffsFlag = showBuffs ? 1 : 0;
-    const buffsSig = `${pedestalIds}|${showBuffsFlag}`;
+    const buffsSig = `${socketedIds}|${showBuffsFlag}`;
     if (buffsSig !== this._lastBuffsSig) {
       this._lastBuffsSig = buffsSig;
-      const activeBuffs = inventory.pedestals.filter(Boolean);
+      const activeBuffs = inventory.getSocketedRelics?.() || [];
       if (showBuffs && activeBuffs.length > 0) {
         const shown = activeBuffs.slice(0, 4);
         const moreLine =
@@ -166,7 +169,7 @@ export class HUD {
             ? `<span class="buff-more">+${activeBuffs.length - 4} more [I]</span>`
             : "";
         this.buffsEl.innerHTML = `<div class="buffs-pill">${shown
-          .map((r) => `<span>✦ ${r.boostLabel}</span>`)
+          .map((r) => `<span>✦ ${r.boostLabel || r.name}</span>`)
           .join("")}${moreLine}</div>`;
       } else {
         this.buffsEl.innerHTML = "";
