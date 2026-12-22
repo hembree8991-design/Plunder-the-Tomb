@@ -1,7 +1,14 @@
-// Audit the 52 Batch-1 relics: every relic must have all of its effect keys
-// registered in PlayerStats.IMPLEMENTED_EFFECT_KEYS (so it leaves the Antiquities
-// Buyer bulk "treasure" group) AND its id must be referenced by at least one
-// gameplay hook file (so it is actually wired into play).
+// Audit relic rosters:
+//  - Batch 1 (relics_batch1.json, 52 relics): every relic must have all of its
+//    effect keys registered in PlayerStats.IMPLEMENTED_EFFECT_KEYS (so it leaves
+//    the Antiquities Buyer bulk "treasure" group) AND its id must be referenced
+//    by at least one gameplay hook file (so it is actually wired into play).
+//  - Batch 2 (relics_batch2.json, 44 relics): art-reference validation only —
+//    icon/vfx sheet+cell/row must resolve in relic_sheets_manifest.json and
+//    ids/rarity/boundItem must be sane. Effects are drafted data only until the
+//    Batch-2 hook session lands, so Batch-2 relics are exempt from the
+//    IMPLEMENTED_EFFECT_KEYS / hook-reference checks for now (tracked as
+//    `hooksPending` below).
 //
 // Usage: node scripts/audit-relics.mjs [--json]
 import fs from "node:fs";
@@ -102,9 +109,48 @@ for (const relic of relics) {
   rows.push({ id, boundItem: relic.boundItem, wired, missingKeys, idReferenced, unreferencedKeys });
 }
 
+// ============ Batch-2 art + data validation (hooks pending) ============
+const VALID_RARITIES = new Set(["common", "gilded", "royal", "mythic", "cursed"]);
+const VALID_BOUND = new Set(["scepter", "shotgun", "pistol", "flare", "grapple", "boots", "vest", "pickaxe", "universal"]);
+const batch2 = { total: 0, errors: [], hooksPending: true };
+const b2data = JSON.parse(read("src/data/relics_batch2.json"));
+const b2relics = b2data.relics || [];
+const sheetManifest = JSON.parse(read("src/data/relic_sheets_manifest.json"));
+const seenIds = new Set(relics.map((r) => r.id));
+batch2.total = b2relics.length;
+for (const relic of b2relics) {
+  const id = relic.id;
+  const fail = (msg) => batch2.errors.push(`${id}: ${msg}`);
+  if (seenIds.has(id)) fail(`duplicate id (also in Batch 1)`);
+  seenIds.add(id);
+  if (!VALID_RARITIES.has(relic.rarity)) fail(`bad rarity "${relic.rarity}"`);
+  if (!VALID_BOUND.has(relic.boundItem)) fail(`bad boundItem "${relic.boundItem}"`);
+  const iconSheet = sheetManifest.sheets[relic.icon?.sheet];
+  if (!iconSheet) fail(`unknown icon sheet "${relic.icon?.sheet}"`);
+  else if (iconSheet.kind !== "icon") fail(`icon sheet "${relic.icon.sheet}" is kind "${iconSheet.kind}"`);
+  else if (!(relic.icon.cell >= 0 && relic.icon.cell < iconSheet.cols * iconSheet.rows)) fail(`icon cell ${relic.icon.cell} out of range`);
+  if (relic.vfx) {
+    const vfxSheet = sheetManifest.sheets[relic.vfx.sheet];
+    if (!vfxSheet) fail(`unknown vfx sheet "${relic.vfx.sheet}"`);
+    else if (vfxSheet.kind !== "vfx") fail(`vfx sheet "${relic.vfx.sheet}" is kind "${vfxSheet.kind}"`);
+    else if (!(relic.vfx.row >= 0 && relic.vfx.row < vfxSheet.rows)) fail(`vfx row ${relic.vfx.row} out of range`);
+  }
+  const packed = relic.icon?.sheet && sheetManifest.sheets[relic.icon.sheet]?.packedFile;
+  if (packed && !fs.existsSync(path.join(root, "public/assets/relic_icons", packed))) {
+    fail(`packed file ${packed} missing — run npm run pack-relic-art`);
+  }
+  if (relic.builtInCurse && !relic.curseEffect) fail("builtInCurse without curseEffect");
+}
+
 if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ total: relics.length, wired: rows.filter((r) => r.wired).length, rows }, null, 2));
-  process.exit(errors ? 1 : 0);
+  console.log(
+    JSON.stringify(
+      { total: relics.length, wired: rows.filter((r) => r.wired).length, rows, batch2 },
+      null,
+      2,
+    ),
+  );
+  process.exit(errors || batch2.errors.length ? 1 : 0);
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -123,4 +169,11 @@ for (const r of rows) {
   console.log(`  ${tag} ${pad(r.id, 30)} ${notes.join(" | ")}`);
 }
 console.log(`\n${rows.length - errors}/${rows.length} wired, ${errors} missing, ${warnings} warnings.`);
-process.exit(errors ? 1 : 0);
+
+console.log(
+  `\nBatch-2 relic audit — ${batch2.total - batch2.errors.length}/${batch2.total} art refs valid ` +
+    `(hooks pending: effect-key/wiring checks not yet enforced)`,
+);
+for (const e of batch2.errors) console.log(`  !! ${e}`);
+
+process.exit(errors || batch2.errors.length ? 1 : 0);

@@ -1,5 +1,5 @@
 {
-  "note": "Runtime map of Gemini relic/VFX sheet art. Packed runtime files (chroma-keyed webp, tracked in git) live in public/assets/relic_icons/ and are produced by `npm run pack-relic-art` from the raw green-screen JPEGs in public/assets/relics_animations/icon_animations/ (gitignored, local-only). RelicSheetLibrary.js prefers the packed file and only chroma-keys raw JPEGs at runtime as a local-dev fallback. status: spec = matches relic_update_expanded.md; extra = unmatched variant sheet (bonus gallery pool); excluded = not relic art.",
+  "note": "Runtime map of Gemini relic/VFX sheet art. Packed runtime files (chroma-keyed webp, tracked in git) live in public/assets/relic_icons/ and are produced by `npm run pack-relic-art` from the raw green-screen JPEGs in public/assets/relics_animations/icon_animations/ (gitignored, local-only). RelicSheetLibrary.js prefers the packed file and only chroma-keys raw JPEGs at runtime as a local-dev fallback. status: spec = matches relic_update_expanded.md (Batch 1) or sprite_icon_sheets_log.md (Batch 2); extra = unmatched variant sheet (bonus gallery pool); excluded = not relic art.",
   "chromaKey": "#00FF00",
   "basePath": "assets/relics_animations/icon_animations/",
   "packedBasePath": "assets/relic_icons/",
@@ -11,6 +11,12 @@
     "icon_5": { "file": "Gemini_Generated_Image_4dc9bd0838c240ec.jpeg", "packedFile": "icon_5.webp", "kind": "icon", "source": "Inventory Icon Sheet 5", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
     "icon_6": { "file": "Gemini_Generated_Image_e52b4d0d75327837.jpeg", "packedFile": "icon_6.webp", "kind": "icon", "source": "Inventory Icon Sheet 6", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
     "icon_7": { "file": "Gemini_Generated_Image_9df0ed57cc1bec76.jpeg", "packedFile": "icon_7.webp", "kind": "icon", "source": "Inventory Icon Sheet 7", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
+    "icon_8": { "file": "Gemini_Generated_Image_fb179ef2a7496edb.jpeg", "packedFile": "icon_8.webp", "kind": "icon", "source": "Inventory Icon Sheet 4 (Batch 2)", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
+    "icon_9": { "file": "Gemini_Generated_Image_605997d50018d3f4.jpeg", "packedFile": "icon_9.webp", "kind": "icon", "source": "Inventory Icon Sheet 5 (Batch 2)", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_10": { "file": "Gemini_Generated_Image_2333100b4b96ab40.jpeg", "packedFile": "icon_10.webp", "kind": "icon", "source": "Inventory Icon Sheet 6 (Batch 2)", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_11": { "file": "Gemini_Generated_Image_59a0f20f622c43fc.jpeg", "packedFile": "icon_11.webp", "kind": "icon", "source": "Inventory Icon Sheet 7 (Batch 2)", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_12": { "file": "Gemini_Generated_Image_1fe3c4fdb84c91c9.jpeg", "packedFile": "icon_12.webp", "kind": "icon", "source": "Inventory Icon Sheet 8 (Batch 2)", "width": 2688, "height": 1512, "cols": 4, "rows": 2, "status": "spec" },
+    "icon_13": { "file": "Gemini_Generated_Image_c72bbdbe76f526dc.jpeg", "packedFile": "icon_13.webp", "kind": "icon", "source": "Inventory Icon Sheet 9 (Batch 2)", "width": 2496, "height": 1664, "cols": 3, "rows": 2, "status": "spec" },
     "vfx_1": {
       "file": "Gemini_Generated_Image_ee2f9025a47ee10a.jpeg", "packedFile": "vfx_1.webp", "kind": "vfx", "source": "VFX Sprite Sheet 1",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
@@ -30,6 +36,22 @@
       "file": "Gemini_Generated_Image_8997ca4f4306b158.jpeg", "packedFile": "vfx_4.webp", "kind": "vfx", "source": "VFX Sprite Sheet 4",
       "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
       "rowNames": ["Mask-Breaker Stone Shatter", "Beacon-Sprint Light Trail", "Phase-Step Ghost Blur", "Frenzy-Flare Shockwave", "Executioner's Pick Slash"]
+    },
+    "vfx_5": {
+      "file": "Gemini_Generated_Image_a69372e1e22c7add.jpeg", "packedFile": "vfx_5.webp", "kind": "vfx", "source": "VFX Sprite Sheet 1 (Batch 2)",
+      "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
+      "rowNames": ["Flechette-Reed Wall Barbs", "Pendulum-Weight Bronze Slug", "Prism-Split Scepter Beams", "Vacuum-Bore Suction Cone", "Echo-Bell Slow Wave"]
+    },
+    "vfx_6": {
+      "file": "Gemini_Generated_Image_281cba6f53f96921.jpeg", "packedFile": "vfx_6.webp", "kind": "vfx", "source": "VFX Sprite Sheet 2 (Batch 2)",
+      "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
+      "rowNames": ["Static Status Overlay", "Weighted Status Aura", "Gravity-Silt Dust Burst", "Salt-Crust Landing Ring", "Viper-Silk Venom Spray"]
+    },
+    "vfx_7": {
+      "file": "Gemini_Generated_Image_24fa704d21897947.jpeg", "packedFile": "vfx_7.webp", "kind": "vfx", "source": "VFX Sprite Sheet 3 (Batch 2)",
+      "width": 2304, "height": 1728, "cols": 6, "rows": 5, "fps": 10, "status": "spec",
+      "note": "Cleaner re-roll of the vfx_3 row concepts (same five names, different pixels); kept as a separate sheet so Batch-1 relics keep vfx_3 untouched.",
+      "rowNames": ["Flash-Pop Flare Detonation", "Spite-Plate Reflective Nova", "Flood-Skimmer Water Wake", "Glyph-Echo Golden Halo", "Pendulum-Parry Spark & Pogo Burst"]
     }
   },
   "extras": [

@@ -1,4 +1,5 @@
 import relicsBatch1 from "../data/relics_batch1.json";
+import relicsBatch2 from "../data/relics_batch2.json";
 import enchantingData from "../data/enchanting.json";
 import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
@@ -104,15 +105,18 @@ export class Inventory {
     this.levelsData = levelsData;
     this.batch1Data = relicsBatch1;
 
-    // relics_batch1.json is the ONLY relic roster in the game — the legacy
-    // 75-relic relics.json was deleted (2026-12-21). Every relic source
-    // (drops, shop stock, compendium, speed-bracket bonuses) rolls the 52
-    // sheet-art Batch-1 defs, and the file also carries the shared
-    // `conditions` / `cleanDurations` tables the dirty->clean->identify
-    // flow reads. Force batch1 here so no caller can ever re-inject legacy
-    // data.
+    // relics_batch1.json + relics_batch2.json are the ONLY relic rosters in
+    // the game — the legacy 75-relic relics.json was deleted (2026-12-21).
+    // Every relic source (drops, shop stock, compendium, speed-bracket
+    // bonuses) rolls the merged 96 sheet-art defs (52 Batch-1 + 44 Batch-2),
+    // and the batch-1 file still carries the shared `conditions` /
+    // `cleanDurations` tables the dirty->clean->identify flow reads.
+    // Force the merged roster here so no caller can re-inject legacy data.
+    const batch2Relics = relicsBatch2?.relics || [];
     if (this.batch1Data?.relics?.length) {
-      this.relicsData = this.batch1Data;
+      this.relicsData = batch2Relics.length
+        ? { ...this.batch1Data, relics: [...this.batch1Data.relics, ...batch2Relics] }
+        : this.batch1Data;
     }
 
     this.maxSatchelSlots = Infinity;

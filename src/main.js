@@ -1,6 +1,7 @@
 import "./style.css";
 import { Game } from "./scenes/Game.js";
 import relicsBatch1 from "./data/relics_batch1.json";
+import relicsBatch2 from "./data/relics_batch2.json";
 
 const game = new Game({
   canvas: document.getElementById("game-canvas"),
@@ -12,14 +13,14 @@ const game = new Game({
 
 // Dev relic test bench (open with ?dev=1):
 //   __pttDev.grantRelic("sun_lance_focusing_crystal")  socket one relic
-//   __pttDev.grantAll()                                socket all 52
+//   __pttDev.grantAll()                                socket all 96
 //   __pttDev.grantWeapon("scepter")                    unlock + select a weapon
 //   __pttDev.clearRelics()                             unsocket everything
 if (new URLSearchParams(window.location.search).has("dev")) {
   const defsById = new Map(
     (game.inventory.getBatch1Pool?.() || []).map((d) => [d.id, d]),
   );
-  const catalog = relicsBatch1.relics || [];
+  const catalog = [...(relicsBatch1.relics || []), ...(relicsBatch2.relics || [])];
   for (const d of catalog) if (!defsById.has(d.id)) defsById.set(d.id, d);
   window.__ptt = game;
   window.__pttDev = {

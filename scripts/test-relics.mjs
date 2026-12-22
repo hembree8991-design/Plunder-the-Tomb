@@ -437,6 +437,38 @@ test("every Batch-1 effect key is registered in IMPLEMENTED_EFFECT_KEYS", () => 
   }
 });
 
+test("Batch-2 roster is structurally valid (art refs, rarities, no id clashes)", () => {
+  // Batch-2 effects are drafted data only until the Batch-2 hook session, so
+  // effect keys are deliberately NOT checked against IMPLEMENTED_EFFECT_KEYS here.
+  const b2 = JSON.parse(readFileSync(new URL("../src/data/relics_batch2.json", import.meta.url), "utf8"));
+  const b1 = JSON.parse(readFileSync(new URL("../src/data/relics_batch1.json", import.meta.url), "utf8"));
+  const manifest = JSON.parse(readFileSync(new URL("../src/data/relic_sheets_manifest.json", import.meta.url), "utf8"));
+  const relics = b2.relics || [];
+  assert.equal(relics.length, 44);
+  const rarities = new Set(["common", "gilded", "royal", "mythic", "cursed"]);
+  const bounds = new Set(["scepter", "shotgun", "pistol", "flare", "grapple", "boots", "vest", "pickaxe", "universal"]);
+  const b1Ids = new Set((b1.relics || []).map((r) => r.id));
+  const seen = new Set();
+  for (const r of relics) {
+    assert.ok(!b1Ids.has(r.id), `${r.id} clashes with a Batch-1 id`);
+    assert.ok(!seen.has(r.id), `${r.id} duplicated within Batch 2`);
+    seen.add(r.id);
+    assert.ok(rarities.has(r.rarity), `${r.id}: bad rarity ${r.rarity}`);
+    assert.ok(bounds.has(r.boundItem), `${r.id}: bad boundItem ${r.boundItem}`);
+    const iconSheet = manifest.sheets[r.icon?.sheet];
+    assert.ok(iconSheet && iconSheet.kind === "icon", `${r.id}: bad icon sheet ${r.icon?.sheet}`);
+    assert.ok(r.icon.cell >= 0 && r.icon.cell < iconSheet.cols * iconSheet.rows, `${r.id}: icon cell out of range`);
+    if (r.vfx) {
+      const vfxSheet = manifest.sheets[r.vfx.sheet];
+      assert.ok(vfxSheet && vfxSheet.kind === "vfx", `${r.id}: bad vfx sheet ${r.vfx.sheet}`);
+      assert.ok(r.vfx.row >= 0 && r.vfx.row < vfxSheet.rows, `${r.id}: vfx row out of range`);
+    }
+    if (r.builtInCurse) {
+      assert.ok(r.curseName && r.curseEffect, `${r.id}: builtInCurse missing curseName/curseEffect`);
+    }
+  }
+});
+
 // ------------------------------------------------ Grapple tether-latch regression
 // pitch_dipped_grapple / plague_tether_reel / tether_curse_hook were DEAD because
 // Game.js hardcoded hitEnemies:false, so onLatchEnemy (and thus every tether

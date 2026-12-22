@@ -1,6 +1,7 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
 import { ENEMY_DEFS } from "../entities/Scarab.js";
 import relicsBatch1 from "../data/relics_batch1.json";
+import relicsBatch2 from "../data/relics_batch2.json";
 import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
 
 const RAW_BASE = import.meta.env?.BASE_URL || "./";
@@ -791,7 +792,7 @@ export class Modals {
   }
 
   _relicLabEntries() {
-    const relics = relicsBatch1.relics.map((r) => ({ ...r, kind: "relic" }));
+    const relics = [...relicsBatch1.relics, ...relicsBatch2.relics].map((r) => ({ ...r, kind: "relic" }));
     const pending = (relicsBatch1.artPending || []).map((r, i) => ({
       ...r,
       id: `pending_${i}`,
@@ -1033,7 +1034,7 @@ export class Modals {
     const idx = this._focusIndex;
     this._showFrame(
       "RELIC LAB",
-      "Batch 1 clean relics &bull; preview art, mark your picks",
+      "Clean relics &bull; preview art, mark your picks",
       body,
       footer,
       { cardClass: "relic-lab-card" },
