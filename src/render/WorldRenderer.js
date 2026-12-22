@@ -621,10 +621,10 @@ export class WorldRenderer {
       unlockedBays: 8,
     };
     const minWalkX = surface?.getMinWalkX?.() ?? 48;
-    const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 1411;
-    const idX = surface?.getInteractableById?.("identifier")?.x ?? 1105;
-    const enchX = surface?.getInteractableById?.("enchanter")?.x ?? 887;
-    const chestX = surface?.unknownChestX ?? 1015;
+    const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 790;
+    const idX = surface?.getInteractableById?.("identifier")?.x ?? 530;
+    const enchX = surface?.getInteractableById?.("enchanter")?.x ?? 255;
+    const chestX = surface?.unknownChestX ?? 330;
     const inv = state.inventory;
     const playerX = state?.player?.x ?? null;
     const near = (nx, dist = 80) => playerX != null && Math.abs(playerX - nx) <= dist;

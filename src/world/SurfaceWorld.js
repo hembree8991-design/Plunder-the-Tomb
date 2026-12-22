@@ -8,10 +8,13 @@ export class SurfaceWorld {
     // Compound sits on the left; starts with ONLY the Cleaning Shop (unlockedBays = 1)
     // and expands leftward one facility at a time (bay unlocks with a staffed
     // desk include its employee operator automatically).
+    // Art: input/ui_redesign/compound.jpeg packed at 1200x586 (2026-12-22);
+    // drawn at 900x440 (~0.75 scale) so bay doors sit at character scale.
+    // Bay centers land at ~0.19 / 0.50 / 0.79 of the drawn width.
     this.compound = {
       left: 80,
-      width: 1440,
-      height: 269,
+      width: 900,
+      height: 440,
       bayCount: 3,
       unlockedBays: 1,
     };
@@ -22,10 +25,11 @@ export class SurfaceWorld {
       { id: "enchanter", name: "Enchanter's Workshop", cost: 350, staffId: null },
     ];
 
+    // Art: input/ui_redesign/pyrimid.jpeg packed at 1075x720 (2026-12-22).
     this.pyramid = {
       centerX: 2250,
       width: 720,
-      height: 411,
+      height: 482,
     };
 
     this.guide = {
@@ -39,18 +43,18 @@ export class SurfaceWorld {
       height: 226,
     };
 
-    this.unknownChestX = 1015;
+    this.unknownChestX = 330;
 
     this.compoundBays = [
-      { id: "enchanter", x: 887, title: "ENCHANTER" },
-      { id: "identifier", x: 1060, title: "IDENTIFIER" },
-      { id: "cleaning_station", x: 1411, title: "CLEANING" },
+      { id: "enchanter", x: 255, title: "ENCHANTER" },
+      { id: "identifier", x: 530, title: "IDENTIFIER" },
+      { id: "cleaning_station", x: 790, title: "CLEANING" },
     ];
 
     this.interactables = [
       {
         id: "enchanter",
-        x: 887,
+        x: 255,
         y: this.groundY - 76,
         w: 110,
         h: 76,
@@ -59,7 +63,7 @@ export class SurfaceWorld {
       },
       {
         id: "identifier",
-        x: 1105,
+        x: 530,
         y: this.groundY - 78,
         w: 92,
         h: 78,
@@ -68,7 +72,7 @@ export class SurfaceWorld {
       },
       {
         id: "cleaning_station",
-        x: 1411,
+        x: 790,
         y: this.groundY - 76,
         w: 110,
         h: 76,

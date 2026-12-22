@@ -2713,9 +2713,9 @@ export class Game {
   _updateCompoundLine(dt) {
     this._hireRejectTimer = Math.max(0, this._hireRejectTimer - dt);
 
-    const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
-    const chestX = this.surface.unknownChestX ?? 1015;
-    const idX = this.surface.getInteractableById("identifier")?.x ?? 1105;
+    const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 790;
+    const chestX = this.surface.unknownChestX ?? 330;
+    const idX = this.surface.getInteractableById("identifier")?.x ?? 530;
     const gY = this.surface.groundY;
 
     // 1. Cleaning Station (one relic at a time; auto-started & 3.5x faster when Cleaner hired; player collects when >= 1 ready)

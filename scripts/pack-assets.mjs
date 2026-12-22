@@ -639,6 +639,148 @@ async function extractGreenScreenProp(srcRelPath, outName, maxW, maxH) {
   };
 }
 
+// ==================== New UI sheet slicer (2026-12 parchment redesign) ====================
+// Three chroma-keyed Gemini sheets (see input/ui_redesign/details.md) get sliced
+// into individual webp assets under public/assets/ui/. Rects below are the
+// connected-component bounds measured from the shipped sheets (probe 2026-12-22,
+// GAP=15 merge); re-probe if the raw sheets are ever re-rolled.
+const UI_SHEET_SLICES = {
+  "input/ui_redesign/ui_frames_sheet.jpeg": [
+    ["ui_scroll_panel.webp", { left: 82, top: 100, width: 852, height: 898 }],
+    ["ui_console_frame.webp", { left: 1004, top: 102, width: 1584, height: 899 }],
+    ["ui_inset_well.webp", { left: 140, top: 1082, width: 736, height: 342 }],
+    ["ui_item_card.webp", { left: 1000, top: 1098, width: 773, height: 309 }],
+    ["ui_divider.webp", { left: 1854, top: 1117, width: 730, height: 103 }],
+    ["ui_divider_brass.webp", { left: 1854, top: 1290, width: 730, height: 83 }],
+  ],
+  "input/ui_redesign/ui_controls_sheet.jpeg": [
+    ["ui_btn_normal.webp", { left: 107, top: 167, width: 547, height: 191 }],
+    ["ui_btn_hover.webp", { left: 749, top: 167, width: 548, height: 191 }],
+    ["ui_btn_pressed.webp", { left: 1391, top: 166, width: 548, height: 192 }],
+    ["ui_btn_disabled.webp", { left: 2034, top: 167, width: 547, height: 191 }],
+    ["ui_btn_stamp_gold.webp", { left: 492, top: 503, width: 481, height: 216 }],
+    ["ui_btn_stamp_neutral.webp", { left: 1103, top: 503, width: 482, height: 216 }],
+    ["ui_btn_stamp_danger.webp", { left: 1714, top: 503, width: 482, height: 216 }],
+    ["ui_tab_idle.webp", { left: 335, top: 818, width: 314, height: 329 }],
+    ["ui_tab_active.webp", { left: 760, top: 782, width: 312, height: 365 }],
+    ["ui_medallion_bronze.webp", { left: 1185, top: 818, width: 318, height: 318 }],
+    ["ui_medallion_gold.webp", { left: 1609, top: 817, width: 319, height: 319 }],
+    ["ui_medallion_close.webp", { left: 2034, top: 817, width: 318, height: 319 }],
+    ["ui_toggle_off.webp", { left: 268, top: 1236, width: 394, height: 179 }],
+    ["ui_toggle_on.webp", { left: 754, top: 1236, width: 394, height: 179 }],
+    ["ui_slider_track.webp", { left: 1246, top: 1230, width: 986, height: 190 }],
+    ["ui_slider_thumb.webp", { left: 2292, top: 1247, width: 133, height: 158 }],
+  ],
+  "input/ui_redesign/ui_accents_sheet.jpeg": [
+    ["ui_socket_empty.webp", { left: 750, top: 101, width: 335, height: 333 }],
+    ["ui_socket_filled.webp", { left: 1177, top: 101, width: 334, height: 334 }],
+    ["ui_socket_locked.webp", { left: 1604, top: 101, width: 334, height: 334 }],
+    ["ui_frame_common.webp", { left: 455, top: 512, width: 281, height: 280 }],
+    ["ui_frame_gilded.webp", { left: 828, top: 511, width: 284, height: 283 }],
+    ["ui_frame_royal.webp", { left: 1204, top: 513, width: 279, height: 278 }],
+    ["ui_frame_mythic.webp", { left: 1543, top: 476, width: 349, height: 351 }],
+    ["ui_frame_cursed.webp", { left: 1950, top: 511, width: 284, height: 282 }],
+    ["ui_seal_gold.webp", { left: 205, top: 870, width: 298, height: 299 }],
+    ["ui_seal_crimson.webp", { left: 583, top: 870, width: 297, height: 299 }],
+    ["ui_seal_violet.webp", { left: 958, top: 870, width: 300, height: 299 }],
+    ["ui_banner_swift.webp", { left: 1364, top: 866, width: 1122, height: 285 }],
+    ["ui_pill_wide.webp", { left: 158, top: 1242, width: 539, height: 171 }],
+    ["ui_pill_med.webp", { left: 776, top: 1259, width: 367, height: 137 }],
+    ["ui_bezel_square.webp", { left: 1228, top: 1244, width: 169, height: 167 }],
+    ["ui_pip_empty.webp", { left: 1485, top: 1293, width: 163, height: 69 }],
+    ["ui_pip_filled.webp", { left: 1674, top: 1293, width: 164, height: 69 }],
+    ["ui_pip_max.webp", { left: 1864, top: 1257, width: 167, height: 141 }],
+    ["ui_keycap_square.webp", { left: 2122, top: 1246, width: 163, height: 162 }],
+    ["ui_keycap_round.webp", { left: 2357, top: 1241, width: 172, height: 172 }],
+  ],
+};
+
+async function packNewUiSheets() {
+  const rows = [];
+  for (const [srcRel, slices] of Object.entries(UI_SHEET_SLICES)) {
+    const srcPath = path.join(ROOT, srcRel);
+    if (!fs.existsSync(srcPath)) {
+      console.warn(`[packNewUiSheets] missing ${srcRel} — skipping`);
+      continue;
+    }
+    const { data, info } = await sharp(srcPath)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const w = info.width;
+
+    // Global chroma-key + edge despill (same math as extractGreenScreenProp)
+    const total = info.width * info.height;
+    const cleared = new Uint8Array(total);
+    for (let idx = 0; idx < total; idx++) {
+      const o = idx * 4;
+      const r = data[o];
+      const g = data[o + 1];
+      const b = data[o + 2];
+      if (g > 140 && g - Math.max(r, b) > 70) {
+        data[o + 3] = 0;
+        cleared[idx] = 1;
+      }
+    }
+    for (let y = 1; y < info.height - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = y * w + x;
+        if (cleared[idx]) continue;
+        if (
+          cleared[idx - 1] ||
+          cleared[idx + 1] ||
+          cleared[idx - w] ||
+          cleared[idx + w]
+        ) {
+          const o = idx * 4;
+          const r = data[o];
+          const g = data[o + 1];
+          const b = data[o + 2];
+          const maxRB = Math.max(r, b);
+          const excess = g - maxRB;
+          if (excess > 18) {
+            data[o + 1] = Math.min(g, maxRB + 8);
+            if (excess > 35 && g > 110) {
+              const factor = Math.max(0.2, 1 - (excess - 35) / 55);
+              data[o + 3] = Math.round(data[o + 3] * factor);
+            }
+          }
+        }
+      }
+    }
+
+    const PAD = 4;
+    for (const [outName, rect] of slices) {
+      const left = Math.max(0, rect.left - PAD);
+      const top = Math.max(0, rect.top - PAD);
+      const right = Math.min(info.width, rect.left + rect.width + PAD);
+      const bottom = Math.min(info.height, rect.top + rect.height + PAD);
+      // Rectangular crops are NOT contiguous in a flat raster (each source row
+      // is w px wide), so copy row-by-row into a tight buffer.
+      const sliceW = right - left;
+      const sliceH = bottom - top;
+      const sliceBuf = Buffer.alloc(sliceW * sliceH * 4);
+      for (let y = top; y < bottom; y++) {
+        data.copy(sliceBuf, (y - top) * sliceW * 4, (y * w + left) * 4, (y * w + right) * 4);
+      }
+      const outPath = path.join(OUT_UI, outName);
+      const trimmed = await sharp(sliceBuf, {
+        raw: { width: right - left, height: bottom - top, channels: 4 },
+      })
+        .trim({ threshold: 12 })
+        .webp({ quality: 90, alphaQuality: 95, effort: 5 })
+        .toFile(outPath);
+      rows.push({
+        name: outName,
+        dims: `${trimmed.width}x${trimmed.height}`,
+        kb: Math.round(fs.statSync(outPath).size / 1024),
+      });
+    }
+  }
+  if (rows.length > 0) console.table(rows);
+  console.log(`Sliced ${rows.length} UI assets -> public/assets/ui/`);
+}
+
 function bboxEdgeDistance(a, b) {
   const dx = a.maxX < b.minX ? b.minX - a.maxX : b.maxX < a.minX ? a.minX - b.maxX : 0;
   const dy = a.maxY < b.minY ? b.minY - a.maxY : b.maxY < a.minY ? a.minY - b.maxY : 0;
@@ -3064,7 +3206,40 @@ async function main() {
     process.argv.includes("--only-relicsheets") || process.argv.includes("--relicsheets");
   const onlySpeedPlatform =
     process.argv.includes("--only-speedplatform") || process.argv.includes("--speedplatform");
+  const onlyNewUi = process.argv.includes("--only-newui") || process.argv.includes("--newui");
+  const onlyHubBuildings =
+    process.argv.includes("--only-hubbuildings") || process.argv.includes("--hubbuildings");
   const outputs = [];
+
+  if (onlyNewUi) {
+    console.log("Slicing new parchment UI sheets (green-screen keyed webp)...");
+    await packNewUiSheets();
+    return;
+  }
+
+  if (onlyHubBuildings) {
+    console.log("Packing redesigned Surface Hub buildings (compound + pyramid)...");
+    const hubBuildings = [
+      ["input/ui_redesign/compound.jpeg", "compound.webp", 1200, 600],
+      ["input/ui_redesign/pyrimid.jpeg", "pyramid.webp", 1100, 720],
+    ];
+    for (const [src, outName, maxW, maxH] of hubBuildings) {
+      if (!fs.existsSync(path.join(ROOT, src))) {
+        console.warn(`missing ${src} — skipping`);
+        continue;
+      }
+      const res = await extractGreenScreenProp(src, outName, maxW, maxH);
+      outputs.push({
+        rel: `public/assets/sprites/${outName}`,
+        info: `${res.width}x${res.height}`,
+        bytes: res.bytes,
+      });
+    }
+    console.table(
+      outputs.map((o) => ({ file: o.rel, dims: o.info, kb: Math.round(o.bytes / 1024) })),
+    );
+    return;
+  }
 
   if (onlySpeedPlatform) {
     console.log("Packing speed_platform sprite sheet (green-screen keyed webp)...");
@@ -3925,9 +4100,12 @@ async function main() {
   }
 
   console.log("Packing Surface Hub building sprites...");
+    // Compound + pyramid were re-rolled 2026-12-22 (input/ui_redesign/); the
+    // compound art now bakes in all three service bays (Cleaner / Identifier /
+    // Enchanter) so no separate desk props are drawn over it.
     const buildingProps = [
-      ["sliced vireo output/Sprites/props/town/compound.jpeg", "compound.webp", 1600, 420],
-      ["sliced vireo output/Sprites/props/town/pyramid.jpeg", "pyramid.webp", 1100, 720],
+      ["input/ui_redesign/compound.jpeg", "compound.webp", 1200, 600],
+      ["input/ui_redesign/pyrimid.jpeg", "pyramid.webp", 1100, 720],
       ["sliced vireo output/Sprites/props/town/market.jpeg", "market.webp", 1100, 480],
     ];
     for (const [src, outName, maxW, maxH] of buildingProps) {

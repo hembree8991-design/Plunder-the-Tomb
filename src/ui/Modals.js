@@ -10,6 +10,23 @@ const ASSET_BASE = RAW_BASE.endsWith("/") ? RAW_BASE : `${RAW_BASE}/`;
 const uiUrl = (file) => `${ASSET_BASE}assets/ui/${file}`;
 const texUrl = (file) => `${ASSET_BASE}assets/textures/${file}`;
 
+// Field-Journal UI kit: expose packed webp assets to CSS as custom properties
+// (style.css can't resolve public/ paths safely on GitHub Pages subpaths).
+if (typeof document !== "undefined") {
+  const rootStyle = document.documentElement.style;
+  const cssVars = {
+    "--ui-console-frame": "ui_console_frame.webp",
+    "--ui-scroll-panel": "ui_scroll_panel.webp",
+    "--ui-pill-wide": "ui_pill_wide.webp",
+    "--ui-pill-med": "ui_pill_med.webp",
+    "--ui-pip-filled": "ui_pip_filled.webp",
+    "--ui-pip-empty": "ui_pip_empty.webp",
+  };
+  for (const [cssVar, file] of Object.entries(cssVars)) {
+    rootStyle.setProperty(cssVar, `url("${uiUrl(file)}")`);
+  }
+}
+
 function rarityLabel(rarity) {
   if (rarity === "cursed") return "☠ FORBIDDEN";
   if (rarity === "mythic") return "✦ MYTHIC";
@@ -301,20 +318,29 @@ function scrollBtnHtml({ id, img, label = null, focusKey = null, extraClass = ""
   const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
   const labelHtml = label ? `<span class="scroll-btn-label">${label}</span>` : "";
   const aria = escapeAttr(label || id || "button");
+  // Field-Journal stamp kit: gold = primary action, danger = destructive,
+  // everything else uses the parchment plate button.
+  const variant = img.includes("stamp_gold")
+    ? "btn-variant-gold"
+    : img.includes("stamp_danger")
+      ? "btn-variant-danger"
+      : "btn-variant-plate";
   return `
-    <button class="scroll-btn ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" aria-label="${aria}">
+    <button class="scroll-btn ${variant} ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" aria-label="${aria}">
       <img src="${uiUrl(img)}" alt="" draggable="false" />
       ${labelHtml}
     </button>
   `;
 }
 
-function iconBtnHtml({ id, img, title, focusKey = null, muted = false, extraClass = "" }) {
+function iconBtnHtml({ id, img, title, focusKey = null, muted = false, glyph = "", extraClass = "" }) {
   const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
   const mutedTag = muted ? `<span class="icon-btn-strike" aria-hidden="true"></span>` : "";
+  const glyphHtml = glyph ? `<span class="icon-btn-glyph" aria-hidden="true">${glyph}</span>` : "";
   return `
     <button class="icon-btn ${muted ? "is-muted" : ""} ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">
       <img src="${uiUrl(img)}" alt="" draggable="false" />
+      ${glyphHtml}
       ${mutedTag}
     </button>
   `;
@@ -1014,19 +1040,20 @@ export class Modals {
     const footer = `
       ${scrollBtnHtml({
         id: "relic-lab-export-json-btn",
-        img: "btn_scroll_blank.webp",
+        img: "ui_btn_normal.webp",
         label: "EXPORT JSON",
         focusKey: "lab-export-json",
       })}
       ${scrollBtnHtml({
         id: "relic-lab-export-md-btn",
-        img: "btn_scroll_blank.webp",
+        img: "ui_btn_normal.webp",
         label: "EXPORT MARKDOWN",
         focusKey: "lab-export-md",
       })}
       ${scrollBtnHtml({
         id: "relic-lab-back-btn",
-        img: "btn_exit.webp",
+        img: "ui_btn_normal.webp",
+        label: "BACK",
         focusKey: "lab-back",
       })}
     `;
@@ -1286,7 +1313,8 @@ export class Modals {
     const continueBtn = this._titleHasSession
       ? scrollBtnHtml({
           id: "title-continue-btn",
-          img: "btn_continue.webp",
+          img: "ui_btn_stamp_gold.webp",
+          label: "CONTINUE EXPEDITION",
           focusKey: "title-continue",
         })
       : "";
@@ -1307,29 +1335,32 @@ export class Modals {
             ${continueBtn}
             ${scrollBtnHtml({
               id: "title-start-btn",
-              img: "btn_start.webp",
+              img: "ui_btn_stamp_gold.webp",
+              label: "NEW EXPEDITION",
               focusKey: "title-start",
             })}
             ${scrollBtnHtml({
               id: "title-compendium-btn",
-              img: "btn_scroll_blank.webp",
+              img: "ui_btn_normal.webp",
               label: "COMPENDIUM",
               focusKey: "title-compendium",
             })}
             ${scrollBtnHtml({
               id: "title-relic-lab-btn",
-              img: "btn_scroll_blank.webp",
+              img: "ui_btn_normal.webp",
               label: "RELIC LAB",
               focusKey: "title-relic-lab",
             })}
             ${scrollBtnHtml({
               id: "title-options-btn",
-              img: "btn_options.webp",
+              img: "ui_btn_normal.webp",
+              label: "OPTIONS",
               focusKey: "title-options",
             })}
             ${scrollBtnHtml({
               id: "title-credits-btn",
-              img: "btn_credits.webp",
+              img: "ui_btn_normal.webp",
+              label: "CREDITS",
               focusKey: "title-credits",
             })}
           </div>
@@ -1337,21 +1368,24 @@ export class Modals {
           <div class="title-icon-row">
             ${iconBtnHtml({
               id: "title-sound-btn",
-              img: "icon_sound.webp",
+              img: "ui_medallion_bronze.webp",
+              glyph: "🔊",
               title: settings.muted ? "Unmute SFX" : "Mute SFX",
               focusKey: "title-sound",
               muted: Boolean(settings.muted),
             })}
             ${iconBtnHtml({
               id: "title-music-btn",
-              img: "icon_music.webp",
+              img: "ui_medallion_bronze.webp",
+              glyph: "🎵",
               title: settings.musicMuted ? "Unmute Music" : "Mute Music",
               focusKey: "title-music",
               muted: Boolean(settings.musicMuted),
             })}
             ${iconBtnHtml({
               id: "title-help-btn",
-              img: "icon_help.webp",
+              img: "ui_medallion_gold.webp",
+              glyph: "❓",
               title: "Controls & Field Manual",
               focusKey: "title-help",
             })}
@@ -1499,7 +1533,9 @@ export class Modals {
       body,
       `${iconBtnHtml({
         id: "opt-back-btn",
-        img: "icon_back.webp",
+        img: "ui_medallion_close.webp",
+        glyph: "←",
+        extraClass: "icon-btn-back",
         title: "Back",
         focusKey: "opt-back",
       })}`,
@@ -1625,7 +1661,9 @@ export class Modals {
       body,
       `${iconBtnHtml({
         id: "credits-back-btn",
-        img: "icon_back.webp",
+        img: "ui_medallion_close.webp",
+        glyph: "←",
+        extraClass: "icon-btn-back",
         title: "Back to Title",
         focusKey: "credits-back",
       })}`,
@@ -1690,7 +1728,9 @@ export class Modals {
       `${tabsHtml}${tabBody}`,
       `${iconBtnHtml({
         id: "comp-back-btn",
-        img: "icon_back.webp",
+        img: "ui_medallion_close.webp",
+        glyph: "←",
+        extraClass: "icon-btn-back",
         title: "Back",
         focusKey: "comp-back",
       })}<button class="btn" id="modal-close-btn" type="button">Close [Esc / B]</button>`,
@@ -1949,13 +1989,13 @@ export class Modals {
         ? `
           ${scrollBtnHtml({
             id: "menu-restart-dive-btn",
-            img: "btn_scroll_blank.webp",
+            img: "ui_btn_normal.webp",
             label: "RESTART DIVE",
             focusKey: "menu-restart",
           })}
           ${scrollBtnHtml({
             id: "menu-abandon-btn",
-            img: this._confirmAction === "abandon" ? "btn_scroll_dark.webp" : "btn_scroll_blank.webp",
+            img: this._confirmAction === "abandon" ? "ui_btn_stamp_danger.webp" : "ui_btn_normal.webp",
             label: this._confirmAction === "abandon" ? "CONFIRM ABANDON?" : "ABANDON RUN",
             focusKey: "menu-abandon",
             extraClass: this._confirmAction === "abandon" ? "scroll-btn-danger" : "",
@@ -1967,51 +2007,57 @@ export class Modals {
       <div class="pause-scroll-stack">
         ${scrollBtnHtml({
           id: "menu-resume-btn",
-          img: "btn_continue.webp",
+          img: "ui_btn_stamp_gold.webp",
+          label: "RESUME",
           focusKey: "menu-resume",
         })}
         ${scrollBtnHtml({
           id: "menu-compendium-btn",
-          img: "btn_scroll_blank.webp",
+          img: "ui_btn_normal.webp",
           label: "COMPENDIUM",
           focusKey: "menu-compendium",
         })}
         ${scrollBtnHtml({
           id: "menu-relic-lab-btn",
-          img: "btn_scroll_blank.webp",
+          img: "ui_btn_normal.webp",
           label: "RELIC LAB",
           focusKey: "menu-relic-lab",
         })}
         ${scrollBtnHtml({
           id: "menu-options-btn",
-          img: "btn_options.webp",
+          img: "ui_btn_normal.webp",
+          label: "OPTIONS",
           focusKey: "menu-options",
         })}
         ${tombScrollBtns}
         ${scrollBtnHtml({
           id: "menu-exit-btn",
-          img: "btn_exit.webp",
+          img: "ui_btn_stamp_danger.webp",
+          label: "MAIN MENU",
           focusKey: "menu-exit",
         })}
       </div>
       <div class="pause-icon-row">
         ${iconBtnHtml({
           id: "menu-sound-btn",
-          img: "icon_sound.webp",
+          img: "ui_medallion_bronze.webp",
+          glyph: "🔊",
           title: settings.muted ? "Unmute SFX" : "Mute SFX",
           focusKey: "menu-sound",
           muted: Boolean(settings.muted),
         })}
         ${iconBtnHtml({
           id: "menu-music-btn",
-          img: "icon_music.webp",
+          img: "ui_medallion_bronze.webp",
+          glyph: "🎵",
           title: settings.musicMuted ? "Unmute Music" : "Mute Music",
           focusKey: "menu-music",
           muted: Boolean(settings.musicMuted),
         })}
         ${iconBtnHtml({
           id: "menu-help-btn",
-          img: "icon_help.webp",
+          img: "ui_medallion_gold.webp",
+          glyph: "❓",
           title: "Controls & Field Manual",
           focusKey: "menu-help",
         })}
@@ -3299,7 +3345,9 @@ export class Modals {
       backFromTitle || this._openedFromMenu
         ? iconBtnHtml({
             id: "help-back-btn",
-            img: "icon_back.webp",
+            img: "ui_medallion_close.webp",
+            glyph: "←",
+            extraClass: "icon-btn-back",
             title: "Back",
             focusKey: "help-back",
           })

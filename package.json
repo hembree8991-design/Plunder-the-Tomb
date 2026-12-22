@@ -10,6 +10,8 @@
     "pack-assets": "node scripts/pack-assets.mjs",
     "pack-stage5": "node scripts/pack-assets.mjs --only-stage5",
     "pack-relic-art": "node scripts/pack-assets.mjs --only-relicsheets",
+    "pack-newui": "node scripts/pack-assets.mjs --only-newui",
+    "pack-hub-buildings": "node scripts/pack-assets.mjs --only-hubbuildings",
     "audit:relics": "node scripts/audit-relics.mjs",
     "test:relics": "node scripts/test-relics.mjs"
   },
