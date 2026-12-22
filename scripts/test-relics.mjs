@@ -1,6 +1,7 @@
-// Node unit tests for the Batch-1 relic plumbing:
+// Node unit tests for the Batch-1 + Batch-2 relic plumbing:
 //   src/systems/StatusEffects.js, src/systems/RelicHooks.js,
-//   src/systems/DiveTimer.js, src/systems/PlayerStats.js
+//   src/systems/DiveTimer.js, src/systems/PlayerStats.js,
+//   src/systems/Economy.js, src/systems/Inventory.js (shop hooks)
 // Run: node scripts/test-relics.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,9 @@ import {
   applyExposed,
   applyScorch,
   applyDamp,
+  applyBleed,
+  applyShockStack,
+  getShockStacks,
   clearPrimers,
   getBrittleAmp,
   hasVenom,
@@ -49,8 +53,13 @@ import {
   tryJamTrigger,
   TRAP_JAM_REACH_PX,
   TRAP_JAM_SINK_PX,
+  isEnemyCCd,
+  addKickbackMomentum,
+  perfectReloadSecondsSinceShot,
+  bargainDiscount,
 } from "../src/systems/RelicHooks.js";
 import { DiveTimer } from "../src/systems/DiveTimer.js";
+import { Economy } from "../src/systems/Economy.js";
 import { GrappleHook } from "../src/entities/GrappleHook.js";
 import {
   PlayerStats,
@@ -455,9 +464,9 @@ test("every Batch-1 effect key is registered in IMPLEMENTED_EFFECT_KEYS", () => 
   }
 });
 
-test("Batch-2 roster is structurally valid (art refs, rarities, no id clashes)", () => {
-  // Batch-2 effects are drafted data only until the Batch-2 hook session, so
-  // effect keys are deliberately NOT checked against IMPLEMENTED_EFFECT_KEYS here.
+test("Batch-2 roster is structurally valid (art refs, rarities, keys, no id clashes)", () => {
+  // The Batch-2 hook session landed 2026-12-22, so effect keys are now checked
+  // against IMPLEMENTED_EFFECT_KEYS just like Batch 1.
   const b2 = JSON.parse(readFileSync(new URL("../src/data/relics_batch2.json", import.meta.url), "utf8"));
   const b1 = JSON.parse(readFileSync(new URL("../src/data/relics_batch1.json", import.meta.url), "utf8"));
   const manifest = JSON.parse(readFileSync(new URL("../src/data/relic_sheets_manifest.json", import.meta.url), "utf8"));
@@ -473,6 +482,9 @@ test("Batch-2 roster is structurally valid (art refs, rarities, no id clashes)",
     seen.add(r.id);
     assert.ok(rarities.has(r.rarity), `${r.id}: bad rarity ${r.rarity}`);
     assert.ok(bounds.has(r.boundItem), `${r.id}: bad boundItem ${r.boundItem}`);
+    for (const key of Object.keys(r.effect || {})) {
+      assert.ok(IMPLEMENTED_EFFECT_KEYS.has(key), `${r.id}: ${key} missing from IMPLEMENTED_EFFECT_KEYS`);
+    }
     const iconSheet = manifest.sheets[r.icon?.sheet];
     assert.ok(iconSheet && iconSheet.kind === "icon", `${r.id}: bad icon sheet ${r.icon?.sheet}`);
     assert.ok(r.icon.cell >= 0 && r.icon.cell < iconSheet.cols * iconSheet.rows, `${r.id}: icon cell out of range`);
@@ -624,6 +636,139 @@ test("shop stock includes Batch-2 and can sell one", () => {
   const res = inv.buyShopRelic(def2.id, { spend: () => true });
   assert.ok(res.ok, "Batch-2 relic must be purchasable");
   assert.equal(inv.revealedVault.at(-1).defId, def2.id);
+});
+
+// ==================== Batch-2 hook behavior tests (2026-12-22) ====================
+// The Batch-2 combat/economy hooks landed alongside these tests. They lock in
+// the pure-logic halves (StatusEffects DoTs, computeEnemyHit amps, helper
+// math, shop discounts) so future refactors can't silently unwind the wiring.
+
+test("Batch-2: bleed ticks DoT to total then expires", () => {
+  const enemy = makeEnemy();
+  applyBleed(enemy, 2.0, 2); // 2 damage over 2s (0.5s tick)
+  let dmg = 0;
+  for (let i = 0; i < 45; i++) {
+    const before = enemy.hp;
+    tickStatuses(enemy, 0.05);
+    dmg += before - enemy.hp;
+  }
+  assert.ok(Math.abs(dmg - 2.0) < 0.1, `bleed total ${dmg}`);
+  assert.equal(enemy.statuses.bleed, null);
+});
+
+test("Batch-2: shock stacks cap, expire, and amp scepter hits per stack", () => {
+  const enemy = makeEnemy();
+  const opts = { duration: 4, maxStacks: 3 };
+  assert.equal(applyShockStack(enemy, opts).stacks, 1);
+  applyShockStack(enemy, opts);
+  applyShockStack(enemy, opts);
+  assert.equal(getShockStacks(enemy), 3);
+  applyShockStack(enemy, opts); // over cap — stays at 3
+  assert.equal(getShockStacks(enemy), 3);
+  tickStatuses(enemy, 4.1);
+  assert.equal(enemy.statuses.shock, null);
+
+  // Amber-Coil Cartridge: +10% scepter damage per Shock stack, shotgun unaffected.
+  const coil = statsWith(["amber_coil_cartridge", { shockScepterAmpPct: 0.1 }]);
+  applyShockStack(enemy, opts); // 1 stack
+  assert.ok(
+    Math.abs(computeEnemyHit({ base: 1, target: enemy, stats: coil, source: "scepter" }) - 1.1) < 1e-9,
+  );
+  assert.equal(computeEnemyHit({ base: 1, target: enemy, stats: coil, source: "shotgun" }), 1);
+});
+
+test("computeEnemyHit: Batch-2 amps (abyss lens, silt plug, tether vault, pylon/greed retarget)", () => {
+  // Abyss-Lens Scepter: +45% scepter damage, other sources untouched.
+  const lens = statsWith(["abyss_lens_scepter", { abyssScepterAmpPct: 0.45, diveEscalationPct: 0.1 }]);
+  assert.ok(
+    Math.abs(computeEnemyHit({ base: 1, target: makeEnemy(), stats: lens, source: "scepter" }) - 1.45) < 1e-9,
+  );
+  assert.equal(computeEnemyHit({ base: 1, target: makeEnemy(), stats: lens, source: "pistol" }), 1);
+
+  // Silt-Plug Barrel: +15% shotgun damage only against CC'd enemies.
+  const plug = statsWith(["silt_plug_barrel", { ccSynergyShotgunAmpPct: 0.15 }]);
+  assert.equal(computeEnemyHit({ base: 1, target: makeEnemy(), stats: plug, source: "shotgun" }), 1);
+  const cc = makeEnemy({ slowTimer: 1 });
+  assert.ok(
+    Math.abs(computeEnemyHit({ base: 1, target: cc, stats: plug, source: "shotgun" }) - 1.15) < 1e-9,
+  );
+
+  // Tether-Vault Stock: +30% shotgun damage only against tethered enemies.
+  const vault = statsWith(["tether_vault_stock", { tetherShotgunAmpPct: 0.3 }]);
+  const tethered = makeEnemy({ tetheredTimer: 0.2 });
+  assert.ok(
+    Math.abs(computeEnemyHit({ base: 1, target: tethered, stats: vault, source: "shotgun" }) - 1.3) < 1e-9,
+  );
+  assert.equal(computeEnemyHit({ base: 1, target: makeEnemy(), stats: vault, source: "shotgun" }), 1);
+
+  // Pylon-Breaker & Greed-Edged were retargeted to elites (the tomb's
+  // "shield-bearers" / "Gold-carrying" enemies — no shield/gold-carrier system exists).
+  const picks = statsWith(
+    ["pylon_breaker_pick", { pylonShieldAmpPct: 0.75 }],
+    ["greed_edged_pick", { goldCarrierPickAmpPct: 0.8, greedBonusGold: 5 }],
+  );
+  const elite = makeEnemy({ isElite: true });
+  const plain = makeEnemy();
+  const expectedElite = 1 * 1.75 * 1.8;
+  assert.ok(
+    Math.abs(computeEnemyHit({ base: 1, target: elite, stats: picks, source: "pickaxe" }) - expectedElite) < 1e-9,
+  );
+  assert.equal(computeEnemyHit({ base: 1, target: plain, stats: picks, source: "pickaxe" }), 1);
+});
+
+test("Batch-2 helpers: isEnemyCCd, addKickbackMomentum, perfectReloadSecondsSinceShot, bargainDiscount", () => {
+  assert.equal(isEnemyCCd(makeEnemy()), false);
+  assert.equal(isEnemyCCd(null), false);
+  assert.equal(isEnemyCCd({ slowTimer: 0.5 }), true);
+  assert.equal(isEnemyCCd({ stunTimer: 0.5 }), true);
+  assert.equal(isEnemyCCd({ tetheredTimer: 0.2 }), true);
+
+  const kick = { kickbackMomentumPerShot: 0.08, kickbackMomentumCap: 0.24 };
+  assert.equal(addKickbackMomentum(0, kick), 0.08);
+  assert.equal(addKickbackMomentum(0.08, kick), 0.16);
+  assert.equal(addKickbackMomentum(0.16, kick), 0.24);
+  assert.equal(addKickbackMomentum(0.24, kick), 0.24, "kickback momentum caps");
+  assert.equal(addKickbackMomentum(0.5, null), 0.5);
+
+  assert.equal(perfectReloadSecondsSinceShot(0.2, { perfectWindow: 0.3 }), true);
+  assert.equal(perfectReloadSecondsSinceShot(0.4, { perfectWindow: 0.3 }), false);
+  assert.equal(perfectReloadSecondsSinceShot(0.1, null), false);
+
+  const bargain = { bargainPerSpend: 0.02, bargainCap: 0.1 };
+  assert.equal(bargainDiscount(0, bargain), 0);
+  assert.ok(Math.abs(bargainDiscount(25, bargain) - 0.04) < 1e-9, "2 steps of 10g");
+  assert.equal(bargainDiscount(100, bargain), 0.1, "cap at 10%");
+  assert.equal(bargainDiscount(500, bargain), 0.1);
+  assert.equal(bargainDiscount(50, null), 0);
+});
+
+test("chain_zip_reel reel speed folds into the grappleSpeed aggregation", () => {
+  assert.equal(statsWith().grappleSpeed, 780);
+  const reel = statsWith(["chain_zip_reel", { reelSpeedPct: 0.5, swingPullInPct: 0.25 }]);
+  assert.equal(reel.grappleSpeed, Math.round(780 * 1.5));
+});
+
+test("Batch-2 shop economy: haggle counter, discount math, shopBought flag", () => {
+  const eco = new Economy(100);
+  eco.spend(30);
+  assert.equal(eco.gold, 70);
+  assert.equal(eco.bargainGoldSpent, 30, "spending feeds the haggle counter");
+  eco.earn(50);
+  assert.equal(eco.bargainGoldSpent, 30, "earning gold does not touch haggle progress");
+
+  const inv = makeTestInventory();
+  const def = inv.getShopRelicDefs()[0];
+  const base = inv.getShopRelicCost(def);
+  const discounted = inv.getShopRelicCost(def, 0.1);
+  assert.ok(discounted < base, "10% discount must lower the price");
+  assert.ok(discounted >= 5, "price floor holds");
+  // Discounts clamp at 50% — deeper ratios behave identically.
+  assert.equal(inv.getShopRelicCost(def, 0.9), inv.getShopRelicCost(def, 0.5));
+
+  const richEco = new Economy(100000);
+  const res = inv.buyShopRelic(def.id, richEco, 0.1);
+  assert.ok(res.ok, "discounted purchase succeeds");
+  assert.equal(res.relic.shopBought, true, "shop-bought relics skip the cleaning station");
 });
 
 console.log(`relic tests: ${passed} passed, ${failed} failed`);

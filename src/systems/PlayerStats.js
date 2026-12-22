@@ -153,6 +153,140 @@ export const IMPLEMENTED_EFFECT_KEYS = new Set([
   "showroomYieldPct",
   "pickupRadiusPct",
   "cursedSellBonusPct",
+  // ==================== Batch-2 (hooks live in Game.js/Player.js/Modals.js;
+  // shared procs in RelicHooks.js / StatusEffects.js) ====================
+  // Flechette-Reed Shell (shotgun barb bleed DoT)
+  "barbEveryShots",
+  "barbBleedPct",
+  "barbDuration",
+  // Pendulum-Weight Cylinder (4th pistol shot swings)
+  "swingEveryShots",
+  "swingDamageMult",
+  "swingKnockbackPct",
+  // Prism-Split Scepter (4th cast splits beam)
+  "splitEveryCasts",
+  "splitBeamDamagePct",
+  // Vacuum-Bore Barrel (shotgun vacuum scrap + drag light enemies)
+  "suctionRadius",
+  "vacuumScrap",
+  // Gyro-Stabilized Slide (pistol recoil recovery + tighter move spread)
+  "recoilRecoveryPct",
+  "moveSpreadReductionPct",
+  // Echo-Bell Finial (scepter-hit bell wave)
+  "bellWaveRadius",
+  "bellWaveDamagePct",
+  "bellWaveStagger",
+  // Amber-Coil Cartridge (shotgun static/shock stacks)
+  "shockStacksPerHit",
+  "shockMaxStacks",
+  "shockScepterAmpPct",
+  // Lead-Dust Tip (heavy pistol rounds)
+  "heavyRoundDamagePct",
+  "heavyRoundFireRatePct",
+  // Copper-Wire Head (3rd pick swing static discharge)
+  "staticEverySwings",
+  "staticChainTargets",
+  "staticChainDamagePct",
+  // Gravity-Silt Flare (silt cloud slow + no-leap)
+  "siltSlowPct",
+  "siltDuration",
+  "siltBlocksLeap",
+  // Storm-Spool Grapple (latch zap + stun)
+  "spoolZapDamagePct",
+  "spoolZapStun",
+  // Salt-Crust Greaves (great-fall salt ring)
+  "saltRingDamagePct",
+  "saltRingRadius",
+  "saltExposedAmpPct",
+  // Viper-Silk Vest (venom on attacker)
+  "venomOnHitTakenStacks",
+  // silt_scepter_lens (scepter silt wake slow)
+  "siltWakeSlowPct",
+  "siltWakeDuration",
+  // Laser-Prism Finial (focused first hit + crit refraction)
+  "focusFirstHitAmpPct",
+  "refractBeamDamagePct",
+  // Vent-Rider Soles (air control + glide)
+  "airControlPct",
+  "glideFallSlowPct",
+  // Pylon-Breaker Pick (shield amp + strip)
+  "pylonShieldAmpPct",
+  "pylonShieldStrip",
+  // Arrow-Catcher Vest (negate first projectile per room)
+  "projectileCatchPerRoom",
+  // Pendulum-Pin Slide (perfect-window reload bonus rounds)
+  "perfectReloadBonusRounds",
+  "perfectWindow",
+  // Silt-Plug Barrel (shotgun amp vs CC'd enemies)
+  "ccSynergyShotgunAmpPct",
+  // Decoy-Anchor Hook (latch drops scarab decoy)
+  "hookDecoyDuration",
+  // Weighted-Switch Flare (heavy flare knockdown)
+  "flareKnockdownRadius",
+  "flareKnockdownDuration",
+  // Slide-Loader Greaves (sprint reload speed)
+  "sprintReloadSpeedPct",
+  // Kickback-Slide Pistol (per-shot momentum stacks)
+  "kickbackMomentumPerShot",
+  "kickbackMomentumCap",
+  // Tether-Vault Stock (shotgun amp + yank vs tethered)
+  "tetherShotgunAmpPct",
+  "tetherShotgunYank",
+  // Draft-Chaser Flare (wind-trail burn)
+  "draftTrailBurnDuration",
+  // Chain-Zip Reel (reel + swing pull-in speed)
+  "reelSpeedPct",
+  "swingPullInPct",
+  // Pogo-Miner Pick (enemy-stomp bounce)
+  "pogoBounceDamagePct",
+  "pogoMomentum",
+  // Slipstream Harness (sprint wind-shield buff)
+  "slipstreamSpeedPct",
+  "slipstreamProjReductionPct",
+  "slipstreamDuration",
+  // Blink-Beam Finial (cast blink + slow sparkles)
+  "blinkTiles",
+  "blinkCooldown",
+  "blinkSparkSlowPct",
+  // Hair-Trigger Sawed-Off (trigger speed + first pellet amp)
+  "triggerSpeedPct",
+  "firstPelletAmpPct",
+  // Blood-Brass Cylinder (crit amp + kill HP drain)
+  "bloodCritAmpPct",
+  "bloodKillHpDrainPct",
+  // Abyss-Lens Scepter (scepter amp)
+  "abyssScepterAmpPct",
+  // Anchor-Weight Greaves (knockback immunity + fall amp)
+  "knockbackImmune",
+  "fallDamageAmpPct",
+  // Martyr's Plastron (low-HP reflect nova)
+  "martyrThresholdHpPct",
+  "martyrReflectPct",
+  // Vampiric-Hook Coil (tether leech heal)
+  "hookLeechHp",
+  "hookLeechInterval",
+  // Greed-Edged Pick (gold-carrier amp + bonus gold)
+  "goldCarrierPickAmpPct",
+  "greedBonusGold",
+  // Smuggler's Choke (bonus coin on shotgun kills)
+  "smugglerCoinChance",
+  "smugglerCoinGold",
+  // Broker's Slide (spend-tracked purchase bargain)
+  "bargainPerSpend",
+  "bargainCap",
+  // Alchemist's Finial (cleaned-relic appraisal bonus)
+  "cleanedAppraisePct",
+  // Appraiser's Chisel (fine-condition sale bonus)
+  "fineConditionSellPct",
+  // Merchant's Boots (shop price improvement; shopVisitTimePct is INERT —
+  // no shop-visit timer exists in the game, so the card text was trimmed to
+  // the shopPricePct half that Modals.js consumes for buy & sell prices)
+  "shopVisitTimePct",
+  "shopPricePct",
+  // Vault-Insurance Vest (one death save per run)
+  "deathSavePerRun",
+  // Auctioneer's Flare (scrap gold bonus while flare burns)
+  "auctionScrapGoldPct",
 ]);
 
 export class PlayerStats {
@@ -235,6 +369,10 @@ export class PlayerStats {
       if (fx.extraDiveSeconds) extraDiveSeconds += fx.extraDiveSeconds;
       if (fx.grappleRangePct) grappleRangePct += fx.grappleRangePct;
       if (fx.grappleSpeedPct) grappleSpeedPct += fx.grappleSpeedPct;
+      // Batch-2: Chain-Zip Reel — the golden winch's +50% reel speed folds
+      // into the same grapple-zip accumulator the upgrades use. (Its
+      // swingPullInPct half is consumed at the dive-zip site in Player.js.)
+      if (fx.reelSpeedPct) grappleSpeedPct += fx.reelSpeedPct;
       if (fx.trapSpeedPct) trapSpeedPct += fx.trapSpeedPct;
       if (fx.pendulumSpeedPct) pendulumSpeedPct += fx.pendulumSpeedPct;
       if (fx.flameDormantBonus) flameDormantBonus += fx.flameDormantBonus;

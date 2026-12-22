@@ -1,4 +1,4 @@
-// Enemy status effects for the Batch-1 relics.
+// Enemy status effects for the Batch-1 + Batch-2 relics.
 // Pure data + logic so it can be unit-tested in Node (see scripts/test-relics.mjs).
 //
 // Status container lives on each enemy as `enemy.statuses`:
@@ -9,11 +9,16 @@
 //   exposed: { time, amp }                                amplifies the NEXT hit only
 //   scorch:  number (seconds)                             primer marker (thermal shock)
 //   damp:    number (seconds)                             primer marker (thermal shock)
+//   bleed:   { time, tick, dps }                          Batch-2: Flechette-Reed Shell DoT
+//   shock:   { time, stacks, maxStacks }                  Batch-2: Amber-Coil Cartridge
+//     (shocked enemies take shockScepterAmpPct extra scepter damage per stack)
 
 export const BURN_DEFAULTS = { duration: 2.5, dps: 0.4, tick: 0.25 };
 export const SCAR_DEFAULTS = { duration: 1.5, tick: 0.25 };
 export const VENOM_DEFAULTS = { duration: 3, maxStacks: 3, dpsPerStack: 0.3, tick: 0.5 };
 export const BRITTLE_DEFAULTS = { duration: 4, maxStacks: 3, ampPerStack: 0.15 };
+export const BLEED_DEFAULTS = { duration: 2, tick: 0.5 };
+export const SHOCK_DEFAULTS = { duration: 4, maxStacks: 3 };
 
 export function statusOf(enemy) {
   if (!enemy.statuses) {
@@ -25,12 +30,16 @@ export function statusOf(enemy) {
       exposed: null,
       scorch: 0,
       damp: 0,
+      bleed: null,
+      shock: null,
     };
   }
   // Tolerate older/partial containers.
   if (enemy.statuses.scar === undefined) enemy.statuses.scar = null;
   if (enemy.statuses.scorch === undefined) enemy.statuses.scorch = 0;
   if (enemy.statuses.damp === undefined) enemy.statuses.damp = 0;
+  if (enemy.statuses.bleed === undefined) enemy.statuses.bleed = null;
+  if (enemy.statuses.shock === undefined) enemy.statuses.shock = null;
   return enemy.statuses;
 }
 
@@ -126,6 +135,44 @@ export function applyDamp(enemy, duration = 2.5) {
   st.damp = Math.max(st.damp || 0, duration);
 }
 
+/**
+ * Flechette-Reed Shell (Batch-2): wall barbs planted by shotgun blasts make
+ * the target bleed for `totalDamage` spread over `duration`.
+ */
+export function applyBleed(enemy, totalDamage, duration = BLEED_DEFAULTS.duration) {
+  if (!enemy || !(totalDamage > 0) || !(duration > 0)) return;
+  const st = statusOf(enemy);
+  st.bleed = {
+    time: duration,
+    tick: BLEED_DEFAULTS.tick,
+    dps: totalDamage / duration,
+  };
+}
+
+/**
+ * Amber-Coil Cartridge (Batch-2): induction static. Each shotgun hit adds one
+ * Shock stack (cap `maxStacks`, refreshed duration). Shocked enemies take
+ * extra Scepter damage per stack (see computeEnemyHit).
+ */
+export function applyShockStack(enemy, opts = {}) {
+  if (!enemy) return { stacks: 0 };
+  const duration = opts.duration ?? SHOCK_DEFAULTS.duration;
+  const maxStacks = opts.maxStacks ?? SHOCK_DEFAULTS.maxStacks;
+  const st = statusOf(enemy);
+  const cur = st.shock;
+  st.shock = {
+    time: Math.max(duration, cur?.time || 0),
+    stacks: Math.min(maxStacks, (cur?.stacks || 0) + 1),
+    maxStacks,
+  };
+  return { stacks: st.shock.stacks };
+}
+
+export function getShockStacks(enemy) {
+  const s = enemy?.statuses?.shock;
+  return s ? s.stacks : 0;
+}
+
 export function clearPrimers(enemy) {
   if (!enemy) return;
   const st = statusOf(enemy);
@@ -197,6 +244,7 @@ export function tickStatuses(enemy, dt) {
 
   tickDps("burn", BURN_DEFAULTS.tick, dt, enemy, out);
   if (enemy.alive) tickDps("scar", SCAR_DEFAULTS.tick, dt, enemy, out);
+  if (enemy.alive) tickDps("bleed", BLEED_DEFAULTS.tick, dt, enemy, out);
   if (enemy.alive) {
     tickDps("venom", VENOM_DEFAULTS.tick, dt, enemy, out, () => {
       out.diedFromVenom = true;
@@ -210,6 +258,10 @@ export function tickStatuses(enemy, dt) {
   if (st.exposed) {
     st.exposed.time -= dt;
     if (st.exposed.time <= 0) st.exposed = null;
+  }
+  if (st.shock) {
+    st.shock.time -= dt;
+    if (st.shock.time <= 0) st.shock = null;
   }
   if (st.scorch > 0) st.scorch = Math.max(0, st.scorch - dt);
   if (st.damp > 0) st.damp = Math.max(0, st.damp - dt);

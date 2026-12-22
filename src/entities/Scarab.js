@@ -928,7 +928,12 @@ export class Scarab {
     this.statuses = null;
     this.slowTimer = 0;
     this.slowPct = 0;
+    // Batch-2: Gravity-Silt Flare — silt-locked enemies cannot leap.
+    this.siltLockTimer = 0;
     this.yankAmpTimer = 0;
+    // Batch-2: tethered flag — refreshed by the Game-scene tether loop (see
+    // Game.js), read by Tether-Vault Stock / Silt-Plug Barrel CC synergy.
+    this.tetheredTimer = 0;
     this.steamIcd = 0;
     this.lastHitSource = null;
 
@@ -943,6 +948,12 @@ export class Scarab {
     if (!this.alive) return;
     this.slowPct = Math.max(this.slowTimer > 0 ? this.slowPct : 0, pct);
     this.slowTimer = Math.max(this.slowTimer || 0, duration);
+  }
+
+  /** Batch-2: Gravity-Silt Flare — heavy silt keeps this enemy grounded. */
+  lockLeap(duration) {
+    if (!this.alive) return;
+    this.siltLockTimer = Math.max(this.siltLockTimer || 0, duration);
   }
 
   /**
@@ -1077,6 +1088,8 @@ export class Scarab {
       if (this.slowTimer <= 0) this.slowPct = 0;
     }
     if (this.yankAmpTimer > 0) this.yankAmpTimer = Math.max(0, this.yankAmpTimer - dt);
+    if (this.tetheredTimer > 0) this.tetheredTimer = Math.max(0, this.tetheredTimer - dt);
+    if (this.siltLockTimer > 0) this.siltLockTimer = Math.max(0, this.siltLockTimer - dt);
     if (this.steamIcd > 0) this.steamIcd = Math.max(0, this.steamIcd - dt);
     if (this._shrapnelCooldown > 0) {
       this._shrapnelCooldown = Math.max(0, this._shrapnelCooldown - dt);
@@ -1197,6 +1210,12 @@ export class Scarab {
       this.vx *= Math.max(0, 1 - dt * 10);
       this.facing = player.x >= this.x ? 1 : -1;
       if (this.pounceTelegraphTimer <= 0) {
+        // Batch-2: Gravity-Silt Flare — silt-locked enemies fizzle their leap.
+        if ((this.siltLockTimer || 0) > 0) {
+          this.animState = "idle";
+          this.animTime = 0;
+          this.attackCooldownTimer = Math.max(this.attackCooldownTimer || 0, 0.5);
+        } else {
         this.pounceActive = true;
         // Aim the leap at the player: reach higher floors when the player is
         // above instead of using a fixed flat arc that stalls under platforms.
@@ -1223,6 +1242,7 @@ export class Scarab {
         this.attackCooldownTimer = def.attackCooldown;
         this.animState = "pounce";
         this.animTime = 0;
+        }
       } else {
         this.animState = "telegraph";
         this.animTime += dt;

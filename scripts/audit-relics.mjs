@@ -3,12 +3,10 @@
 //    effect keys registered in PlayerStats.IMPLEMENTED_EFFECT_KEYS (so it leaves
 //    the Antiquities Buyer bulk "treasure" group) AND its id must be referenced
 //    by at least one gameplay hook file (so it is actually wired into play).
-//  - Batch 2 (relics_batch2.json, 44 relics): art-reference validation only —
-//    icon/vfx sheet+cell/row must resolve in relic_sheets_manifest.json and
-//    ids/rarity/boundItem must be sane. Effects are drafted data only until the
-//    Batch-2 hook session lands, so Batch-2 relics are exempt from the
-//    IMPLEMENTED_EFFECT_KEYS / hook-reference checks for now (tracked as
-//    `hooksPending` below).
+//  - Batch 2 (relics_batch2.json, 44 relics): art-reference validation (icon/vfx
+//    sheet+cell/row must resolve in relic_sheets_manifest.json, ids/rarity/
+//    boundItem sane) PLUS the same wiring checks as Batch 1 — the Batch-2 hook
+//    session landed 2026-12-22, so the old `hooksPending` exemption is gone.
 //
 // Usage: node scripts/audit-relics.mjs [--json]
 import fs from "node:fs";
@@ -92,27 +90,37 @@ const hookFiles = [
 ];
 const hookSrc = hookFiles.map((f) => read(f)).join("\n");
 
-const rows = [];
-let errors = 0;
-let warnings = 0;
-for (const relic of relics) {
-  const id = relic.id;
-  const keys = Object.keys(relic.effect || {});
-  const missingKeys = keys.filter((k) => !implemented.has(k));
-  const idReferenced = new RegExp(`["'\`]${id}["'\`]`).test(hookSrc);
-  const unreferencedKeys = keys.filter(
-    (k) => !new RegExp(`\\b${k}\\b`).test(hookSrc),
-  );
-  const wired = missingKeys.length === 0 && idReferenced;
-  if (!wired) errors += 1;
-  if (unreferencedKeys.length) warnings += 1;
-  rows.push({ id, boundItem: relic.boundItem, wired, missingKeys, idReferenced, unreferencedKeys });
-}
+// Wiring check shared by both rosters: every effect key must be registered in
+// IMPLEMENTED_EFFECT_KEYS, and the relic id must be referenced by a hook file.
+const auditWiring = (relicList) => {
+  const rows = [];
+  let errors = 0;
+  let warnings = 0;
+  for (const relic of relicList) {
+    const id = relic.id;
+    const keys = Object.keys(relic.effect || {});
+    const missingKeys = keys.filter((k) => !implemented.has(k));
+    const idReferenced = new RegExp(`["'\`]${id}["'\`]`).test(hookSrc);
+    const unreferencedKeys = keys.filter(
+      (k) => !new RegExp(`\\b${k}\\b`).test(hookSrc),
+    );
+    const wired = missingKeys.length === 0 && idReferenced;
+    if (!wired) errors += 1;
+    if (unreferencedKeys.length) warnings += 1;
+    rows.push({ id, boundItem: relic.boundItem, wired, missingKeys, idReferenced, unreferencedKeys });
+  }
+  return { rows, errors, warnings };
+};
 
-// ============ Batch-2 art + data validation (hooks pending) ============
+const b1Audit = auditWiring(relics);
+const rows = b1Audit.rows;
+const errors = b1Audit.errors;
+const warnings = b1Audit.warnings;
+
+// ============ Batch-2 art + data + wiring validation ============
 const VALID_RARITIES = new Set(["common", "gilded", "royal", "mythic", "cursed"]);
 const VALID_BOUND = new Set(["scepter", "shotgun", "pistol", "flare", "grapple", "boots", "vest", "pickaxe", "universal"]);
-const batch2 = { total: 0, errors: [], hooksPending: true };
+const batch2 = { total: 0, errors: [], wired: 0 };
 const b2data = JSON.parse(read("src/data/relics_batch2.json"));
 const b2relics = b2data.relics || [];
 const sheetManifest = JSON.parse(read("src/data/relic_sheets_manifest.json"));
@@ -140,6 +148,19 @@ for (const relic of b2relics) {
     fail(`packed file ${packed} missing — run npm run pack-relic-art`);
   }
   if (relic.builtInCurse && !relic.curseEffect) fail("builtInCurse without curseEffect");
+}
+
+// Batch-2 wiring audit — same checks Batch 1 has always had (the hook session
+// landed 2026-12-22, so unwired Batch-2 relics now fail the audit).
+const b2Audit = auditWiring(b2relics);
+batch2.wired = b2relics.length - b2Audit.errors;
+for (const r of b2Audit.rows) {
+  if (!r.wired) {
+    const notes = [];
+    if (r.missingKeys.length) notes.push(`keys not in IMPLEMENTED_EFFECT_KEYS: ${r.missingKeys.join(", ")}`);
+    if (!r.idReferenced) notes.push("relic id not referenced in gameplay hooks");
+    batch2.errors.push(`${r.id}: not wired (${notes.join(" | ")})`);
+  }
 }
 
 if (process.argv.includes("--json")) {
@@ -171,8 +192,9 @@ for (const r of rows) {
 console.log(`\n${rows.length - errors}/${rows.length} wired, ${errors} missing, ${warnings} warnings.`);
 
 console.log(
-  `\nBatch-2 relic audit — ${batch2.total - batch2.errors.length}/${batch2.total} art refs valid ` +
-    `(hooks pending: effect-key/wiring checks not yet enforced)`,
+  `\nBatch-2 relic audit — ${batch2.wired}/${batch2.total} WIRED, ` +
+    `${batch2.total - batch2.errors.length}/${batch2.total} total checks passed ` +
+    `(art refs + effect keys + hook wiring)`,
 );
 for (const e of batch2.errors) console.log(`  !! ${e}`);
 

@@ -242,17 +242,25 @@ export class Inventory {
     return this.relicsData.relics.filter((r) => r.rarity !== "cursed");
   }
 
-  getShopRelicCost(def) {
-    return Math.max(5, Math.round(def.baseGold * SHOP_RELIC_MARKUP));
+  getShopRelicCost(def, discount = 0) {
+    // Batch-2: Broker's Slide bargain (haggle progress) and Merchant's Boots
+    // price improvement arrive here as one discount ratio, computed in
+    // Modals.js from the mounted relics. Clamped at 50% so no stack can
+    // drive relic prices below half the Antiquities markup.
+    const mult = Math.max(0.5, 1 - Math.max(0, discount || 0));
+    return Math.max(5, Math.round(def.baseGold * SHOP_RELIC_MARKUP * mult));
   }
 
   /** Buy a relic from the Antiquities Buyer — arrives revealed, vault-ready. */
-  buyShopRelic(defId, economy) {
+  buyShopRelic(defId, economy, discount = 0) {
     const def = this.relicsData.relics.find((r) => r.id === defId);
     if (!def) return { ok: false };
-    const cost = this.getShopRelicCost(def);
+    const cost = this.getShopRelicCost(def, discount);
     if (!economy.spend(cost)) return { ok: false, reason: "gold" };
     const relic = this.createBatch1Instance(def, null);
+    // Batch-2: Alchemist's Finial only boosts relics that went through the
+    // cleaning station — shop-bought relics skip it, so they're flagged.
+    relic.shopBought = true;
     this.revealedVault.push(relic);
     return { ok: true, def, relic, cost };
   }

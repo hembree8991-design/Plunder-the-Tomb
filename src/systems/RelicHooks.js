@@ -1,8 +1,8 @@
-// Shared helpers for the 52 Batch-1 relic combat hooks.
+// Shared helpers for the Batch-1 and Batch-2 relic combat hooks.
 // Everything here is pure (no DOM / Phaser / Phaser-like imports) so the same
 // functions can be unit-tested in Node via scripts/test-relics.mjs.
 
-import { hasVenom } from "./StatusEffects.js";
+import { hasVenom, getShockStacks } from "./StatusEffects.js";
 
 export const PISTOL_CRIT_CHANCE = 0.2;
 export const PISTOL_CRIT_BASE_MULT = 1.5;
@@ -105,6 +105,31 @@ export function computeEnemyHit({ base, target, stats, source = "other" }) {
     dmg *= 1 + (relicFx(stats, "mask_breaker_choke")?.effigyAmpPct ?? 0.6);
   }
 
+  // ---- Batch-2 amps ---------------------------------------------------------
+
+  // Amber-Coil Cartridge: shocked targets take +10% per Shock stack from Scepters.
+  if (source === "scepter" && hasRelic(stats, "amber_coil_cartridge")) {
+    const coil = relicFx(stats, "amber_coil_cartridge");
+    const stacks = getShockStacks(target);
+    if (stacks > 0) dmg *= 1 + stacks * (coil.shockScepterAmpPct ?? 0.1);
+  }
+
+  // Abyss-Lens Scepter: +45% scepter damage (cursed relic — positive effect only).
+  if (source === "scepter" && hasRelic(stats, "abyss_lens_scepter")) {
+    dmg *= 1 + (relicFx(stats, "abyss_lens_scepter")?.abyssScepterAmpPct ?? 0.45);
+  }
+
+  // Silt-Plug Barrel: +15% shotgun damage to enemies already CC'd
+  // (slowed, stunned, or tethered).
+  if (source === "shotgun" && hasRelic(stats, "silt_plug_barrel") && isEnemyCCd(target)) {
+    dmg *= 1 + (relicFx(stats, "silt_plug_barrel")?.ccSynergyShotgunAmpPct ?? 0.15);
+  }
+
+  // Tether-Vault Stock: +30% shotgun damage to tethered enemies.
+  if (source === "shotgun" && hasRelic(stats, "tether_vault_stock") && (target.tetheredTimer || 0) > 0) {
+    dmg *= 1 + (relicFx(stats, "tether_vault_stock")?.tetherShotgunAmpPct ?? 0.3);
+  }
+
   if (source === "pickaxe") {
     // Shatter-Cleaver Pick: +50% pick damage to Brittle targets.
     if (st?.brittle && st.brittle.stacks > 0 && hasRelic(stats, "shatter_cleaver_pick")) {
@@ -115,9 +140,70 @@ export function computeEnemyHit({ base, target, stats, source = "other" }) {
     if (exec && target.maxHp > 0 && target.hp / target.maxHp <= (exec.executeThresholdHpPct ?? 0.3)) {
       dmg *= 1 + (exec.executeAmpPct ?? 1);
     }
+    // Pylon-Breaker Pick: +75% pick damage to "shielded" enemies. No shield
+    // system exists, so elite guardians (the tomb's shield-bearers) count as
+    // shielded — same reading Batch-1's Masked-elite amp uses.
+    if (hasRelic(stats, "pylon_breaker_pick") && isMaskedElite(target)) {
+      dmg *= 1 + (relicFx(stats, "pylon_breaker_pick")?.pylonShieldAmpPct ?? 0.75);
+    }
+    // Greed-Edged Pick: +80% pick damage to Gold-carrying enemies. Enemies
+    // don't literally carry Gold, so elites (which pay the +40g elite bounty
+    // and drop loot) count as Gold-carrying.
+    if (hasRelic(stats, "greed_edged_pick") && isMaskedElite(target)) {
+      dmg *= 1 + (relicFx(stats, "greed_edged_pick")?.goldCarrierPickAmpPct ?? 0.8);
+    }
   }
 
   return Math.max(0.05, dmg);
+}
+
+/**
+ * Batch-2 CC check (Silt-Plug Barrel): an enemy is "already slowed, rooted,
+ * or tethered" when any of its crowd-control timers are running. `tetheredTimer`
+ * is maintained by the Game-scene tether loop (Game.js).
+ */
+export function isEnemyCCd(enemy) {
+  if (!enemy) return false;
+  return (
+    (enemy.slowTimer || 0) > 0 ||
+    (enemy.stunTimer || 0) > 0 ||
+    (enemy.tetheredTimer || 0) > 0
+  );
+}
+
+/**
+ * Batch-2: per-shot momentum from Kickback-Slide Pistol. Each pistol shot
+ * vents recoil into +8% momentum, capped at +24% total (the stacks reset on
+ * reload or weapon swap — handled by the caller).
+ */
+export function addKickbackMomentum(current, fx) {
+  if (!fx) return current || 0;
+  const per = fx.kickbackMomentumPerShot ?? 0.08;
+  const cap = fx.kickbackMomentumCap ?? 0.24;
+  return Math.min(cap, (current || 0) + per);
+}
+
+/**
+ * Batch-2: Pendulum-Pin Slide perfect-window reload. A reload started within
+ * `perfectWindow` seconds of the last shot loads `perfectReloadBonusRounds`
+ * bonus rounds on top of the magazine.
+ */
+export function perfectReloadSecondsSinceShot(timeSinceLastShot, fx) {
+  if (!fx) return false;
+  const window = fx.perfectWindow ?? 0.3;
+  return timeSinceLastShot >= 0 && timeSinceLastShot <= window;
+}
+
+/**
+ * Batch-2: Broker's Slide bargain discount. Every 10 Gold spent haggles the
+ * next relic purchase 2% cheaper, capped at 10%. Returns the discount ratio.
+ */
+export function bargainDiscount(goldSpent, fx) {
+  if (!fx) return 0;
+  const per = fx.bargainPerSpend ?? 0.02;
+  const cap = fx.bargainCap ?? 0.1;
+  const steps = Math.floor((goldSpent || 0) / 10);
+  return Math.min(cap, steps * per);
 }
 
 /** Round damage for display / float text without losing fractional damage. */

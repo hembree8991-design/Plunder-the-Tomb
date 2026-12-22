@@ -51,6 +51,10 @@ export class Player {
     this.pistolAmmo = 6;
     this.pistolReloadDuration = 1.05;
     this.pistolReloadTimer = 0;
+    // Batch-2: Slipstream Harness wind-shield & Pendulum-Pin shot clock.
+    this.slipstreamTimer = 0;
+    this._shotClock = 0;
+    this._pinBonusRounds = 0;
     this.scepterCooldownDuration = 0.85;
     this.scepterCooldownTimer = 0;
 
@@ -390,9 +394,16 @@ export class Player {
       this.reloadTimer = this.reloadDuration;
     }
     if (this.pistolReloadTimer > 0) {
-      this.pistolReloadTimer = Math.max(0, this.pistolReloadTimer - dt);
+      // Batch-2: Slide-Loader Greaves — reloading while sprinting is 20% faster.
+      const feedFx = hasRelic("slide_loader_greaves") ? relicFx("slide_loader_greaves") : null;
+      const feedSprinting =
+        this.sprintBurstTimer > 0 || Math.abs(this.vx) >= (stats.moveSpeed || 220) * 0.9;
+      const feedMult = feedFx && feedSprinting ? 1 + (feedFx.sprintReloadSpeedPct ?? 0.2) : 1;
+      this.pistolReloadTimer = Math.max(0, this.pistolReloadTimer - dt * feedMult);
       if (this.pistolReloadTimer <= 0) {
-        this.pistolAmmo = this.maxPistolAmmo;
+        // Batch-2: Pendulum-Pin Slide perfect-window bonus rounds (set at reload start).
+        this.pistolAmmo = this.maxPistolAmmo + (this._pinBonusRounds || 0);
+        this._pinBonusRounds = 0;
         callbacks.onPistolReloaded?.(this);
       }
     } else if (
@@ -402,6 +413,13 @@ export class Player {
       this.shootCooldownTimer <= 0
     ) {
       this.pistolReloadTimer = this.pistolReloadDuration;
+      // Batch-2: Pendulum-Pin Slide — reloads begun within the perfect window
+      // after the last shot load 2 bonus rounds on top of the magazine.
+      const pinFx = hasRelic("pendulum_pin_slide") ? relicFx("pendulum_pin_slide") : null;
+      this._pinBonusRounds =
+        pinFx && (this._shotClock || 99) <= (pinFx.perfectWindow ?? 0.3)
+          ? (pinFx.perfectReloadBonusRounds ?? 2)
+          : 0;
       callbacks.onPistolReloadStart?.(this);
     }
     if (this.scepterCooldownTimer > 0)
@@ -412,6 +430,8 @@ export class Player {
       this.throwTimer = Math.max(0, this.throwTimer - dt);
     if (this.dropThroughTimer > 0)
       this.dropThroughTimer = Math.max(0, this.dropThroughTimer - dt);
+    // Batch-2: Pendulum-Pin Slide perfect-window clock ticks every frame.
+    this._shotClock = (this._shotClock || 0) + dt;
     if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     if (this.jumpBufferTimer > 0)
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
@@ -473,6 +493,20 @@ export class Player {
       beaconFx && this.beaconSprintTimer > 0 ? 1 + (beaconFx.litSprintSpeedPct ?? 0.15) : 1;
     const skimmerFx = relicFx("flood_skimmer_soles");
 
+    // Batch-2: Slipstream Harness — sprinting raises a wind-shield that lingers
+    // `slipstreamDuration` seconds after you stop sprinting.
+    const slipstreamFx = relicFx("slipstream_harness");
+    if (slipstreamFx) {
+      const sprinting =
+        this.sprintBurstTimer > 0 ||
+        Math.abs(this.vx) >= (stats.moveSpeed || 220) * 0.9;
+      this.slipstreamTimer = sprinting
+        ? (slipstreamFx.slipstreamDuration ?? 1.5)
+        : Math.max(0, (this.slipstreamTimer || 0) - dt);
+    } else {
+      this.slipstreamTimer = 0;
+    }
+
     const dampMult = 1 - this.getDampSlowPct();
     const waterMoveMult = this.submerged
       ? 0.62 * (skimmerFx ? 1 + (skimmerFx.waterSpeedPct ?? 0.18) : 1)
@@ -491,6 +525,9 @@ export class Player {
       (1 + (this.momentumPct || 0) + (this.maxSpeedActive ? 0.1 : 0)) *
       (this.sprintBurstTimer > 0 ? 1.4 : 1) *
       (this.onSunTrail ? 1.3 : 1) *
+      (this.slipstreamTimer > 0
+        ? 1 + (relicFx("slipstream_harness")?.slipstreamSpeedPct ?? 0.15)
+        : 1) *
       runnerMult *
       beaconMult *
       dampMult *
@@ -513,6 +550,9 @@ export class Player {
     const jumpPressed =
       input.anyJustPressed(["Space", "KeyW", "ArrowUp"]) ||
       Boolean(input.gpJustPressed?.("jump"));
+    // Batch-2: Vent-Rider Soles glide check (jump held while falling).
+    const jumpDown =
+      input.anyDown(["Space", "KeyW", "ArrowUp"]) || Boolean(input.gpDown?.("jump"));
     const jumpReleased =
       input.anyJustReleased(["Space", "KeyW", "ArrowUp"]) ||
       Boolean(input.gpJustReleased?.("jump"));
@@ -610,7 +650,13 @@ export class Player {
         this.vy = endedZip.diveKick ? Math.max(this.vy, 520) : Math.min(this.vy, -120);
         callbacks.onGrappleRelease?.(this, endedZip, false);
       } else {
-        const zipSpeed = stats.grappleSpeed * (this.grappleZip.diveKick ? 1.25 : 1);
+        // Batch-2: Chain-Zip Reel — the swing (dive-kick) zip reels in 25%
+        // faster on top of the aggregated +50% base reel speed.
+        const reelFx = hasRelic("chain_zip_reel") ? relicFx("chain_zip_reel") : null;
+        const diveMult = this.grappleZip.diveKick
+          ? 1.25 * (1 + (reelFx?.swingPullInPct ?? 0.25))
+          : 1;
+        const zipSpeed = stats.grappleSpeed * diveMult;
         this.vx = (dx / dist) * zipSpeed;
         this.vy = (dy / dist) * zipSpeed;
       }
@@ -620,7 +666,11 @@ export class Player {
       this.vy = Math.min(stats.maxFallSpeed, this.vy + stats.gravity * dt);
     } else {
       // Standard horizontal motion
-      const accel = this.onGround ? 2400 : 1550;
+      // Batch-2: Vent-Rider Soles — wind-glider fins sharpen air control.
+      const ventAccelFx = hasRelic("vent_rider_soles") ? relicFx("vent_rider_soles") : null;
+      const accel = this.onGround
+        ? 2400
+        : Math.round(1550 * (1 + (ventAccelFx?.airControlPct ?? 0.4)));
       const decel = this.onGround ? 2600 : 900;
       const targetVx = moveDir * effectiveMoveSpeed;
 
@@ -674,6 +724,10 @@ export class Player {
         const shaftFx = relicFx("shaft_brake_grapple");
         fallCap *= 1 - (shaftFx.swingBrakePct ?? 0.3);
         void shaftFx.fallDamageImmune;
+      }
+      // Batch-2: Vent-Rider Soles — holding jump while falling glides (25% slower fall).
+      if (ventAccelFx && !this.onGround && this.vy > 0 && jumpDown) {
+        fallCap *= 1 - (ventAccelFx.glideFallSlowPct ?? 0.25);
       }
       // Phase-Step Focus: casting airborne slows the fall during wind-up.
       if (this.castFallSlowTimer > 0) {
@@ -745,7 +799,11 @@ export class Player {
         this.shotgunAnimTime = 0;
         this.shootTimer = alreadyDrawn ? 0.24 : 0.35;
         this.shotgunHoldTimer = 0.65;
-        this.shootCooldownTimer = 0.24;
+        // Batch-2: Hair-Trigger Sawed-Off — twin hair triggers cut the cycle 60%.
+        let shotgunCooldown = 0.24;
+        const hairTriggerFx = relicFx("hair_trigger_sawed_off");
+        if (hairTriggerFx) shotgunCooldown *= 1 - (hairTriggerFx.triggerSpeedPct ?? 0.6);
+        this.shootCooldownTimer = shotgunCooldown;
         this.throwTimer = 0;
 
         const airDashMult = !this.onGround
@@ -772,6 +830,8 @@ export class Player {
         const angle = targetAimAngle;
         this.aimAngle = angle;
         this.pistolAmmo -= 1;
+        // Batch-2: Pendulum-Pin Slide perfect-window clock resets each shot.
+        this._shotClock = 0;
         this.shotgunClip = "shoot";
         this.shotgunAnimTime = 0;
         this.shootTimer = 0.2;
@@ -786,6 +846,9 @@ export class Player {
           const stacks = Math.min(ocFx.maxStacks ?? 6, this.overclockStacks || 0);
           intervalMult *= 1 - stacks * (ocFx.stackedFireRatePct ?? 0.04);
         }
+        // Batch-2: Lead-Dust Tip — heavy rounds cycle 10% slower.
+        const leadDustFx = relicFx("lead_dust_tip");
+        if (leadDustFx) intervalMult *= 1 - (leadDustFx.heavyRoundFireRatePct ?? -0.1);
         if (fanFx) {
           if (wasFanFast) this.fanHammerFastShots -= 1;
           this.pistolShotCounter = (this.pistolShotCounter || 0) + 1;
@@ -794,7 +857,12 @@ export class Player {
             this.fanHammerFastShots = fanFx.burstShots ?? 3;
           }
         }
-        this.shootCooldownTimer = this.pistolFireInterval * Math.max(0.4, intervalMult);
+        let pistolCooldown = this.pistolFireInterval * Math.max(0.4, intervalMult);
+        // Batch-2: Gyro-Stabilized Slide — recoil recovery 35% faster. (Its
+        // "move spread" half is inert: pistol shots never spread.)
+        const gyroFx = relicFx("gyro_stabilized_slide");
+        if (gyroFx) pistolCooldown *= 1 - (gyroFx.recoilRecoveryPct ?? 0.35);
+        this.shootCooldownTimer = pistolCooldown;
         this.throwTimer = 0;
         callbacks.onShootPistol?.(this, angle);
       }
@@ -831,6 +899,12 @@ export class Player {
           this.pistolReloadTimer <= 0
         ) {
           this.pistolReloadTimer = this.pistolReloadDuration;
+          // Batch-2: Pendulum-Pin Slide perfect-window bonus (manual reload).
+          const pinFx = hasRelic("pendulum_pin_slide") ? relicFx("pendulum_pin_slide") : null;
+          this._pinBonusRounds =
+            pinFx && (this._shotClock || 99) <= (pinFx.perfectWindow ?? 0.3)
+              ? (pinFx.perfectReloadBonusRounds ?? 2)
+              : 0;
           callbacks.onPistolReloadStart?.(this);
         }
       }

@@ -28,6 +28,8 @@ import {
   applyExposed,
   applyScorch,
   applyDamp as applyEnemyDamp,
+  applyBleed,
+  applyShockStack,
   clearPrimers,
   clearBrittle,
   clearAllStatuses,
@@ -48,6 +50,7 @@ import {
   isOnBeat,
   flashStunDuration,
   tryJamTrigger,
+  addKickbackMomentum,
 } from "../systems/RelicHooks.js";
 
 import { Camera } from "../render/Camera.js";
@@ -244,6 +247,12 @@ export class Game {
 
   _resetRelicDiveState() {
     this._scepterCastCount = 0;
+    // Batch-2 per-dive counters.
+    this._shotgunShotCount = 0;
+    this._pistolShotCount = 0;
+    this._pickSwingCount = 0;
+    this._kickbackMagTotal = 0;
+    this._blinkReadyAt = 0;
     this._pickBeats = false;
     this._scepterScars = [];
     this.tethers = [];
@@ -255,6 +264,8 @@ export class Game {
     this._glyphEchoIcd = 0;
     this._pyreFxTimer = 0;
     this._featherAbsorbRoom = null;
+    this._arrowCatchRoom = {};
+    this._vaultSaveUsedThisDive = false;
     this._spiteHits = 0;
     this.overclock = { enemyId: null, stacks: 0, timer: 0 };
     this.divePointBlankShotgunKills = 0;
@@ -678,7 +689,9 @@ export class Game {
     );
     if (s.isElite) {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
-      this.economy.earn(40);
+      // Batch-2: Auctioneer's Flare — enemy bounties are this game's "scrap",
+      // so the elite bounty routes through _awardKillGold for the +25% bid-up.
+      const eliteGold = this._awardKillGold(40, killStats);
       const levelId = this._getCurrentLevelId();
       const eliteProfile = getStageDropProfile(
         this.inventory.getLevelDef(levelId)?.index ?? 1,
@@ -687,8 +700,12 @@ export class Game {
         gildedChance: eliteProfile.eliteChance,
       });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
-      this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
-      this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
+      this.particles.floatText(s.x, s.y - s.h - 24, `+${eliteGold}g ELITE!`, PALETTE.gold);
+      this.hud.toast(
+        `Elite Guardian defeated! +${eliteGold}g & bonus relic!`,
+        "good",
+        3400,
+      );
       this._syncHud();
     }
 
@@ -744,8 +761,9 @@ export class Game {
       const soulFx = this._relicFx(killStats, "soul_tax_scepter");
       if (soulFx && killSource === "scepter") {
         const tax = Math.max(1, Math.round(enemyGoldValue(s) * (soulFx.soulTaxGoldPct ?? 0.1)));
-        this.economy.earn(tax);
-        this.particles.floatText(s.x, s.y - s.h - 10, `+${tax}g SOUL TAX`, PALETTE.gold);
+        // Batch-2: routed through _awardKillGold so Auctioneer's Flare amplifies.
+        const taxPaid = this._awardKillGold(tax, stats);
+        this.particles.floatText(s.x, s.y - s.h - 10, `+${taxPaid}g SOUL TAX`, PALETTE.gold);
         this._syncHud();
       }
 
@@ -753,9 +771,58 @@ export class Game {
       const chipperFx = this._relicFx(killStats, "gem_chipper_pick");
       if (chipperFx && killSource === "pickaxe") {
         const chipGold = 5 * (chipperFx.gemChipBonus ?? 1);
-        this.economy.earn(chipGold);
-        this.particles.floatText(s.x, s.y - s.h - 34, `+${chipGold}g GEM CHIP`, PALETTE.verdigris);
+        // Batch-2: routed through _awardKillGold so Auctioneer's Flare amplifies.
+        const chipPaid = this._awardKillGold(chipGold, stats);
+        this.particles.floatText(s.x, s.y - s.h - 34, `+${chipPaid}g GEM CHIP`, PALETTE.verdigris);
         this._syncHud();
+      }
+
+      // Batch-2 cursed kill payouts (card text retargeted — no gold-carrying
+      // enemies exist in the tomb):
+      const greedFx = this._relicFx(killStats, "greed_edged_pick");
+      if (greedFx && killSource === "pickaxe") {
+        // Greed-Edged Pick: +5 bonus Gold on every pickaxe kill.
+        const greedPaid = this._awardKillGold(greedFx.greedBonusGold ?? 5, stats);
+        this.particles.floatText(s.x, s.y - s.h - 46, `+${greedPaid}g MIDAS`, PALETTE.gold);
+      }
+
+      const smugglerFx = this._relicFx(killStats, "smugglers_choke");
+      if (
+        smugglerFx &&
+        killSource === "shotgun" &&
+        Math.random() < (smugglerFx.smugglerCoinChance ?? 0.2)
+      ) {
+        // Smuggler's Choke: shotgun kills spit a contraband coin 20% of the time.
+        const coinPaid = this._awardKillGold(smugglerFx.smugglerCoinGold ?? 15, stats);
+        this.sound.coin();
+        this.particles.floatText(
+          s.x,
+          s.y - s.h - 58,
+          `+${coinPaid}g CONTRABAND`,
+          PALETTE.gold,
+        );
+      }
+
+      const bloodFx = this._relicFx(killStats, "blood_brass_cylinder");
+      if (bloodFx && killSource === "pistol") {
+        // Blood-Brass Cylinder: every pistol kill drains 2% of max HP. Direct
+        // subtraction (the curse bypasses defensive relics & i-frames), clamped
+        // to 1 HP so the drain is never a killing blow.
+        const drain = Math.max(
+          1,
+          Math.round(this.player.maxHp * (bloodFx.bloodKillHpDrainPct ?? 0.02)),
+        );
+        const lost = Math.min(drain, Math.max(0, this.player.hp - 1));
+        if (lost > 0) {
+          this.player.hp -= lost;
+          this.particles.floatText(
+            this.player.x,
+            this.player.top - 18,
+            `-${lost} THIN BLOOD`,
+            PALETTE.curseViolet,
+          );
+          this._syncHud();
+        }
       }
 
       // Mask-Breaker Choke: shattered masked elites spray damaging shards.
@@ -849,7 +916,7 @@ export class Game {
     knockY,
     burstColor = "#c94a3c",
     shakeMag = 6,
-    { ignoreRoll = false } = {},
+    { ignoreRoll = false, attacker = null, projectile = false } = {},
   ) {
     // Guard: NaN knockback/amount would poison player velocity and break rendering.
     if (!Number.isFinite(knockX)) knockX = 0;
@@ -908,6 +975,46 @@ export class Game {
       return true;
     }
 
+    // Batch-2: Vault-Insurance Vest — the first fatal hit each dive leaves 1 HP.
+    if (
+      this.mode === "TOMB" &&
+      this._relicFx(stats, "vault_insurance_vest") &&
+      !this._vaultSaveUsedThisDive &&
+      this.player.hp - amount <= 0
+    ) {
+      this._vaultSaveUsedThisDive = true;
+      this.player.hp = 1;
+      this.player.invulnTimer = 1.6;
+      this.player.vx = knockX * 0.3;
+      this.player.vy = -180;
+      this.sound.tombUnlock?.();
+      this.hud.toast(
+        "Vault-Insurance Vest! The dial clicks — you live at 1 HP. The vest voids.",
+        "warn",
+        3800,
+      );
+      this._syncHud();
+      return false;
+    }
+
+    // Batch-2: Arrow-Catcher Vest — brass plate catches the first projectile
+    // hit each room and negates its damage entirely.
+    if (projectile && this.mode === "TOMB" && this.tomb) {
+      const catchFx = this._relicFx(stats, "arrow_catcher_vest");
+      if (catchFx) {
+        const roomKey = this._roomKeyAt(this.player.cx, this.player.cy);
+        this._arrowCatchRoom = this._arrowCatchRoom || {};
+        const perRoom = catchFx.projectileCatchPerRoom ?? 1;
+        if ((this._arrowCatchRoom[roomKey] || 0) < perRoom) {
+          this._arrowCatchRoom[roomKey] = (this._arrowCatchRoom[roomKey] || 0) + 1;
+          this.player.invulnTimer = Math.max(this.player.invulnTimer, 0.4);
+          this.particles.floatText(this.player.x, this.player.top - 20, "CAUGHT!", "#f7dc6f");
+          this.particles.burst(this.player.cx, this.player.cy, "#f7dc6f", 8, 120, 0.25, 3);
+          return false;
+        }
+      }
+    }
+
     // Feather-Weave Vest: the first hit taken in each room deals no knockback.
     let effKnockX = knockX;
     let effKnockY = knockY;
@@ -920,6 +1027,19 @@ export class Game {
         effKnockY = 0;
         this.particles.floatText(this.player.x, this.player.top - 20, "FEATHER GUARD!", "#efe0c0");
       }
+    }
+
+    // Batch-2: Slipstream Harness wind-shield softens projectile hits by 20%.
+    if (projectile && (this.player.slipstreamTimer || 0) > 0) {
+      const slipFx = this._relicFx(stats, "slipstream_harness");
+      if (slipFx) amount *= 1 - (slipFx.slipstreamProjReductionPct ?? 0.2);
+    }
+    // Batch-2: Anchor-Weight Greaves — diving boots ignore knockback entirely.
+    // (The card's "+15% fall damage" half is inert: player fall damage does
+    // not exist in this game.)
+    if (this._relicFx(stats, "anchor_weight_greaves")) {
+      effKnockX = 0;
+      effKnockY = 0;
     }
 
     const hit = this.player.takeDamage(amount, effKnockX, effKnockY, { ignoreRoll });
@@ -949,9 +1069,59 @@ export class Game {
           this._spiteNova(stats, spiteFx, amount);
         }
       }
+
+      // Batch-2: Viper-Silk Vest — attackers take a Venom stack.
+      if (attacker && attacker.alive) {
+        const viperFx = this._relicFx(stats, "viper_silk_vest");
+        if (viperFx) {
+          applyVenom(attacker, viperFx.venomOnHitTakenStacks ?? 1, {
+            duration: viperFx.venomDuration ?? 3,
+            maxStacks: viperFx.venomMaxStacks ?? 3,
+          });
+          this.particles.floatText(
+            attacker.x,
+            attacker.y - attacker.h - 16,
+            "VENOM!",
+            "#7dff4f",
+          );
+        }
+      }
+
+      // Batch-2: Martyr's Plastron — below 30% HP, hits reflect a holy nova.
+      const martyrFx = this._relicFx(stats, "martyrs_plastron");
+      if (
+        martyrFx &&
+        this.player.hp / Math.max(1, this.player.maxHp) <=
+          (martyrFx.martyrThresholdHpPct ?? 0.3)
+      ) {
+        this._martyrNova(stats, martyrFx, amount);
+      }
     }
 
     return true;
+  }
+
+  // Batch-2: Martyr's Plastron — cracks glow white-hot and reflect a holy nova.
+  _martyrNova(stats, fx, amountTaken) {
+    const novaBase = Math.max(1, amountTaken * (fx.martyrReflectPct ?? 0.25));
+    this.shockwaves.push({
+      x: this.player.cx,
+      y: this.player.cy,
+      maxRadius: 130,
+      color: "#fffde7",
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    this.camera.shake(4, 0.18);
+    for (const s of this.scarabs) {
+      if (!s.alive) continue;
+      if (Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy) > 130) continue;
+      const dir = s.cx >= this.player.cx ? 1 : -1;
+      const dmg = computeEnemyHit({ base: novaBase, target: s, stats, source: "other" });
+      const died = this._enemyTakeHit(s, dmg, dir * 220, -160, stats, { source: "other" });
+      this.particles.floatText(s.x, s.y - s.h - 6, `-${fmtDmg(dmg)} HOLY`, "#fffde7");
+      if (died) this._onEnemyKilled(s, { source: "other" });
+    }
   }
 
   _brimstoneRing(stats, fx) {
@@ -1142,6 +1312,79 @@ export class Game {
     const pitch = this._relicFx(stats, "pitch_dipped_grapple");
     const plague = this._relicFx(stats, "plague_tether_reel");
     const curse = this._relicFx(stats, "tether_curse_hook");
+
+    // Batch-2: Storm-Spool Grapple — the latch discharges the spool: 45%
+    // damage (pickaxe baseline; the grapple has no damage stat of its own)
+    // and a 0.8s stun on the target.
+    const spool = this._relicFx(stats, "storm_spool_grapple");
+    if (spool && enemy.alive) {
+      const zapDmg = computeEnemyHit({
+        base: stats.pickaxeDamage * (spool.spoolZapDamagePct ?? 0.45),
+        target: enemy,
+        stats,
+        source: "other",
+      });
+      const died = this._enemyTakeHit(
+        enemy,
+        zapDmg,
+        (enemy.cx >= this.player.cx ? 1 : -1) * 180,
+        -140,
+        stats,
+        { source: "other" },
+      );
+      this.tetherFx.push({
+        x1: this.player.cx,
+        y1: this.player.cy,
+        x2: enemy.cx,
+        y2: enemy.cy,
+        color: "#f7dc6f",
+        life: 0.22,
+        maxLife: 0.22,
+      });
+      this.particles.floatText(
+        enemy.x,
+        enemy.y - enemy.h - 6,
+        `-${fmtDmg(zapDmg)} SPOOL ZAP`,
+        "#f7dc6f",
+      );
+      if (died) this._onEnemyKilled(enemy, { source: "other" });
+      else enemy.stun(spool.spoolZapStun ?? 0.8);
+    }
+
+    // Batch-2: Decoy-Anchor Hook — the latch drops a chime-ringing scarab
+    // decoy at the latch point that draws enemy fire for 3s.
+    const decoyHook = this._relicFx(stats, "decoy_anchor_hook");
+    if (decoyHook && enemy.alive) {
+      const life = decoyHook.hookDecoyDuration ?? 3;
+      this.decoys.push({
+        x: enemy.cx,
+        y: enemy.y,
+        cx: enemy.cx,
+        cy: enemy.y - 21,
+        w: 24,
+        h: 42,
+        life,
+        maxLife: life,
+      });
+      this.particles.floatText(enemy.x, enemy.y - enemy.h - 22, "CHIME!", "#f39c12");
+    }
+
+    // Batch-2: Vampiric-Hook Coil — the latch opens a blood tether that
+    // leeches 2 HP per 0.5s while connected. The card names no duration, so
+    // the tether outlasts the 0.6s grapple zip (2.5s ≈ 5 leech ticks).
+    const vamp = this._relicFx(stats, "vampiric_hook_coil");
+    if (vamp && enemy.alive) {
+      this.tethers.push({
+        enemy,
+        life: 2.5,
+        tick: 0,
+        interval: vamp.hookLeechInterval ?? 0.5,
+        hasLeech: true,
+        leechHp: vamp.hookLeechHp ?? 2,
+        color: "#e74c3c",
+      });
+    }
+
     if (pitch) enemy.applySlow?.(pitch.tetherSlowPct ?? 0.4, pitch.tetherDuration ?? 2);
     if (curse) enemy.yankAmpTimer = curse.yankAmpDuration ?? 3;
     if (pitch || plague || curse) {
@@ -1179,6 +1422,32 @@ export class Game {
       const died = this._enemyTakeHit(e, dmg, dir * 160, -120, stats, { source: "scepter" });
       this.particles.floatText(e.x, e.y - e.h - 6, `-${fmtDmg(dmg)} OVERCHARGE`, "#d1c4e9");
       if (died) this._onEnemyKilled(e, { source: "scepter" });
+    }
+  }
+
+  // Batch-2: Echo-Bell Finial — scepter hits ring a slow bell wave (AoE + stagger).
+  _scepterBellWave(primary, hitDmg, stats) {
+    const fx = this._relicFx(stats, "echo_bell_finial");
+    if (!fx || !primary) return;
+    const radius = fx.bellWaveRadius ?? 90;
+    const waveBase = hitDmg * (fx.bellWaveDamagePct ?? 0.35);
+    this.shockwaves.push({
+      x: primary.cx,
+      y: primary.cy,
+      maxRadius: radius,
+      color: "#ffe082",
+      life: 0.3,
+      maxLife: 0.3,
+    });
+    for (const e of this.scarabs) {
+      if (!e.alive || e === primary) continue;
+      if (Math.hypot(e.cx - primary.cx, e.cy - primary.cy) > radius) continue;
+      const dir = e.cx >= primary.cx ? 1 : -1;
+      const dmg = computeEnemyHit({ base: waveBase, target: e, stats, source: "scepter" });
+      const died = this._enemyTakeHit(e, dmg, dir * 120, -80, stats, { source: "scepter" });
+      this.particles.floatText(e.x, e.y - e.h - 6, `-${fmtDmg(dmg)} BELL`, "#ffe082");
+      if (died) this._onEnemyKilled(e, { source: "scepter" });
+      else if (fx.bellWaveStagger) e.stun(0.5);
     }
   }
 
@@ -1325,6 +1594,40 @@ export class Game {
         this._syncHud();
       }
     }
+  }
+
+  /**
+   * Batch-2: Vacuum-Bore Barrel — shotgun blasts vacuum loose loot pickups
+   * ("scrap") within `radius` px toward the player. Instant nudge toward the
+   * pickup radius so the magnet step collects it next frame.
+   */
+  _vacuumScrapToPlayer(player, radius) {
+    for (const item of this.pickups) {
+      if (item.collected || item.plinthRoomId) continue;
+      const dx = player.cx - item.x;
+      const dy = player.cy - (item.y - 10);
+      const dist = Math.hypot(dx, dy);
+      if (dist < 26 || dist > radius) continue;
+      item.x += (dx / dist) * Math.min(dist - 24, 140);
+      item.y += (dy / dist) * Math.min(dist - 24, 140);
+    }
+  }
+
+  /**
+   * Batch-2: gold earned during a dive runs through here so the Auctioneer's
+   * Flare ("scrap pickups bid up while a flare burns — +25% Gold from all
+   * scrap") can amplify kill bounties. Enemies are this game's scrap: the
+   * elite bounty and per-kill coins are the only Gold an enemy pays out.
+   */
+  _awardKillGold(amount, stats) {
+    let gold = Math.max(0, Math.round(amount));
+    const auctionFx = this._relicFx(stats, "auctioneers_flare");
+    if (auctionFx) {
+      const flareLit = this.flares.some((f) => f.detonated && !f.dead);
+      if (flareLit) gold = Math.round(gold * (1 + (auctionFx.auctionScrapGoldPct ?? 0.25)));
+    }
+    if (gold > 0) this.economy.earn(gold);
+    return gold;
   }
 
   _collectPickup(item, stats) {
@@ -1843,6 +2146,45 @@ export class Game {
           if (vaultFx && info.fallTime >= 0.55) {
             this._awardMomentum(vaultFx.highLandMomentum ?? 0.08, "LANDING");
           }
+          // Batch-2: Salt-Crust Greaves — landing from a great height cracks a
+          // salt ring. The card's "30% damage" scales off the standard
+          // heavy-landing impact baseline (2 damage, matching Canopic-Meteor's
+          // shockwave), floored to 1; the ring also applies Exposed.
+          const saltFx = this._relicFx(stats, "salt_crust_greaves");
+          if (saltFx && info.fallTime >= 0.75) {
+            const saltR = saltFx.saltRingRadius ?? 100;
+            const saltDmg = Math.max(1, 2 * (saltFx.saltRingDamagePct ?? 0.3));
+            for (const s of this.scarabs) {
+              if (!s.alive) continue;
+              if (Math.hypot(s.cx - p.cx, s.cy - p.y) > saltR) continue;
+              applyExposed(s, { duration: 4, amp: saltFx.saltExposedAmpPct ?? 0.2 });
+              const dmg = computeEnemyHit({
+                base: saltDmg,
+                target: s,
+                stats,
+                source: "other",
+              });
+              const died = this._enemyTakeHit(
+                s,
+                dmg,
+                (s.cx >= p.cx ? 1 : -1) * 160,
+                -140,
+                stats,
+                { source: "other" },
+              );
+              this.particles.floatText(s.x, s.y - s.h - 6, `-${fmtDmg(dmg)} SALT`, "#efe0c0");
+              if (died) this._onEnemyKilled(s, { source: "other" });
+            }
+            this.shockwaves.push({
+              x: p.cx,
+              y: p.y,
+              maxRadius: saltR,
+              color: "#efe0c0",
+              life: 0.3,
+              maxLife: 0.3,
+            });
+            this.particles.floatText(p.x, p.top - 18, "SALT RING!", "#efe0c0");
+          }
         }
       },
       onRoll: (p) => {
@@ -1885,6 +2227,43 @@ export class Game {
         this._pickBeats = Boolean(rhythmFx && isOnBeat(this.time));
         if (this._pickBeats) {
           this.particles.floatText(p.x, p.top - 18, "♪ ON BEAT!", PALETTE.gold);
+        }
+        // Batch-2: Copper-Wire Head — every 3rd swing discharges static to 1
+        // nearby enemy for 30% pickaxe damage.
+        this._pickSwingCount = (this._pickSwingCount || 0) + 1;
+        const wireFx = this._relicFx(stats, "copper_wire_head");
+        if (wireFx && everyNth(this._pickSwingCount, wireFx.staticEverySwings ?? 3)) {
+          const targets = nearestEnemies(this.scarabs, p.cx, p.cy - 20, {
+            maxDist: 160,
+            count: wireFx.staticChainTargets ?? 1,
+          });
+          for (const { enemy: t } of targets) {
+            const dmg = computeEnemyHit({
+              base: stats.pickaxeDamage * (wireFx.staticChainDamagePct ?? 0.3),
+              target: t,
+              stats,
+              source: "pickaxe",
+            });
+            const died = this._enemyTakeHit(
+              t,
+              dmg,
+              (t.cx >= p.cx ? 1 : -1) * stats.pickaxeKnockback * 0.5,
+              -120,
+              stats,
+              { source: "pickaxe" },
+            );
+            this.tetherFx.push({
+              x1: p.cx,
+              y1: p.cy - 20,
+              x2: t.cx,
+              y2: t.cy,
+              color: "#f7dc6f",
+              life: 0.18,
+              maxLife: 0.18,
+            });
+            this.particles.floatText(t.x, t.y - t.h - 6, `-${fmtDmg(dmg)} ZAP`, "#f7dc6f");
+            if (died) this._onEnemyKilled(t, { source: "pickaxe" });
+          }
         }
       },
       onWallKick: (p) => {
@@ -1951,6 +2330,16 @@ export class Game {
         const chokeFx = this._relicFx(stats, "grave_iron_choke");
         const halfSpread = 0.16 * (chokeFx ? Math.max(0.4, 1 - (chokeFx.spreadRangePct ?? 0.25)) : 1);
         const speed = 780;
+        // Batch-2: Flechette-Reed Shell — every 3rd blast makes hit enemies bleed.
+        this._shotgunShotCount = (this._shotgunShotCount || 0) + 1;
+        const barbFx = this._relicFx(stats, "flechette_reed_shell");
+        const barbPct =
+          barbFx && everyNth(this._shotgunShotCount, barbFx.barbEveryShots ?? 3)
+            ? barbFx.barbBleedPct ?? 0.25
+            : 0;
+        // Batch-2: Hair-Trigger Sawed-Off — the first (leftmost) pellet of each
+        // blast lands a +50% focused hit.
+        const hairFx = this._relicFx(stats, "hair_trigger_sawed_off");
         for (let i = 0; i < pelletCount; i++) {
           const t = pelletCount === 1 ? 0 : (i / (pelletCount - 1)) * 2 - 1;
           const jitter = (Math.random() - 0.5) * 0.035;
@@ -1968,7 +2357,27 @@ export class Game {
             kind: "pellet",
             fromPlayer: true,
             shotId,
+            firstPellet: i === 0 && Boolean(hairFx),
+            barbBleedPct: barbPct,
           });
+        }
+        // Batch-2: Vacuum-Bore Barrel — the blast vacuums loose scrap toward the
+        // player and drags light (non-elite) enemies 60px inward.
+        const vacuumFx = this._relicFx(stats, "vacuum_bore_barrel");
+        if (vacuumFx) {
+          const suctionR = vacuumFx.suctionRadius ?? 60;
+          if (vacuumFx.vacuumScrap) this._vacuumScrapToPlayer(p, suctionR * 3);
+          for (const s of this.scarabs) {
+            if (!s.alive || s.isElite) continue;
+            const d = Math.hypot(s.cx - p.cx, s.cy - p.cy);
+            if (d > 160 || d < 1) continue;
+            // Nudge light enemies `suctionRadius` px toward the player, clamped
+            // so they never overshoot past the player's position.
+            const step = Math.min(suctionR, Math.max(0, d - 28));
+            s.x += ((p.cx - s.cx) / d) * step;
+            s.y += ((p.cy - s.cy) / d) * step;
+          }
+          this.particles.burst(muzzleX, muzzleY, "#b0a08a", 8, 120, 0.25, 2.5);
         }
         this.particles.burst(
           muzzleX,
@@ -2006,7 +2415,7 @@ export class Game {
         // Hollow-Point Brass drawback: shots lose 1 tile of travel (pierce/range).
         const hollowFx = this._relicFx(stats, "hollow_point_brass");
         const bulletLife = Math.max(0.25, 0.5 - ((hollowFx?.piercePenaltyTiles ?? 0) * TILE) / speed);
-        this.projectiles.push({
+        const bullet = {
           x: muzzleX,
           y: muzzleY,
           vx: Math.cos(angle) * speed,
@@ -2019,7 +2428,25 @@ export class Game {
           ricochet: Boolean(stats.pistolRicochet),
           ricochetUsed: false,
           hitIds: new Set(),
-        });
+        };
+        // Batch-2: Pendulum-Weight Cylinder — every 4th shot swings the pendulum.
+        this._pistolShotCount = (this._pistolShotCount || 0) + 1;
+        const pendFx = this._relicFx(stats, "pendulum_weight_cylinder");
+        if (pendFx && everyNth(this._pistolShotCount, pendFx.swingEveryShots ?? 4)) {
+          bullet.swingShot = true;
+          bullet.swingDamageMult = pendFx.swingDamageMult ?? 2;
+          bullet.swingKnockbackPct = pendFx.swingKnockbackPct ?? 0.6;
+        }
+        this.projectiles.push(bullet);
+        // Batch-2: Kickback-Slide Pistol — shots vent recoil into +8% momentum
+        // (capped at +24% per magazine; reset on reload).
+        const kickFx = this._relicFx(stats, "kickback_slide_pistol");
+        if (kickFx) {
+          const before = this._kickbackMagTotal || 0;
+          const after = addKickbackMomentum(before, kickFx);
+          this._kickbackMagTotal = after;
+          if (after > before) this._awardMomentum(after - before, "KICKBACK");
+        }
         this.particles.burst(muzzleX, muzzleY, "#fff3c4", 4, 130, 0.12, 2);
         // Tiny brass casing ejects from the slide
         this.particles.items.push({
@@ -2097,10 +2524,74 @@ export class Game {
         } else if (isOvercharge) {
           this.particles.floatText(p.x, p.top - 20, "OVERCHARGE!", "#d1c4e9");
         }
+        // Batch-2: Prism-Split Scepter — every 4th cast refracts into two angled beams.
+        const splitFx = this._relicFx(stats, "prism_split_scepter");
+        if (splitFx && everyNth(castIndex, splitFx.splitEveryCasts ?? 4)) {
+          const splitDmg = Number((2 * (splitFx.splitBeamDamagePct ?? 0.5)).toFixed(2));
+          for (const off of [-0.38, 0.38]) {
+            this.projectiles.push({
+              x: muzzleX,
+              y: muzzleY,
+              vx: Math.cos(angle + off) * speed,
+              vy: Math.sin(angle + off) * speed,
+              radius: 7,
+              life: 1.1,
+              damage: splitDmg,
+              kind: "arcane",
+              fromPlayer: true,
+              hitIds: new Set(),
+              splitBeam: true,
+            });
+          }
+          this.particles.floatText(p.x, p.top - 34, "PRISM SPLIT!", "#7ef9ff");
+        }
+        // Batch-2: Blink-Beam Finial — casting blinks you toward the aim (6s cooldown),
+        // leaving prism sparkles that slow nearby chasers.
+        const blinkFx = this._relicFx(stats, "blink_beam_finial");
+        if (blinkFx && this.time >= (this._blinkReadyAt || 0)) {
+          this._blinkReadyAt = this.time + (blinkFx.blinkCooldown ?? 6);
+          const tileMap = this.tomb?.tileMap;
+          const tiles = blinkFx.blinkTiles ?? 4;
+          let destX = p.cx;
+          let destY = p.y;
+          if (tileMap) {
+            const stepX = Math.cos(angle) >= 0 ? 1 : -1;
+            const vertical = Math.abs(Math.cos(angle)) < 0.3 ? (Math.sin(angle) < 0 ? -1 : 1) : 0;
+            for (let t = tiles; t >= 1; t--) {
+              const tx = Math.floor((p.cx + stepX * t * TILE) / TILE);
+              const ty = Math.floor((p.y + vertical * t * TILE) / TILE);
+              const bodyClear =
+                !tileMap.isSolid(tx, ty) &&
+                !tileMap.isSolid(tx, ty - 1) &&
+                !(tileMap.isWaterPit && tileMap.isWaterPit(tx, ty));
+              if (bodyClear) {
+                destX = p.cx + stepX * t * TILE;
+                destY = p.y + vertical * t * TILE;
+                break;
+              }
+            }
+          }
+          if (destX !== p.cx || destY !== p.y) {
+            this.particles.burst(p.cx, p.cy - 20, "#7ef9ff", 10, 160, 0.3, 3);
+            p.x = destX - p.w / 2;
+            p.y = destY;
+            p.vx = Math.cos(angle) * 120;
+            this.particles.burst(p.cx, p.cy - 20, "#b39ddb", 10, 160, 0.3, 3);
+            const sparkSlow = blinkFx.blinkSparkSlowPct ?? 0.2;
+            for (const s of this.scarabs) {
+              if (s.alive && Math.hypot(s.cx - p.cx, s.cy - p.cy) <= 120) {
+                s.applySlow(sparkSlow, 1.5);
+              }
+            }
+            this.particles.floatText(p.x, p.top - 20, "BLINK!", "#7ef9ff");
+          }
+        }
         this._syncHud();
       },
       onPistolReloadStart: () => {
         this.sound.pistolReload();
+        // Batch-2: Kickback-Slide Pistol momentum budget resets each magazine.
+        this._kickbackMagTotal = 0;
         this._syncHud();
       },
       onPistolReloaded: () => {
@@ -2144,10 +2635,15 @@ export class Game {
             lootRadius: 36,
             // Tether relics (Pitch-Dipped / Plague-Tether / Tether-Curse) need the
             // hook to latch enemies mid-flight; vanilla grappling stays wall-only.
+            // Batch-2 grapple payoffs (Storm-Spool / Decoy-Anchor / Vampiric-Hook)
+            // also resolve their latch effects on enemy contact.
             hitEnemies:
               this._hasRelic(stats, "pitch_dipped_grapple") ||
               this._hasRelic(stats, "plague_tether_reel") ||
-              this._hasRelic(stats, "tether_curse_hook"),
+              this._hasRelic(stats, "tether_curse_hook") ||
+              this._hasRelic(stats, "storm_spool_grapple") ||
+              this._hasRelic(stats, "decoy_anchor_hook") ||
+              this._hasRelic(stats, "vampiric_hook_coil"),
             enemies: this.scarabs,
             onLatchEnemy: (enemy) => {
               this.inventory.consumables.grapple = Math.max(
@@ -2252,7 +2748,13 @@ export class Game {
       this.inventory.startIdentifyBatch();
     }
     if (this.inventory.identifyJob || this.inventory.identifyBatch.length > 0) {
-      const idMult = idStaffed ? this.inventory.getStaffDef("identifier").speedMult : 1;
+      // Dead-key fix: PlayerStats.aggregate identifySpeedMult (from upgrades &
+      // enchantments) was computed but never consumed — fold it into the desk
+      // speed alongside a hired Identifier.
+      const idStats = this._getCurrentStats();
+      const idMult =
+        (idStaffed ? this.inventory.getStaffDef("identifier").speedMult : 1) *
+        (idStats.identifySpeedMult || 1);
       const res = this.inventory.advanceIdentify(dt, idMult);
       if (res.completed && res.relic) {
         if (this.mode === "SURFACE") {
@@ -2762,6 +3264,48 @@ export class Game {
             maxLife: 0.26,
           });
         }
+        // Batch-2: Gravity-Silt Flare — heavy silt cloud slows & grounds enemies.
+        const siltFlareFx = this._relicFx(stats, "gravity_silt_flare");
+        if (siltFlareFx) {
+          const sr = detonated.stunRadius * 1.2;
+          for (const s of this.scarabs) {
+            if (!s.alive) continue;
+            if (Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= sr) {
+              s.applySlow(siltFlareFx.siltSlowPct ?? 0.35, siltFlareFx.siltDuration ?? 3);
+              if (siltFlareFx.siltBlocksLeap) {
+                s.lockLeap(siltFlareFx.siltDuration ?? 3);
+              }
+            }
+          }
+          this.particles.floatText(detonated.x, detonated.y - 44, "SILT!", "#bcaaa4");
+        }
+        // Batch-2: Weighted-Switch Flare — cast-iron impact knocks chasers down.
+        const knockFx = this._relicFx(stats, "weighted_switch_flare");
+        if (knockFx) {
+          const kr = knockFx.flareKnockdownRadius ?? 80;
+          for (const s of this.scarabs) {
+            if (!s.alive) continue;
+            if (Math.hypot(s.cx - detonated.x, s.cy - detonated.y) <= kr) {
+              s.stun(knockFx.flareKnockdownDuration ?? 1.2);
+              this.particles.floatText(s.x, s.y - s.h - 26, "KNOCKED DOWN!", "#b0bec5");
+            }
+          }
+        }
+        // Batch-2: Draft-Chaser Flare — flash-draft leaves a burning wind trail.
+        const draftFx = this._relicFx(stats, "draft_chaser_flare");
+        if (draftFx) {
+          const burnLife = draftFx.draftTrailBurnDuration ?? 2;
+          for (let i = 0; i < 4; i++) {
+            this.groundTrails.push({
+              kind: "fire",
+              x: detonated.x + (i - 1.5) * 26,
+              y: detonated.y,
+              life: burnLife,
+              maxLife: burnLife,
+            });
+          }
+          this.particles.floatText(detonated.x, detonated.y - 44, "DRAFT!", "#ff7f50");
+        }
         // Mirage-Dust Pouch: one shimmering decoy per room, draws enemy fire.
         const mirageFx = this._relicFx(stats, "mirage_dust_pouch");
         if (mirageFx) {
@@ -3046,6 +3590,7 @@ export class Game {
                 en.def.knockY,
                 PALETTE.curseViolet,
                 7,
+                { attacker: en },
               );
               if (hit && en.def.inflictsDamp) {
                 this._applyDamp(1);
@@ -3129,6 +3674,42 @@ export class Game {
         const sBox = { x: s.x - s.w * 0.5, y: s.y - s.h, w: s.w, h: s.h };
 
         if (rectsOverlap(pBox, sBox)) {
+          // Batch-2: Pogo-Miner Pick — landing on an enemy's head while
+          // falling bounces you for 50% pickaxe damage, negates the fall,
+          // and banks momentum (no contact damage taken).
+          const pogoFx = this._relicFx(stats, "pogo_miner_pick");
+          if (
+            pogoFx &&
+            this.player.vy > 120 &&
+            this.player.bottom <= s.y - s.h * 0.3
+          ) {
+            const pogoDmg = computeEnemyHit({
+              base: stats.pickaxeDamage * (pogoFx.pogoBounceDamagePct ?? 0.5),
+              target: s,
+              stats,
+              source: "pickaxe",
+            });
+            const pogoDied = this._enemyTakeHit(
+              s,
+              pogoDmg,
+              (s.cx >= this.player.cx ? 1 : -1) * 120,
+              -240,
+              stats,
+              { source: "pickaxe" },
+            );
+            this.player.vy = -460;
+            this.player.onGround = false;
+            this._awardMomentum(pogoFx.pogoMomentum ?? 0.05, "POGO");
+            this.particles.floatText(this.player.x, this.player.top - 18, "POGO!", PALETTE.gold);
+            this.particles.floatText(
+              s.x,
+              s.y - s.h - 6,
+              `-${fmtDmg(pogoDmg)} POGO`,
+              "#f3c169",
+            );
+            if (pogoDied) this._onEnemyKilled(s, { source: "pickaxe" });
+            continue;
+          }
           const knockDir = this.player.x >= s.x ? 1 : -1;
           if (
             this._damagePlayer(
@@ -3137,6 +3718,7 @@ export class Game {
               s.def.knockY,
               "#c94a38",
               6,
+              { attacker: s },
             )
           ) {
             if (s.def.inflictsBurn) {
@@ -3160,6 +3742,10 @@ export class Game {
         continue;
       }
       t.life -= dt;
+      // Batch-2: keep the tethered flag lit while any tether holds this enemy
+      // (Tether-Vault Stock yank/amp + Silt-Plug Barrel CC synergy read it;
+      // Scarab ticks it down, so it fades 0.2s after the tether drops).
+      e.tetheredTimer = 0.2;
       this.tetherFx.push({
         x1: this.player.cx,
         y1: this.player.cy,
@@ -3178,6 +3764,28 @@ export class Game {
           t.tick += t.interval || 0.8;
           applyVenom(e, 1, { duration: 3, maxStacks: 3 });
           this.particles.floatText(e.x, e.y - e.h - 6, "+VENOM", "#7dff4f");
+        }
+      }
+      // Batch-2: Vampiric-Hook Coil — the blood tether leaks vitality back
+      // into the player while connected (2 HP per 0.5s, within reach).
+      if (t.hasLeech && t.life > 0) {
+        t.tick -= dt;
+        if (
+          t.tick <= 0 &&
+          Math.hypot(e.cx - this.player.cx, e.cy - this.player.cy) <= 340
+        ) {
+          t.tick += t.interval || 0.5;
+          const healed = Math.min(t.leechHp || 2, this.player.maxHp - this.player.hp);
+          if (healed > 0) {
+            this.player.hp += healed;
+            this.particles.floatText(
+              this.player.x,
+              this.player.top - 18,
+              `+${healed} HP LEECH`,
+              "#e74c3c",
+            );
+            this._syncHud();
+          }
         }
       }
     }
@@ -3387,15 +3995,51 @@ export class Game {
                 if (rollCrit(Math.random, pistolCritChance())) {
                   isCrit = true;
                   baseDmg *= pistolCritMultiplier(stats);
+                  // Batch-2: Blood-Brass Cylinder — pistol crits deal +60% damage
+                  // (cursed relic; the max-HP curse stays flavor-only per Batch-1).
+                  const bloodFx = this._relicFx(stats, "blood_brass_cylinder");
+                  if (bloodFx) baseDmg *= 1 + (bloodFx.bloodCritAmpPct ?? 0.6);
                 }
               }
               if (p.kind === "pellet" && p.startX !== undefined) {
                 const travelled = Math.hypot(p.x - p.startX, p.y - p.startY);
                 baseDmg *= shotgunFalloffMult(travelled, this._relicFx(stats, "grave_iron_choke"));
               }
+              // Batch-2: Hair-Trigger Sawed-Off — the focused first pellet of
+              // each blast lands +50%.
+              if (p.kind === "pellet" && p.firstPellet) {
+                const hairFx = this._relicFx(stats, "hair_trigger_sawed_off");
+                if (hairFx) baseDmg *= 1 + (hairFx.firstPelletAmpPct ?? 0.5);
+              }
+              // Batch-2 knockback modifiers (Lead-Dust Tip, Pendulum swing).
+              let effKbX = kbX;
+              let effKbY = kbY;
+              if (p.kind === "bullet") {
+                const leadFx = this._relicFx(stats, "lead_dust_tip");
+                if (leadFx) {
+                  baseDmg *= 1 + (leadFx.heavyRoundDamagePct ?? 0.25);
+                  effKbX *= 1.25;
+                  effKbY *= 1.25;
+                }
+                if (p.swingShot) {
+                  baseDmg *= p.swingDamageMult || 2;
+                  const swingKb = 1 + (p.swingKnockbackPct || 0.6);
+                  effKbX *= swingKb;
+                  effKbY *= swingKb;
+                }
+              }
+              // Batch-2: Laser-Prism Finial — +20% to the FIRST enemy each bolt
+              // hits, then the beam refracts a bonus 30% beam (see post-hit).
+              if (p.kind === "arcane" && !p.firstHitDone) {
+                const laserFx = this._relicFx(stats, "laser_prism_finial");
+                if (laserFx) {
+                  baseDmg *= 1 + (laserFx.focusFirstHitAmpPct ?? 0.2);
+                  p.firstHitDone = true;
+                }
+              }
               const hitDmg = computeEnemyHit({ base: baseDmg, target: s, stats, source: hitSource });
               const hitDist = Math.hypot(s.cx - this.player.cx, s.cy - this.player.cy);
-              const died = this._enemyTakeHit(s, hitDmg, kbX, kbY, stats, { source: hitSource });
+              const died = this._enemyTakeHit(s, hitDmg, effKbX, effKbY, stats, { source: hitSource });
               if (p.kind === "homing_scarab" && !died) {
                 s.stun(1.0);
               }
@@ -3412,6 +4056,79 @@ export class Game {
                   crit: isCrit,
                   baseDamage: p.damage,
                 });
+              }
+              // ---- Batch-2 on-hit procs ------------------------------------
+              if (!died) {
+                // Flechette-Reed Shell: barbed blasts make survivors bleed.
+                if (p.kind === "pellet" && p.barbBleedPct > 0) {
+                  const barbFx = this._relicFx(stats, "flechette_reed_shell");
+                  applyBleed(s, hitDmg * p.barbBleedPct, barbFx?.barbDuration ?? 2);
+                  this.particles.floatText(s.x, s.y - s.h - 18, "BLEED", "#c0392b");
+                }
+                // Amber-Coil Cartridge: every shotgun hit adds a Shock stack.
+                if (hitSource === "shotgun") {
+                  const coilFx = this._relicFx(stats, "amber_coil_cartridge");
+                  if (coilFx) {
+                    const { stacks } = applyShockStack(s, {
+                      maxStacks: coilFx.shockMaxStacks ?? 3,
+                    });
+                    if (stacks >= 2) {
+                      this.particles.floatText(s.x, s.y - s.h - 30, `STATIC x${stacks}`, "#f7dc6f");
+                    }
+                  }
+                }
+                // Tether-Vault Stock: tethered targets get yanked closer.
+                if (
+                  p.kind === "pellet" &&
+                  (s.tetheredTimer || 0) > 0 &&
+                  this._hasRelic(stats, "tether_vault_stock")
+                ) {
+                  const yd = Math.hypot(this.player.cx - s.cx, this.player.cy - s.cy) || 1;
+                  s.vx += ((this.player.cx - s.cx) / yd) * 240;
+                  s.vy += ((this.player.cy - s.cy) / yd) * 120;
+                }
+              }
+              if (p.kind === "arcane") {
+                // Echo-Bell Finial: scepter hits ring a bell wave (AoE + stagger).
+                this._scepterBellWave(s, hitDmg, stats);
+                // Silt-Scepter Lens: scepter hits kick a silt wake that slows.
+                const siltWakeFx = this._relicFx(stats, "silt_scepter_lens");
+                if (siltWakeFx) {
+                  for (const w of nearestEnemies(this.scarabs, s.cx, s.cy, {
+                    maxDist: 80,
+                    count: 4,
+                  })) {
+                    w.enemy.applySlow?.(siltWakeFx.siltWakeSlowPct ?? 0.25, siltWakeFx.siltWakeDuration ?? 1.5);
+                  }
+                }
+                // Laser-Prism Finial: the focused first hit refracts a bonus beam.
+                const laserFx = this._relicFx(stats, "laser_prism_finial");
+                if (laserFx && p.firstHitDone && !p.refracted) {
+                  p.refracted = true;
+                  const refractBase = p.damage * (laserFx.refractBeamDamagePct ?? 0.3);
+                  const targets = nearestEnemies(this.scarabs, s.cx, s.cy, {
+                    excludeIds: new Set([s.id, ...(p.hitIds || [])]),
+                    maxDist: 220,
+                    count: 1,
+                  });
+                  for (const { enemy: rt } of targets) {
+                    const rDmg = computeEnemyHit({ base: refractBase, target: rt, stats, source: "scepter" });
+                    const rDied = this._enemyTakeHit(rt, rDmg, Math.sign(rt.cx - s.cx || 1) * 90, -50, stats, {
+                      source: "scepter",
+                    });
+                    this.tetherFx.push({
+                      x1: s.cx,
+                      y1: s.cy,
+                      x2: rt.cx,
+                      y2: rt.cy,
+                      color: "#7ef9ff",
+                      life: 0.22,
+                      maxLife: 0.22,
+                    });
+                    this.particles.floatText(rt.x, rt.y - rt.h - 6, `-${fmtDmg(rDmg)} PRISM`, "#7ef9ff");
+                    if (rDied) this._onEnemyKilled(rt, { source: "scepter" });
+                  }
+                }
               }
               // Overclocked Chamber: consecutive pistol hits on one enemy stack fire rate.
               if (hitSource === "pistol" && this._hasRelic(stats, "overclocked_chamber")) {
@@ -3652,6 +4369,7 @@ export class Game {
                 -320,
                 PALETTE.curseViolet,
                 12,
+                { projectile: true },
               );
             } else {
               if (p.kind === "solar_fire") {
@@ -3663,6 +4381,7 @@ export class Game {
                 -200,
                 p.kind === "arrow" ? "#e74c3c" : "#7dff4f",
                 5,
+                { projectile: true },
               );
             }
             removed = true;

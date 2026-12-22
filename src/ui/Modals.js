@@ -1,5 +1,6 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
 import { ENEMY_DEFS } from "../entities/Scarab.js";
+import { bargainDiscount } from "../systems/RelicHooks.js";
 import relicsBatch1 from "../data/relics_batch1.json";
 import relicsBatch2 from "../data/relics_batch2.json";
 import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
@@ -2499,6 +2500,14 @@ export class Modals {
       inTomb: false,
     });
 
+    // Batch-2: Broker's Slide haggle (2% per 10 Gold spent, capped 10%,
+    // consumed on purchase) plus Merchant's Boots' +5% price improvement
+    // stack into one discount ratio on the Antiquities markup. Hoisted to
+    // method scope so the buy handler (below) sees it too.
+    const marketAct = stats.activeRelics || {};
+    const bargain = bargainDiscount(this.economy.bargainGoldSpent || 0, marketAct["brokers_slide"]);
+    const shopDiscount = bargain + (marketAct["merchants_boots"]?.shopPricePct ?? 0);
+
     const isBuyer = this._marketVendor === "buyer";
     const allowedTabs = this._marketTabsForVendor();
     if (!allowedTabs.includes(this._marketTab)) this._marketTab = allowedTabs[0];
@@ -2545,6 +2554,27 @@ export class Modals {
       }
       if (r.goldBonusPct) mult += r.goldBonusPct;
       if (r.appraisedPct) mult += r.appraisedPct;
+      // Batch-2 sell modifiers:
+      // Appraiser's Chisel — Pristine/Masterwork condition sells for +12%.
+      const chiselFx = act["appraisers_chisel"];
+      if (
+        chiselFx &&
+        (r.conditionId === "pristine" || r.conditionId === "masterwork")
+      ) {
+        mult += chiselFx.fineConditionSellPct ?? 0.12;
+      }
+      // Alchemist's Finial — relics that went through the cleaning station
+      // appraise for +15% (shop-bought relics skipped the station).
+      const finialFx = act["alchemists_finial"];
+      if (finialFx && !r.shopBought) {
+        mult += finialFx.cleanedAppraisePct ?? 0.15;
+      }
+      // Merchant's Boots — "buy/sell prices improve 5%": the buy half is the
+      // relic-shop discount below; this is the sell half. (Its
+      // shopVisitTimePct half is inert — no shop-visit timer exists; the card
+      // text was trimmed to match.)
+      const bootsFx = act["merchants_boots"];
+      if (bootsFx) mult += bootsFx.shopPricePct ?? 0.05;
       return Math.max(5, Math.round(r.value * mult));
     };
 
@@ -2700,7 +2730,7 @@ export class Modals {
           : allDefs.filter((d) => d.rarity === this._relicShopFilter);
       const relicRows = shopDefs
         .map((def) => {
-          const cost = this.inventory.getShopRelicCost(def);
+          const cost = this.inventory.getShopRelicCost(def, shopDiscount);
           const canBuy = this.economy.canAfford(cost);
           const rowCls =
             def.rarity === "cursed"
@@ -2835,8 +2865,10 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-buy-relic]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-buy-relic");
-        const res = this.inventory.buyShopRelic(id, this.economy);
+        const res = this.inventory.buyShopRelic(id, this.economy, shopDiscount);
         if (res.ok) {
+          // Broker's Slide — the accumulated haggle is spent with the purchase.
+          if (bargain > 0) this.economy.bargainGoldSpent = 0;
           this.sound.coin();
           this.hud.toast(
             `Purchased ${res.def.name} for ${res.cost}g — in your relic vault, ready to mount or sell`,

@@ -3,6 +3,10 @@ export class Economy {
     this.gold = initialGold;
     this.totalGoldEarned = 0;
     this.totalGoldSpent = 0;
+    // Batch-2: Broker's Slide — Gold spent accumulates haggle progress (2% per
+    // 10 Gold, capped by the relic). The earned discount is consumed (this
+    // resets to 0) on the next successful relic purchase — see Modals.js.
+    this.bargainGoldSpent = 0;
   }
 
   canAfford(amount) {
@@ -13,6 +17,7 @@ export class Economy {
     if (amount < 0 || this.gold < amount) return false;
     this.gold -= amount;
     this.totalGoldSpent += amount;
+    this.bargainGoldSpent += amount;
     return true;
   }
 
