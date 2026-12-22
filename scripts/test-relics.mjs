@@ -56,6 +56,24 @@ import {
   PlayerStats,
   IMPLEMENTED_EFFECT_KEYS,
 } from "../src/systems/PlayerStats.js";
+import relicsBatch1Defs from "../src/data/relics_batch1.json" with { type: "json" };
+import relicsBatch2Defs from "../src/data/relics_batch2.json" with { type: "json" };
+import gearData from "../src/data/gear.json" with { type: "json" };
+import levelsData from "../src/data/levels.json" with { type: "json" };
+import { Inventory } from "../src/systems/Inventory.js";
+
+// Deterministic LCG so drop-pool regression tests never flake.
+function makeLcg(seed = 123456789) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function makeTestInventory() {
+  return new Inventory(relicsBatch1Defs, gearData, levelsData);
+}
 
 let passed = 0;
 let failed = 0;
@@ -516,6 +534,96 @@ test("vanilla grapple (hitEnemies:false) flies past enemies and only latches til
   }
   assert.equal(latched, null, "enemy latch must stay off for vanilla grappling");
   assert.ok(tileLatched && hook.dead, "hook latches the wall tile instead");
+});
+
+// ==================== Batch-2 event drop-pool regression (2026-12-22) ====================
+// Before the fix, getBatch1Pool() returned only the 52 Batch-1 defs, so event
+// rooms / hard events / tide vaults / gauntlets / speed brackets could NEVER
+// drop a Batch-2 relic. Every roll path must draw the merged 96-def roster.
+
+test("event relic pool merges Batch-1 + Batch-2 (96 unique defs)", () => {
+  const inv = makeTestInventory();
+  const pool = inv.getEventRelicPool();
+  assert.equal(pool.length, 96, "pool must hold both batches");
+  assert.equal(
+    new Set(pool.map((r) => r.id)).size,
+    96,
+    "pool ids must be unique",
+  );
+});
+
+test("rollBatch1Loot can actually roll Batch-2 relics", () => {
+  const inv = makeTestInventory();
+  const batch2Ids = new Set(relicsBatch2Defs.relics.map((r) => r.id));
+  const rng = makeLcg(987654321);
+  let sawBatch2 = false;
+  for (let i = 0; i < 300 && !sawBatch2; i++) {
+    const relic = inv.rollBatch1Loot("outer_sand", { rng });
+    if (batch2Ids.has(relic.defId)) sawBatch2 = true;
+  }
+  assert.ok(
+    sawBatch2,
+    "300 event-room rolls must include at least one Batch-2 def",
+  );
+});
+
+test("rollHardEventLoot includes Batch-2 defs at the Gilded floor", () => {
+  const inv = makeTestInventory();
+  const batch2Ids = new Set(relicsBatch2Defs.relics.map((r) => r.id));
+  const rng = makeLcg(24680);
+  let sawBatch2 = false;
+  for (let i = 0; i < 200 && !sawBatch2; i++) {
+    const relic = inv.rollHardEventLoot("outer_sand", rng);
+    if (batch2Ids.has(relic.defId)) sawBatch2 = true;
+  }
+  assert.ok(
+    sawBatch2,
+    "hard-event rolls (Gilded+ floor) must include Batch-2 defs",
+  );
+});
+
+test("swift speed-bracket bonus rolls from the merged non-cursed pool", () => {
+  const inv = makeTestInventory();
+  const batch2Ids = new Set(relicsBatch2Defs.relics.map((r) => r.id));
+  const rng = makeLcg(13579);
+  let sawBatch2 = false;
+  for (let i = 0; i < 200 && !sawBatch2; i++) {
+    const res = inv.rollSpeedBracketBonus("outer_sand", 10, rng);
+    assert.equal(res.bracket, "swift");
+    assert.ok(res.relic, "swift bracket always grants a relic");
+    assert.notEqual(res.relic.rarity, "cursed", "swift bonus is never cursed");
+    if (batch2Ids.has(res.relic.defId)) sawBatch2 = true;
+  }
+  assert.ok(
+    sawBatch2,
+    "swift-bracket rolls must include Batch-2 defs",
+  );
+});
+
+test("fast speed-bracket bonus grants a clean revealed event-drop instance", () => {
+  const inv = makeTestInventory();
+  const rng = makeLcg(86421);
+  const res = inv.rollSpeedBracketBonus("outer_sand", 90, rng); // 75 < 90 <= 110 → fast
+  assert.equal(res.bracket, "fast");
+  assert.ok(res.relic);
+  assert.equal(res.relic.state, "revealed");
+  assert.equal(res.relic.source, "batch1", "marker covers both batches");
+  assert.equal(res.relic.cleanProgress, 1);
+});
+
+test("shop stock includes Batch-2 and can sell one", () => {
+  const inv = makeTestInventory();
+  const batch2Ids = new Set(relicsBatch2Defs.relics.map((r) => r.id));
+  const shop = inv.getShopRelicDefs();
+  assert.ok(
+    shop.some((r) => batch2Ids.has(r.id)),
+    "Antiquities Buyer must stock Batch-2 defs",
+  );
+  assert.equal(shop.length, 86, "96 defs minus 10 built-in curses");
+  const def2 = relicsBatch2Defs.relics.find((r) => r.rarity !== "cursed");
+  const res = inv.buyShopRelic(def2.id, { spend: () => true });
+  assert.ok(res.ok, "Batch-2 relic must be purchasable");
+  assert.equal(inv.revealedVault.at(-1).defId, def2.id);
 });
 
 console.log(`relic tests: ${passed} passed, ${failed} failed`);

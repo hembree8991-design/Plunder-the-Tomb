@@ -18,7 +18,7 @@ const game = new Game({
 //   __pttDev.clearRelics()                             unsocket everything
 if (new URLSearchParams(window.location.search).has("dev")) {
   const defsById = new Map(
-    (game.inventory.getBatch1Pool?.() || []).map((d) => [d.id, d]),
+    (game.inventory.getEventRelicPool?.() || []).map((d) => [d.id, d]),
   );
   const catalog = [...(relicsBatch1.relics || []), ...(relicsBatch2.relics || [])];
   for (const d of catalog) if (!defsById.has(d.id)) defsById.set(d.id, d);

@@ -1,6 +1,6 @@
-import relicsBatch1 from "../data/relics_batch1.json";
-import relicsBatch2 from "../data/relics_batch2.json";
-import enchantingData from "../data/enchanting.json";
+import relicsBatch1 from "../data/relics_batch1.json" with { type: "json" };
+import relicsBatch2 from "../data/relics_batch2.json" with { type: "json" };
+import enchantingData from "../data/enchanting.json" with { type: "json" };
 import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
@@ -386,16 +386,25 @@ export class Inventory {
     return this.createRelicInstance(def, levelDef, rng);
   }
 
-  // ==================== Batch 1 (Clean Event-Drop Relics) ====================
+  // ==================== Clean Event-Drop Relics (Batch 1 + Batch 2) ====================
 
-  getBatch1Pool() {
-    return this.batch1Data?.relics || [];
+  /**
+   * The pool event-room rewards, hard-event loot, and speed-bracket bonuses
+   * draw from: the FULL merged sheet-art roster (Batch 1 + Batch 2, 96 defs).
+   * Historically named `getBatch1Pool` and Batch-1-only — Batch-2 relics were
+   * unrollable from every event path until this was merged (fixed 2026-12-22;
+   * both batches share the "drop from event rooms fully revealed" contract).
+   */
+  getEventRelicPool() {
+    return this.relicsData.relics;
   }
 
   /**
-   * Batch-1 relics drop from event rooms fully revealed: clean, known effect,
-   * no Cleaning Station / Identifier Desk visit. The `source: "batch1"` marker
-   * routes extraction banking and speed-bracket bonuses through the batch-1 pool.
+   * Event-drop relics drop from event rooms fully revealed: clean, known
+   * effect, no Cleaning Station / Identifier Desk visit. The
+   * `source: "batch1"` marker (historical name — it means "clean event-drop
+   * instance", covering BOTH batches) routes extraction banking and
+   * speed-bracket bonuses through the revealed-vault path.
    */
   createBatch1Instance(relicDef, levelDef, rng = Math.random) {
     const condition = this._rollCondition(rng);
@@ -443,7 +452,7 @@ export class Inventory {
     { minRarity = null, rng = Math.random } = {},
   ) {
     const levelDef = this.getLevelDef(levelId);
-    const all = this.getBatch1Pool();
+    const all = this.getEventRelicPool();
     if (all.length === 0) return this.rollRandomLoot(levelId, { rng });
 
     // Stage-gated event-room weights (see STAGE_DROP_PROFILES): Stage 1 is
@@ -541,7 +550,7 @@ export class Inventory {
     // Swift: boosted tier table, min Gilded, ignores the stage Mythic ceiling.
     const profile = getStageDropProfile(levelDef?.index ?? 1);
     const tier = pickWeightedTier(profile.swift, rng);
-    const all = this.getBatch1Pool();
+    const all = this.getEventRelicPool();
     const nonCursed = all.filter((r) => r.rarity !== "cursed");
     let tierPool = nonCursed.filter((r) => r.rarity === tier);
     if (tierPool.length === 0) {
