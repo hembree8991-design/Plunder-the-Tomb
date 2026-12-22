@@ -2209,10 +2209,15 @@ export class TombGenerator {
       tileMap.fillRect(s.x, s.y, s.w, s.h, TILES.EMPTY);
     }
 
-    // In Stage 2, add a few stackable water pit rows recessed into wide weave corridor floors (away from shafts)
+    // In Stage 2, recess stackable water pit rows into wide corridor & big
+    // chamber floors (away from shafts). Flood zones are the stage signature,
+    // so they are dense: corridors >=18 wide carry up to 3 pools spaced ~8
+    // tiles apart, and every large chamber gets one mid-floor pool.
     if (isStage2) {
       for (const r of rooms) {
-        if (r.type !== ROOM_TYPES.CORRIDOR || r.w < 24) continue;
+        const isWideCorridor = r.type === ROOM_TYPES.CORRIDOR && r.w >= 18;
+        const isBigChamber = r.type === ROOM_TYPES.CHAMBER && r.w >= 16;
+        if (!isWideCorridor && !isBigChamber) continue;
         const floorTy = r.y + r.h;
         const isNearShaft = (tx) =>
           shafts.some(
@@ -2222,13 +2227,15 @@ export class TombGenerator {
               s.y + s.h >= r.y - 1 &&
               s.y <= r.y + r.h + 1,
           );
+        const step = isWideCorridor ? 8 : 11;
+        const maxRows = isWideCorridor ? 3 : 1;
         const candidates = [];
-        for (let tx = r.x + 5; tx <= r.x + r.w - 8; tx += 11) {
+        for (let tx = r.x + 5; tx <= r.x + r.w - 8; tx += step) {
           if (!isNearShaft(tx) && !isNearShaft(tx + 1) && !isNearShaft(tx + 2)) {
             candidates.push(tx);
           }
         }
-        for (let i = 0; i < Math.min(2, candidates.length); i++) {
+        for (let i = 0; i < Math.min(maxRows, candidates.length); i++) {
           const startTx = candidates[i];
           const len = 3;
           for (let dx = 0; dx < len; dx++) {
@@ -2241,7 +2248,69 @@ export class TombGenerator {
           }
         }
       }
+    }
 
+    // Stage 3 flame-grate density pass: beyond the hand-placed template
+    // grates, every regular chamber/corridor gets 1-2 extra grates on
+    // validated floor spans (solid ground, 2 tiles of headroom, clear of
+    // shafts, doors and other grates by 4 tiles). Flame fields are the
+    // stage signature hazard.
+    if (isStage3) {
+      for (const r of rooms) {
+        if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        const spots = [];
+        for (let tx = r.x + 3; tx <= r.x + r.w - 4; tx++) {
+          if (!tileMap.isSolid(tx, floorTy)) continue;
+          if (tileMap.get(tx, floorTy - 1) !== TILES.EMPTY) continue;
+          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+          if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 3) continue;
+          if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 3) continue;
+          if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 3)) continue;
+          spots.push(tx);
+        }
+        shuffle(spots, rng);
+        const target = r.type === ROOM_TYPES.CHAMBER ? (rng() < 0.5 ? 1 : 2) : 1;
+        let placed = 0;
+        for (const tx of spots) {
+          if (placed >= target) break;
+          const gx = (tx + 0.5) * TILE;
+          const floorYPx = floorTy * TILE;
+          // Keep a 4-tile breathing gap from every existing grate (template,
+          // gauntlet or freshly placed) so columns never wall off a lane.
+          if (
+            flameGrates.some(
+              (g) =>
+                Math.abs(g.x - gx) < TILE * 4 &&
+                Math.abs(g.floorY - floorYPx) < TILE * 1.5,
+            )
+          ) {
+            continue;
+          }
+          flameGrates.push({
+            id: `grate_${flameGrates.length}`,
+            x: gx,
+            floorY: floorYPx,
+            w: 38,
+            h: 68,
+            dormant: false,
+            enhanced: false,
+            plinthRoomId: null,
+            waveGroup: 0,
+            telegraphDuration: 0.55,
+            activeDuration: 1.4,
+            dormantDuration: 1.5,
+            phase: rng() * 3.45,
+            state: "dormant",
+            emberTimer: 0,
+          });
+          placed++;
+        }
+      }
+    }
+
+    if (isStage2) {
       // Light extra pass of Stage 2 flora props along flat floor tiles
       for (const r of rooms) {
         if (
@@ -3082,7 +3151,7 @@ export class TombGenerator {
         if (
           cursePlates.some(
             (c) =>
-              Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
+              Math.abs(c.x - px) < TILE * 3 && Math.abs(c.floorY - floorY) < TILE * 2,
           )
         ) {
           continue;
@@ -3097,22 +3166,24 @@ export class TombGenerator {
         });
       }
 
-      // Detonating vessel plinths — 1 per room at most, well away from plates
+      // Detonating vessel plinths — up to 2 per room, well away from each
+      // other and from the curse plates.
       for (const r of hazardRooms) {
         if (vesselPlinths.length >= maxVesselPlinths) break;
         const floorY = (r.y + r.h) * TILE;
+        let placedInRoom = 0;
         for (const tx of floorSpotsFor(r)) {
-          if (vesselPlinths.length >= maxVesselPlinths) break;
+          if (vesselPlinths.length >= maxVesselPlinths || placedInRoom >= 2) break;
           const px = (tx + 0.5) * TILE;
           if (propBlocks(px, floorY)) continue;
           if (
             vesselPlinths.some(
               (v) =>
-                Math.abs(v.x - px) < TILE * 5 && Math.abs(v.floorY - floorY) < TILE * 2,
+                Math.abs(v.x - px) < TILE * 4.5 && Math.abs(v.floorY - floorY) < TILE * 2,
             ) ||
             cursePlates.some(
               (c) =>
-                Math.abs(c.x - px) < TILE * 4 && Math.abs(c.floorY - floorY) < TILE * 2,
+                Math.abs(c.x - px) < TILE * 3 && Math.abs(c.floorY - floorY) < TILE * 2,
             )
           ) {
             continue;
@@ -3125,7 +3196,7 @@ export class TombGenerator {
             fuseTimer: 0,
             animTime: 0,
           });
-          break;
+          placedInRoom++;
         }
       }
 
@@ -3245,7 +3316,7 @@ export class TombGenerator {
       // anything standing on them skyward. Placed as contiguous runs of
       // tile-sized grates (stacked like the Stage 2 water pools); every
       // grate in a run shares its eruption timer so it fires as one column.
-      // Budgeted per room (max 2 runs each) so long halls actually carry
+      // Budgeted per room (max 3 runs each) so long halls actually carry
       // vents, and every run is paired with a random overhead threat —
       // ceiling spike strips, hovering flyers, or both — so the launch has
       // teeth: riding a vent throws you into whatever waits above it.
@@ -3270,7 +3341,7 @@ export class TombGenerator {
       const runsByRoom = new Map();
       for (const spot of ventPool) {
         if (gravVents.length >= maxGravVents) break;
-        if ((runsByRoom.get(spot.room.id) || 0) >= 2) continue;
+        if ((runsByRoom.get(spot.room.id) || 0) >= 3) continue;
         const spotKey = `${spot.tx}:${spot.floorY}`;
         if (claimedVents.has(spotKey)) continue;
         // Lay a 2-3 tile run along this floor, stopping at invalid tiles.

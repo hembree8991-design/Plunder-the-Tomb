@@ -40,7 +40,7 @@
       "plannedTheme": "Submerged sandstone vaults, tide-worn murals & amphibious guardians",
       "speedBrackets": { "swiftUnder": 95, "fastUnder": 135 },
       "tileConfig": {
-        "maxArrowTraps": 10,
+        "maxArrowTraps": 14,
         "puzzleLength": 4,
         "tombSteps": 4,
         "tombWindow": 1.5,
@@ -79,8 +79,8 @@
       "speedBrackets": { "swiftUnder": 130, "fastUnder": 185 },
       "tileConfig": {
         "maxArrowTraps": 0,
-        "maxCursePlates": 8,
-        "maxVesselPlinths": 6,
+        "maxCursePlates": 14,
+        "maxVesselPlinths": 10,
         "maxWeepingMasks": 6,
         "puzzleLength": 5,
         "tombSteps": 5,
@@ -102,7 +102,7 @@
       "tileConfig": {
         "maxArrowTraps": 0,
         "maxLaserSweeps": 6,
-        "maxGravVents": 12,
+        "maxGravVents": 20,
         "puzzleLength": 5,
         "tombSteps": 5,
         "tombWindow": 1.25,

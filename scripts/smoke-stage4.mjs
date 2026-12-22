@@ -32,7 +32,11 @@ for (let i = 0; i < 12; i++) {
     failures++;
     console.error("  !! Stage 3/1 carryover detected in Level 4");
   }
-  if (plates > 8 || plinths > 6 || masks > 6) {
+  if (
+    plates > (cfg4.maxCursePlates ?? 8) ||
+    plinths > (cfg4.maxVesselPlinths ?? 6) ||
+    masks > (cfg4.maxWeepingMasks ?? 6)
+  ) {
     failures++;
     console.error("  !! Stage 4 hazard caps exceeded");
   }

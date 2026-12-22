@@ -34,7 +34,7 @@ Playable **HTML5 Canvas / CSS / JavaScript** 2D side-scrolling platformer extrac
 
 ## Architecture
 
-- `src/data/` — Structured JSON tables (`relics.json`, `gear.json`, `levels.json`)
+- `src/data/` — Structured JSON tables (`relics_batch1.json`, `gear.json`, `enchanting.json`, `levels.json`)
 - `src/world/` — `Constants.js`, `TileMap.js`, `SurfaceWorld.js`, `TombGenerator.js`
 - `src/systems/` — Decoupled `Input.js`, `Economy.js`, `Inventory.js`, `PlayerStats.js`, `DiveTimer.js`
 - `src/entities/` — `Player.js`, `Scarab.js`, `CurseStalker.js`, `Flare.js`, `GrappleHook.js`, `LootPickup.js`, `Particles.js`

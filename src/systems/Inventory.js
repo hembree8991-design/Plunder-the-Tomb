@@ -104,12 +104,15 @@ export class Inventory {
     this.levelsData = levelsData;
     this.batch1Data = relicsBatch1;
 
-    // The sheet-art roster (relics_batch1.json) fully replaces the legacy
-    // relic defs: every relic in the game — drops, shop stock, compendium,
-    // speed-bracket bonuses — is a Batch 1 relic with sheet/VFX art.
-    // relics.json still supplies shared `conditions` / `cleanDurations`.
+    // relics_batch1.json is the ONLY relic roster in the game — the legacy
+    // 75-relic relics.json was deleted (2026-12-21). Every relic source
+    // (drops, shop stock, compendium, speed-bracket bonuses) rolls the 52
+    // sheet-art Batch-1 defs, and the file also carries the shared
+    // `conditions` / `cleanDurations` tables the dirty->clean->identify
+    // flow reads. Force batch1 here so no caller can ever re-inject legacy
+    // data.
     if (this.batch1Data?.relics?.length) {
-      this.relicsData = { ...relicsData, relics: this.batch1Data.relics };
+      this.relicsData = this.batch1Data;
     }
 
     this.maxSatchelSlots = Infinity;

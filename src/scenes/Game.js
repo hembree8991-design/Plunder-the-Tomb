@@ -1,4 +1,4 @@
-import relicsData from "../data/relics.json";
+import relicsData from "../data/relics_batch1.json";
 import gearData from "../data/gear.json";
 import levelsData from "../data/levels.json";
 

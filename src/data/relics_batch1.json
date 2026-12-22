@@ -1,5 +1,17 @@
 {
-  "note": "Batch 1: clean, fully-revealed relics backed by the 52 icon-sheet art names (relic_update_expanded.md). Drop source: event-room completions (Fight Room, Puzzle, Locked Tomb, Rising-Tide, Plinth Gauntlet). Effects drafted in relics_update.md style; combat hooks land in a later phase — Relic Lab previews icon + VFX and curation marks live in localStorage. icon/vfx refs point at src/data/relic_sheets_manifest.json sheet ids; cell is 0-based row-major; vfx row is 0-based.",
+  "note": "Batch 1: clean, fully-revealed relics backed by the 52 icon-sheet art names (relic_update_expanded.md). Drop source: event-room completions (Fight Room, Puzzle, Locked Tomb, Rising-Tide, Plinth Gauntlet). Effects drafted in relics_update.md style; combat hooks land in a later phase — Relic Lab previews icon + VFX and curation marks live in localStorage. icon/vfx refs point at src/data/relic_sheets_manifest.json sheet ids; cell is 0-based row-major; vfx row is 0-based. This file is the ONLY relic roster in the game (the legacy 75-relic relics.json was deleted 2026-12-21); it also carries the shared condition rolls & cleaning durations formerly kept in relics.json.",
+  "conditions": [
+    { "id": "cracked", "label": "Cracked", "mult": 0.85, "weight": 22 },
+    { "id": "standard", "label": "Standard", "mult": 1.0, "weight": 48 },
+    { "id": "pristine", "label": "Pristine", "mult": 1.2, "weight": 22 },
+    { "id": "masterwork", "label": "Masterwork", "mult": 1.45, "weight": 8 }
+  ],
+  "cleanDurations": {
+    "fast": 14,
+    "medium": 22,
+    "slow": 32,
+    "very_slow": 44
+  },
   "relics": [
     { "id": "sun_lance_focusing_crystal", "name": "Sun-Lance Focusing Crystal", "rarity": "mythic", "level": 1, "baseGold": 540, "slots": 1, "cleanTime": "fast", "category": "Weapons", "boundItem": "scepter", "boostLabel": "Every 4th Scepter bolt leaves a hovering Sun-Lance beam-scar that deals 60% bolt damage over 1.5s and strips enemy shields.", "cooldown": "1 scar per bolt volley.", "effect": { "sunLanceEveryShots": 4, "scarDamagePct": 0.6, "scarDuration": 1.5 }, "comboTags": ["weapon_scepter", "aoe_blast", "beam_scar"], "icon": { "sheet": "icon_1", "cell": 0 }, "vfx": { "sheet": "vfx_1", "row": 0 }, "setTag": "Weapons", "curseEligible": false },
     { "id": "dragon_breath_wadding", "name": "Dragon-Breath Wadding", "rarity": "gilded", "level": 1, "baseGold": 125, "slots": 1, "cleanTime": "fast", "category": "Weapons", "boundItem": "shotgun", "boostLabel": "Shotgun pellets ignite a short ember cone, applying Burn for 2.5s on hit.", "cooldown": "Always active.", "effect": { "pelletBurnDuration": 2.5 }, "comboTags": ["weapon_shotgun", "primer_burn"], "icon": { "sheet": "icon_1", "cell": 1 }, "vfx": { "sheet": "vfx_1", "row": 1 }, "setTag": "Weapons", "curseEligible": false },

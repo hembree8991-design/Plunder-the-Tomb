@@ -11,6 +11,55 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
+// ============ Legacy roster guard ============
+// The legacy 75-relic table (src/data/relics.json) was deleted on 2026-12-21
+// and fully replaced by relics_batch1.json. This guard fails the audit if the
+// legacy file reappears or if any legacy relic id leaks back into src/.
+const LEGACY_ROSTER_IDS = [
+  "architects_plumb_bob", "gilded_scarab_stamp", "sand_dial_of_thoth", "soapstone_wash_basin",
+  "reed_basket_of_offerings", "masons_chalk_line", "copper_sieve", "linen_ledger_ribbon",
+  "clay_lamp_wick", "brass_weight_stone", "tea_merchants_kettle", "papyrus_shipping_tag",
+  "sandstone_wedge", "sandstone_metronome", "guards_copper_whistle", "bronze_counterweight",
+  "appraisers_monocle", "jackals_warning_bell", "scribes_forged_seal", "watchmans_brass_horn",
+  "sluice_masters_valve", "gilded_tally_board", "scribes_pattern_slate", "surveyors_oil_lamp",
+  "embalmers_natron_jar", "archivists_magnifier", "bazaar_hagglers_ring", "rope_makers_spool",
+  "cobra_skin_bookmark", "ivory_abacus", "nobles_banquet_seal", "sunken_lock_key",
+  "midass_clay_mold", "anubiss_incense_censer", "cairo_harbor_ledger", "pharaohs_tax_stamp",
+  "alabaster_key_tile", "high_priests_chisel", "royal_cartouche_die", "star_chart_astrolabe",
+  "gilded_hourglass_frame", "barge_captains_manifest", "temple_wardens_seal", "alabaster_salt_bowl",
+  "viziers_signet", "pharaohs_blueprint", "cursed_relic_crucible", "eclipse_sundial",
+  "merchants_priority_token", "exorcists_brass_bell", "crown_of_the_two_lands", "scales_of_maat",
+  "solar_barge_anchor", "library_of_alexandria_scroll", "thoths_cipher_ring", "royal_mint_press",
+  "chronicle_of_the_nile", "master_artisans_loupe", "tomb_robbers_master_key", "golden_scarab_heart",
+  "heart_of_apophis", "mask_of_the_nameless_pharaoh", "sets_storm_ledger",
+  "canopic_jar_of_the_hollow_king", "eye_of_the_duat", "obsidian_executioners_seal",
+  "avarices_bottomless_urn", "shattered_sundial_of_chaos", "labyrinthine_floor_seal",
+  "cursed_scribes_palette", "blood_gold_ingot", "jackal_kings_leash", "plague_bearers_amphora",
+  "idol_of_the_hurried_nile", "mirror_of_the_underworld",
+];
+const legacyErrors = [];
+if (fs.existsSync(path.join(root, "src/data/relics.json"))) {
+  legacyErrors.push("src/data/relics.json exists again — the legacy roster must stay deleted");
+}
+const walkSrc = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walkSrc(path.join(dir, e.name)) : [path.join(dir, e.name)],
+  );
+for (const file of walkSrc(path.join(root, "src"))) {
+  if (!/\.(js|json|html|css)$/.test(file)) continue;
+  const src = fs.readFileSync(file, "utf8");
+  for (const id of LEGACY_ROSTER_IDS) {
+    if (src.includes(`"${id}"`) || src.includes(`'${id}'`) || src.includes(`\`${id}\``)) {
+      legacyErrors.push(`legacy relic id "${id}" referenced in ${path.relative(root, file)}`);
+    }
+  }
+}
+if (legacyErrors.length) {
+  console.error("LEGACY RELIC GUARD FAILED:");
+  for (const e of legacyErrors) console.error(`  !! ${e}`);
+  process.exit(1);
+}
+
 const data = JSON.parse(read("src/data/relics_batch1.json"));
 const relics = data.relics || data;
 

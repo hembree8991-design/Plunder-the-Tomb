@@ -63,17 +63,6 @@
       "maxBuys": 8
     },
     {
-      "id": "shell_loops",
-      "name": "Shell Loops",
-      "fits": ["shotgun"],
-      "stat": "shellBonus",
-      "amount": 1,
-      "buffLabel": "+1 shell in the clip",
-      "baseCost": 220,
-      "costMult": 2.2,
-      "maxBuys": 3
-    },
-    {
       "id": "pistol",
       "name": "9mm Pistol",
       "fits": ["pistol"],
