@@ -177,6 +177,7 @@ export class SpriteAtlas {
     this._loadSheet("snake_venom", "assets/sprites/snake_venom");
     this._loadSheet("toad", "assets/sprites/toad");
     this._loadSheet("fire_grates", "assets/sprites/fire_grates");
+    this._loadSheet("speed_platform", "assets/sprites/speed_platform");
     this._loadSheet("swinging_blade", "assets/sprites/swinging_blade");
     this._loadSheet("gilded_sphinx", "assets/sprites/gilded_sphinx");
     this._loadSheet("bastet_dancer", "assets/sprites/bastet_dancer");

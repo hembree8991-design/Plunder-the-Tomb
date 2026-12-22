@@ -1,0 +1,31 @@
+{
+  "name": "speed_platform",
+  "cellW": 309,
+  "cellH": 196,
+  "cols": 6,
+  "rows": 2,
+  "frameCount": 12,
+  "sheetW": 1854,
+  "sheetH": 392,
+  "platLeft": 10.65,
+  "platTop": 64.53,
+  "platWidth": 288,
+  "platHeight": 74.49,
+  "anchorX": 154.65,
+  "anchorY": 64.53,
+  "bodyHeight": 74.49,
+  "clips": {
+    "flow": {
+      "start": 0,
+      "count": 6,
+      "fps": 9,
+      "loop": "loop"
+    },
+    "burst": {
+      "start": 6,
+      "count": 6,
+      "fps": 14,
+      "loop": "once"
+    }
+  }
+}

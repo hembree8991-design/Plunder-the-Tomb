@@ -1732,6 +1732,7 @@ export class TombGenerator {
     const laserSweeps = [];
     const gravVents = [];
     const ceilingSpikes = [];
+    const speedPlatforms = [];
     let starGate = null;
 
     let spawn = { x: 0, y: 0 };
@@ -3506,6 +3507,116 @@ export class TombGenerator {
       }
     }
 
+    // Speed Boost Platforms — every stage: recessed floor inlays that hand the
+    // runner an instant momentum surge (half of the +95% max-speed modifier,
+    // see Constants.SPEED_PLATFORM_MOMENTUM). Corridors & sprint/gauntlet halls
+    // — the speedrun lanes — carry up to two pads; any other chamber or
+    // corridor tops up with one. Only validated floor spans qualify (solid,
+    // flat ground with 2 tiles of headroom, clear of shafts, doors, other
+    // hazards, props and neighbouring pads), so each pad reads as its own
+    // flush-floor accent. Arrow direction mirrors to the room's exit heading;
+    // the boost itself works either way.
+    {
+      const maxSpeedPlatforms = 8;
+      const padTiles = 3;
+      const isNearShaftPad = (tx, r) =>
+        shafts.some(
+          (s) =>
+            tx >= s.x - 3 &&
+            tx <= s.x + s.w + 2 &&
+            s.y + s.h >= r.y - 1 &&
+            s.y <= r.y + r.h + 1,
+        );
+      const padBlocked = (px, floorY) =>
+        props.some(
+          (p) =>
+            p.anchor !== "top" &&
+            Math.abs(p.x - px) < TILE * 2 &&
+            Math.abs(p.bottomY - floorY) < TILE,
+        ) ||
+        speedPlatforms.some(
+          (sp) => Math.abs(sp.x - px) < TILE * 6 && Math.abs(sp.floorY - floorY) < TILE * 2,
+        ) ||
+        flameGrates.some(
+          (g) => Math.abs(g.x - px) < TILE * 4 && Math.abs(g.floorY - floorY) < TILE * 1.5,
+        ) ||
+        cursePlates.some(
+          (c) => Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
+        ) ||
+        gravVents.some(
+          (v) => Math.abs(v.x - px) < TILE * 3.5 && Math.abs(v.floorY - floorY) < TILE * 2,
+        ) ||
+        vesselPlinths.some(
+          (v) => Math.abs(v.x - px) < TILE * 4.5 && Math.abs(v.floorY - floorY) < TILE * 2,
+        ) ||
+        arrowTraps.some(
+          (t) => Math.abs(t.padX - px) < TILE * 4 && Math.abs(t.padY - floorY) < TILE * 2,
+        );
+
+      const tryRoom = (r, cap) => {
+        if (speedPlatforms.length >= maxSpeedPlatforms) return;
+        const floorTy = r.y + r.h;
+        const attachedDoors = doorInfoByParent.get(r.id) || [];
+        const spots = [];
+        for (let tx = r.x + 3; tx <= r.x + r.w - 3 - padTiles; tx++) {
+          let floorOk = true;
+          for (let dx = 0; dx < padTiles; dx++) {
+            const t = tileMap.get(tx + dx, floorTy);
+            if (t !== TILES.SOLID && t !== TILES.BEDROCK) {
+              floorOk = false;
+              break;
+            }
+          }
+          if (!floorOk) continue;
+          if (tileMap.get(tx, floorTy - 1) !== TILES.EMPTY) continue;
+          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+          if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 4) continue;
+          if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 4) continue;
+          if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 4)) continue;
+          if (isNearShaftPad(tx, r)) continue;
+          spots.push(tx);
+        }
+        let placed = 0;
+        for (const tx of shuffle(spots, rng)) {
+          if (placed >= cap || speedPlatforms.length >= maxSpeedPlatforms) break;
+          const px = (tx + padTiles / 2) * TILE;
+          const floorY = floorTy * TILE;
+          if (padBlocked(px, floorY)) continue;
+          speedPlatforms.push({
+            id: `pad_${speedPlatforms.length}`,
+            x: px,
+            floorY,
+            tiles: padTiles,
+            dir: Math.sign(r.exitX - r.entryX) || 1,
+            burstTimer: 0,
+            cooldownTimer: 0,
+          });
+          placed++;
+        }
+      };
+
+      // Speedrun lanes first: corridors & sprint/gauntlet halls get up to two
+      // pads; the remaining chambers/corridors only top up the global budget.
+      const isSpeedLane = (r) =>
+        r.type === ROOM_TYPES.CORRIDOR ||
+        r.category === "sprint" ||
+        r.category === "gauntlet";
+      for (const r of shuffle(
+        rooms.filter(
+          (r) => r.type !== ROOM_TYPES.EXTRACTION && isSpeedLane(r),
+        ),
+        rng,
+      )) {
+        tryRoom(r, 2);
+      }
+      for (const r of shuffle(rooms, rng)) {
+        if (speedPlatforms.length >= maxSpeedPlatforms) break;
+        if (r.type === ROOM_TYPES.EXTRACTION || isSpeedLane(r)) continue;
+        if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
+        tryRoom(r, 1);
+      }
+    }
+
     return {
       level,
       tileMap,
@@ -3534,6 +3645,7 @@ export class TombGenerator {
       laserSweeps,
       gravVents,
       ceilingSpikes,
+      speedPlatforms,
       starGate,
       pixelWidth: mapWidth * TILE,
       pixelHeight: mapHeight * TILE,

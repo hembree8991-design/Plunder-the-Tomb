@@ -2289,6 +2289,147 @@ async function packFireGratesSheet(srcPath) {
   return { outWebp, outJson, sheetW, sheetH, frameCount: cols, bytes: fs.statSync(outWebp).size };
 }
 
+// Speed Boost Platform sheet (input/speed_platform.jpeg): 6x2 green-screen
+// grid — top row is the 6-frame arrow-flow idle loop, bottom row is the
+// 6-frame power-on lightning burst. The platform is a floor inlay, so the
+// manifest carries the idle frame's content box (platLeft/platTop/
+// platWidth/platHeight) with the anchor at the platform's top-center:
+// WorldRenderer seats anchorY exactly on floorY so the deck reads as recessed
+// plating flush with the floor, and mirrors it for the room's run direction.
+async function packSpeedPlatformSheet(srcPath) {
+  const gridCols = 6;
+  const gridRows = 2;
+  const { data, info } = await sharp(srcPath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const W = info.width;
+  const H = info.height;
+  const srcCellW = Math.floor(W / gridCols);
+  const srcCellH = Math.floor(H / gridRows);
+
+  chromaKeyStrictGreen(data, W, H);
+
+  // Slice the keyed sheet into cells and measure each cell's content bounds.
+  const cells = [];
+  for (let i = 0; i < gridCols * gridRows; i++) {
+    const gc = i % gridCols;
+    const gr = Math.floor(i / gridCols);
+    const buf = Buffer.alloc(srcCellW * srcCellH * 4);
+    for (let y = 0; y < srcCellH; y++) {
+      const srcOff = ((gr * srcCellH + y) * W + gc * srcCellW) * 4;
+      data.copy(buf, y * srcCellW * 4, srcOff, srcOff + srcCellW * 4);
+    }
+    cells.push({ buf, bounds: measureOpaqueBounds(buf, srcCellW, srcCellH) });
+  }
+
+  const union = (list) => {
+    const u = { minX: Infinity, minY: Infinity, maxX: -1, maxY: -1 };
+    for (const b of list) {
+      if (b.maxX < 0) continue;
+      u.minX = Math.min(u.minX, b.minX);
+      u.minY = Math.min(u.minY, b.minY);
+      u.maxX = Math.max(u.maxX, b.maxX);
+      u.maxY = Math.max(u.maxY, b.maxY);
+    }
+    return u;
+  };
+  const idle = union(cells.slice(0, gridCols).map((c) => c.bounds));
+  const all = union(cells.map((c) => c.bounds));
+  if (idle.maxX < 0 || all.maxX < 0) {
+    throw new Error("speed_platform sheet has no visible content after chroma key");
+  }
+
+  // One shared crop rectangle for every cell so frames stay aligned; the
+  // union spans both rows so the burst lightning is never cut off.
+  const pad = 10;
+  const cropLeft = Math.max(0, all.minX - pad);
+  const cropTop = Math.max(0, all.minY - pad);
+  const cropW = Math.min(srcCellW - cropLeft, all.maxX + pad - cropLeft + 1);
+  const cropH = Math.min(srcCellH - cropTop, all.maxY + pad - cropTop + 1);
+
+  // Target ~3x resolution headroom over the 96px (3-tile) in-game width.
+  const idleW = idle.maxX - idle.minX + 1;
+  const scale = 288 / idleW;
+  const outW = Math.max(1, Math.round(cropW * scale));
+  const outH = Math.max(1, Math.round(cropH * scale));
+  const cellW = outW + 8;
+  const cellH = outH + 8;
+  const offX = Math.floor((cellW - outW) / 2);
+  const offY = Math.floor((cellH - outH) / 2);
+
+  const sheetW = gridCols * cellW;
+  const sheetH = gridRows * cellH;
+  const composites = [];
+  for (let i = 0; i < cells.length; i++) {
+    const resized = await sharp(cells[i].buf, {
+      raw: { width: srcCellW, height: srcCellH, channels: 4 },
+    })
+      .extract({ left: cropLeft, top: cropTop, width: cropW, height: cropH })
+      .resize(outW, outH, { fit: "fill" })
+      .png()
+      .toBuffer();
+    const col = i % gridCols;
+    const row = Math.floor(i / gridCols);
+    composites.push({ input: resized, left: col * cellW + offX, top: row * cellH + offY });
+  }
+
+  const outWebp = path.join(OUT_SPRITES, "speed_platform.webp");
+  await sharp({
+    create: {
+      width: sheetW,
+      height: sheetH,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite(composites)
+    .webp({ quality: 88, alphaQuality: 95, effort: 5 })
+    .toFile(outWebp);
+
+  // Idle content box in output cell coordinates — the renderer seats the
+  // platform's top-center anchor exactly on floorY.
+  const platLeft = Number(((idle.minX - cropLeft) * scale + offX).toFixed(2));
+  const platTop = Number(((idle.minY - cropTop) * scale + offY).toFixed(2));
+  const platWidth = Number((idleW * scale).toFixed(2));
+  const platHeight = Number(((idle.maxY - idle.minY + 1) * scale).toFixed(2));
+
+  const manifest = {
+    name: "speed_platform",
+    cellW,
+    cellH,
+    cols: gridCols,
+    rows: gridRows,
+    frameCount: gridCols * gridRows,
+    sheetW,
+    sheetH,
+    platLeft,
+    platTop,
+    platWidth,
+    platHeight,
+    anchorX: Number((platLeft + platWidth / 2).toFixed(2)),
+    anchorY: platTop,
+    bodyHeight: platHeight,
+    clips: {
+      flow: { start: 0, count: 6, fps: 9, loop: "loop" },
+      burst: { start: 6, count: 6, fps: 14, loop: "once" },
+    },
+  };
+  const outJson = path.join(OUT_SPRITES, "speed_platform.json");
+  fs.writeFileSync(outJson, JSON.stringify(manifest, null, 2));
+
+  return {
+    outWebp,
+    outJson,
+    sheetW,
+    sheetH,
+    frameCount: gridCols * gridRows,
+    platWidth,
+    platHeight,
+    bytes: fs.statSync(outWebp).size,
+  };
+}
+
 async function packSwingingBladeSheet(srcPath) {
   const { data, info } = await sharp(srcPath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width;
@@ -2921,7 +3062,24 @@ async function main() {
   const onlyMainChar = process.argv.includes("--only-mainchar");
   const onlyRelicSheets =
     process.argv.includes("--only-relicsheets") || process.argv.includes("--relicsheets");
+  const onlySpeedPlatform =
+    process.argv.includes("--only-speedplatform") || process.argv.includes("--speedplatform");
   const outputs = [];
+
+  if (onlySpeedPlatform) {
+    console.log("Packing speed_platform sprite sheet (green-screen keyed webp)...");
+    const res = await packSpeedPlatformSheet(path.join(ROOT, "input/speed_platform.jpeg"));
+    console.table([
+      {
+        name: "speed_platform",
+        frames: res.frameCount,
+        sheet: `${res.sheetW}x${res.sheetH}`,
+        plat: `${Math.round(res.platWidth)}x${Math.round(res.platHeight)}`,
+        kb: Math.round(res.bytes / 1024),
+      },
+    ]);
+    return;
+  }
 
   if (onlyRelicSheets) {
     console.log("Packing relic icon + VFX sheets (green-screen keyed webp)...");

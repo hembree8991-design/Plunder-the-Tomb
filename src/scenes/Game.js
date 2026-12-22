@@ -2,7 +2,7 @@ import relicsData from "../data/relics_batch1.json";
 import gearData from "../data/gear.json";
 import levelsData from "../data/levels.json";
 
-import { PALETTE, TILE, TILES } from "../world/Constants.js";
+import { PALETTE, TILE, TILES, SPEED_PLATFORM_MOMENTUM } from "../world/Constants.js";
 import { SurfaceWorld } from "../world/SurfaceWorld.js";
 import { TombGenerator } from "../world/TombGenerator.js";
 
@@ -3868,6 +3868,7 @@ export class Game {
     this._updateArrowTraps(dt, stats);
     this._updateWaterPits(dt);
     this._updateFlameGrates(dt);
+    this._updateSpeedPlatforms(dt);
     this._updatePendulums(dt, stats);
     this._updateStage4Hazards(dt);
     this._updateStage5Hazards(dt);
@@ -4596,6 +4597,41 @@ export class Game {
   // ------------------------------------------------------------------
   // Level 4 — The Hollowed Court dedicated hazards
   // ------------------------------------------------------------------
+  // Speed-boost platforms (every stage): standing on a recessed pad triggers
+  // its lightning burst and instantly fills momentum to at least half of the
+  // max-speed modifier (SPEED_PLATFORM_MOMENTUM). Awards route through
+  // _awardMomentum so they share the gold burst, float text & SFX. (Grants
+  // top out at +47.5%, so they can never cross the +85% cap themselves —
+  // the 🌈 max-speed latch still comes from earned momentum.) A short
+  // per-pad cooldown keeps the anim & audio from machine-gunning while the
+  // player lingers.
+  _updateSpeedPlatforms(dt) {
+    if (!this.tomb?.speedPlatforms) return;
+    for (const pad of this.tomb.speedPlatforms) {
+      if (pad.burstTimer > 0) {
+        pad.burstTimer = Math.max(0, pad.burstTimer - dt);
+      }
+      if (pad.cooldownTimer > 0) {
+        pad.cooldownTimer = Math.max(0, pad.cooldownTimer - dt);
+        continue;
+      }
+      const halfW = (pad.tiles * TILE) / 2;
+      const onPad =
+        this.player.onGround &&
+        Math.abs(this.player.x - pad.x) < halfW + 4 &&
+        Math.abs(this.player.y - pad.floorY) < 16;
+      if (!onPad) continue;
+      pad.burstTimer = 0.5; // 6-frame burst clip @ 14fps
+      pad.cooldownTimer = 1.2;
+      this.sound.speedPlatform();
+      const delta = SPEED_PLATFORM_MOMENTUM - this.player.momentumPct;
+      if (delta > 0.001) {
+        this._awardMomentum(delta, "SPEED PAD");
+      }
+      // When no grant happens the pad's own zap (above) is the whole cue.
+    }
+  }
+
   _updateStage4Hazards(dt) {
     this._updateCursePlates(dt);
     this._updateVesselPlinths(dt);

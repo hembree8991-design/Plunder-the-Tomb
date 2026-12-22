@@ -23,6 +23,12 @@ export const ROOM_TYPES = {
   EXTRACTION: "EXTRACTION",
 };
 
+// Speed-boost platforms (all stages): stepping on a recessed pad instantly
+// fills momentum to at least this fraction — half of the +95% max-speed
+// modifier (+85% cap plus the +10% max-speed latch). Still bound by the
+// normal momentum cap and resets on damage like any momentum.
+export const SPEED_PLATFORM_MOMENTUM = 0.475;
+
 export const PALETTE = {
   ink: "#1e1610",
 

@@ -28,6 +28,7 @@ const SFX_DEFS = {
   swing_whoosh: { file: "grapple.mp3", maxSegSec: 0.6, maxSegments: 1 },
   enter_door: { file: "enter_door.mp3", minSilenceSec: 0.3, maxSegSec: 1.8, maxSegments: 1 },
   speed_boost: { file: "speed_boost.mp3", maxSegSec: 1.1, maxSegments: 1 },
+  speed_platform: { file: "speed_platform.mp3", maxSegSec: 1.2, maxSegments: 1 },
   running: {
     file: "soumages-running-363346.mp3",
     minSilenceSec: 0.05,
@@ -584,6 +585,13 @@ export class SoundFX {
   speedBoost() {
     if (this._playSample("speed_boost", { gain: 0.55, rateJitter: 0.04, cooldownMs: 320 })) return;
     this._tone(420, 0.14, "triangle", 0.09, 760);
+  }
+
+  // Speed-boost pad activation zap (public/assets/audio/speed_platform.mp3);
+  // falls back to the generic momentum whoosh if the sample is missing.
+  speedPlatform() {
+    if (this._playSample("speed_platform", { gain: 0.6, rateJitter: 0.04, cooldownMs: 250 })) return;
+    this.speedBoost();
   }
 
   land() {

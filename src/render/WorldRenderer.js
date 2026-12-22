@@ -1809,6 +1809,10 @@ export class WorldRenderer {
     // not disappear into walls, and floor plates are drawn recessed below.
     this._drawStage4Hazards(ctx, tomb, rect, time);
 
+    // Speed-boost platform inlays (every stage) — recessed floor decor drawn
+    // with the same flush-floor trick as the water pits & curse plates.
+    this._drawSpeedPlatforms(ctx, tomb, rect, time);
+
     // Room status badges
     for (const fr of tomb.fightRooms) {
       if (fr.locked && !fr.cleared) {
@@ -3169,6 +3173,87 @@ export class WorldRenderer {
         ctx.arc(p.bladeX, p.bladeY + 8, 4, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  // Speed-boost platforms (every stage) — recessed floor inlays. The sprite
+  // manifest anchors the idle frame top-center, so seating the anchor exactly
+  // on floorY makes the deck read as plating flush with the floor; the floor
+  // clip keeps every pixel (including the power-on burst lightning) inside
+  // the floor band. Arrows mirror to the room's run direction; the boost
+  // itself is direction-agnostic.
+  _drawSpeedPlatforms(ctx, tomb, rect, time) {
+    if (!tomb.speedPlatforms) return;
+    const ready = this.atlas?.isSheetReady("speed_platform");
+    for (const pad of tomb.speedPlatforms) {
+      const halfW = (pad.tiles * TILE) / 2;
+      if (
+        pad.x + halfW < rect.left - 60 ||
+        pad.x - halfW > rect.right + 60 ||
+        pad.floorY < rect.top - 60 ||
+        pad.floorY > rect.bottom + 60
+      ) {
+        continue;
+      }
+      // Manifest body is 288x74.49 px, so height = width * 0.2586 keeps the
+      // art's aspect at any pad width (3 tiles -> 96x24.8).
+      const widthPx = pad.tiles * TILE;
+      const bodyH = widthPx * 0.2586;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.x - halfW - 10, pad.floorY, widthPx + 20, TILE * 2);
+      ctx.clip();
+      const flip = pad.dir === -1;
+      if (ready) {
+        if (pad.burstTimer > 0) {
+          // Power-on burst counts up from 0; the once-clip holds its last
+          // frame for the remainder of the timer.
+          this.atlas.drawAnim(
+            ctx,
+            "speed_platform",
+            "burst",
+            Math.max(0, 0.5 - pad.burstTimer),
+            pad.x,
+            pad.floorY,
+            bodyH,
+            flip,
+          );
+        } else {
+          this.atlas.drawAnim(
+            ctx,
+            "speed_platform",
+            "flow",
+            time + pad.x * 0.013,
+            pad.x,
+            pad.floorY,
+            bodyH,
+            flip,
+          );
+        }
+      } else {
+        // Chevron-strip fallback: animated arrow flow while the sheet loads.
+        ctx.fillStyle = "rgba(30, 80, 50, 0.55)";
+        ctx.fillRect(pad.x - halfW, pad.floorY + 2, widthPx, 10);
+        ctx.fillStyle = "rgba(46, 204, 113, 0.85)";
+        const drift = ((time * 30) % 16) - 16;
+        for (let cx = pad.x - halfW + drift; cx < pad.x + halfW; cx += 16) {
+          ctx.beginPath();
+          ctx.moveTo(cx, pad.floorY + 4);
+          ctx.lineTo(cx + 6, pad.floorY + 7);
+          ctx.lineTo(cx, pad.floorY + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      // Quiet emerald shimmer while idle, contained by the floor clip.
+      if (pad.burstTimer <= 0) {
+        const pulse = 0.18 + 0.1 * Math.sin(time * 5 + pad.x * 0.05);
+        ctx.fillStyle = `rgba(46, 204, 113, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(pad.x, pad.floorY + 6, halfW * 0.8, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 
