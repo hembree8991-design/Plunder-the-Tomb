@@ -1423,6 +1423,7 @@ export class Modals {
       musicVolume: this.sound.musicVolume ?? 0.45,
       showBuffs: true,
       screenShake: true,
+      coinInjection: true,
     };
     const volPct = Math.round((settings.volume ?? 1) * 100);
     const musicVolPct = Math.round((settings.musicVolume ?? 0.45) * 100);
@@ -1480,13 +1481,19 @@ export class Modals {
           <span class="options-label">Screen Shake</span>
           <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="opt-toggle-shake" data-focus-key="opt-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
         </div>
+        <div class="options-row">
+          <span class="options-label">Coin Injection</span>
+          <button class="btn btn-sm ${settings.coinInjection ? "btn-gold" : ""}" id="opt-toggle-injection" data-focus-key="opt-injection" type="button" title="ON: expeditions start with 100,000g test gold. OFF: the designed 60g purse.">${settings.coinInjection ? "ON" : "OFF"}</button>
+        </div>
         ${resetRow}
       </div>
     `;
 
     this._showFrame(
       "OPTIONS",
-      returnTo === "title" ? "Audio & Display Settings" : "Paused • Audio & Display",
+      returnTo === "title"
+        ? "Audio, Display & Play Settings"
+        : "Paused • Audio, Display & Play",
       body,
       `${iconBtnHtml({
         id: "opt-back-btn",
@@ -1553,6 +1560,10 @@ export class Modals {
     });
     this.modalLayer.querySelector("#opt-toggle-shake")?.addEventListener("click", () => {
       this.onUpdateSettings?.({ screenShake: !settings.screenShake });
+      refresh();
+    });
+    this.modalLayer.querySelector("#opt-toggle-injection")?.addEventListener("click", () => {
+      this.onUpdateSettings?.({ coinInjection: !settings.coinInjection });
       refresh();
     });
     this.modalLayer.querySelector("#opt-toggle-fs")?.addEventListener("click", async () => {

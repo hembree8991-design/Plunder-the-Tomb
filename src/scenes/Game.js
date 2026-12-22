@@ -58,6 +58,13 @@ import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
 import { HUD } from "../ui/HUD.js";
 import { Modals } from "../ui/Modals.js";
 
+// Starting-gold "coin injection" toggle. The 100k injection is a temporary
+// testing convenience so shops & unlocks can be tried instantly (HANDOFF §7);
+// the designed starting purse is 60g. Toggled from the OPTIONS screen
+// (Main Menu / Pause Menu) and persisted with the other settings.
+const TEST_STARTING_GOLD = 100000;
+const DESIGNED_STARTING_GOLD = 60;
+
 function rectsOverlap(a, b) {
   return (
     a.x < b.x + b.w &&
@@ -101,7 +108,12 @@ export class Game {
         if (this.hud) this._syncHud();
       },
     });
-    this.economy = new Economy(100000);
+    // Settings load first: the persisted "coin injection" toggle seeds the
+    // starting gold, so the Economy must be built from it at boot.
+    this.settings = this._loadSettings();
+    this.economy = new Economy(
+      this.settings.coinInjection ? TEST_STARTING_GOLD : DESIGNED_STARTING_GOLD,
+    );
     this.inventory = new Inventory(relicsData, gearData, levelsData);
     // The icon-sheet roster is the whole game now: register the defs so both
     // the HTML and canvas icon paths can resolve sheet cells, and warm the
@@ -141,7 +153,6 @@ export class Game {
     // Batch-1 relic runtime state (reset on entering a dive).
     this._resetRelicDiveState();
     this.camera = new Camera();
-    this.settings = this._loadSettings();
     this.sound.muted = Boolean(this.settings.muted);
     this.sound.setVolume(this.settings.volume ?? 1);
     this.sound.musicMuted = Boolean(this.settings.musicMuted);
@@ -383,6 +394,7 @@ export class Game {
       musicVolume: 0.45,
       showBuffs: true,
       screenShake: true,
+      coinInjection: true,
     };
     try {
       const raw = window.localStorage?.getItem("ptt_settings");
@@ -395,6 +407,7 @@ export class Game {
         musicVolume: typeof parsed.musicVolume === "number" ? parsed.musicVolume : 0.45,
         showBuffs: parsed.showBuffs !== false,
         screenShake: parsed.screenShake !== false,
+        coinInjection: parsed.coinInjection !== false,
       };
     } catch {
       return defaults;
@@ -410,6 +423,7 @@ export class Game {
   }
 
   _updateSettings(patch) {
+    const prevCoinInjection = this.settings.coinInjection;
     this.settings = { ...this.settings, ...patch };
     this.sound.muted = Boolean(this.settings.muted);
     this.sound.setVolume(this.settings.volume ?? 1);
@@ -418,6 +432,37 @@ export class Game {
     this.camera.setShakeEnabled(this.settings.screenShake !== false);
     this._saveSettings();
     this._syncHud();
+    if (
+      patch.coinInjection !== undefined &&
+      patch.coinInjection !== prevCoinInjection
+    ) {
+      this._applyCoinInjection(patch.coinInjection);
+    }
+  }
+
+  // Flipping the injection toggle before the expedition starts (e.g. from the
+  // Title Screen) reseeds the wallet right away — nothing has been earned or
+  // spent yet. Mid-run it only applies to the next expedition: Reset
+  // Expedition / START reload the page and the constructor re-reads settings.
+  _applyCoinInjection(enabled) {
+    if (!this._hasStartedExpedition) {
+      this.economy.gold = enabled ? TEST_STARTING_GOLD : DESIGNED_STARTING_GOLD;
+      this.economy.totalGoldEarned = 0;
+      this.economy.totalGoldSpent = 0;
+      this.hud?.toast?.(
+        enabled
+          ? "Coin Injection ON — the next expedition starts with 100,000g test gold."
+          : "Coin Injection OFF — the next expedition starts with the designed 60g.",
+        "info",
+        4200,
+      );
+    } else {
+      this.hud?.toast?.(
+        "Coin Injection applies to your next expedition — Options → Reset Expedition to restart with it.",
+        "info",
+        5200,
+      );
+    }
   }
 
   _syncHudVisibility() {
