@@ -9,12 +9,13 @@ export class SurfaceWorld {
     // and expands leftward one facility at a time (bay unlocks with a staffed
     // desk include its employee operator automatically).
     // Art: input/ui_redesign/compound.jpeg packed at 1200x586 (2026-12-22);
-    // drawn at 900x440 (~0.75 scale) so bay doors sit at character scale.
+    // drawn at 450x220 (~0.37 scale) so bay doors sit at character scale
+    // (doors read ~2.5x the 66px characters, not 5x).
     // Bay centers land at ~0.19 / 0.50 / 0.79 of the drawn width.
     this.compound = {
       left: 80,
-      width: 900,
-      height: 440,
+      width: 450,
+      height: 220,
       bayCount: 3,
       unlockedBays: 1,
     };
@@ -43,38 +44,38 @@ export class SurfaceWorld {
       height: 226,
     };
 
-    this.unknownChestX = 330;
+    this.unknownChestX = 205;
 
     this.compoundBays = [
-      { id: "enchanter", x: 255, title: "ENCHANTER" },
-      { id: "identifier", x: 530, title: "IDENTIFIER" },
-      { id: "cleaning_station", x: 790, title: "CLEANING" },
+      { id: "enchanter", x: 167, title: "ENCHANTER" },
+      { id: "identifier", x: 305, title: "IDENTIFIER" },
+      { id: "cleaning_station", x: 435, title: "CLEANING" },
     ];
 
     this.interactables = [
       {
         id: "enchanter",
-        x: 255,
+        x: 167,
         y: this.groundY - 76,
-        w: 110,
+        w: 80,
         h: 76,
         label: "Enchanter's Workshop",
         zone: "COMPOUND",
       },
       {
         id: "identifier",
-        x: 530,
+        x: 305,
         y: this.groundY - 78,
-        w: 92,
+        w: 76,
         h: 78,
         label: "Identifier Desk",
         zone: "COMPOUND",
       },
       {
         id: "cleaning_station",
-        x: 790,
+        x: 435,
         y: this.groundY - 76,
-        w: 110,
+        w: 80,
         h: 76,
         label: "Cleaning Station",
         zone: "COMPOUND",

@@ -503,7 +503,7 @@ export class WorldRenderer {
 
     // Compound Background Facade & 8 Wings
     const compoundLeft = surface?.compound?.left ?? 80;
-    const compoundRight = compoundLeft + (surface?.compound?.width ?? 1440);
+    const compoundRight = compoundLeft + (surface?.compound?.width ?? 450);
     if (compoundRight >= rect.left - 160 && compoundLeft <= rect.right + 160) {
       this._drawCompoundArchitecture(ctx, gY, time, state, surface);
     }
@@ -615,16 +615,16 @@ export class WorldRenderer {
   _drawCompoundArchitecture(ctx, gY, time, state, surface) {
     const c = surface?.compound || {
       left: 80,
-      width: 1440,
-      height: 269,
+      width: 450,
+      height: 220,
       bayCount: 8,
       unlockedBays: 8,
     };
     const minWalkX = surface?.getMinWalkX?.() ?? 48;
-    const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 790;
-    const idX = surface?.getInteractableById?.("identifier")?.x ?? 530;
-    const enchX = surface?.getInteractableById?.("enchanter")?.x ?? 255;
-    const chestX = surface?.unknownChestX ?? 330;
+    const cleanX = surface?.getInteractableById?.("cleaning_station")?.x ?? 435;
+    const idX = surface?.getInteractableById?.("identifier")?.x ?? 305;
+    const enchX = surface?.getInteractableById?.("enchanter")?.x ?? 167;
+    const chestX = surface?.unknownChestX ?? 205;
     const inv = state.inventory;
     const playerX = state?.player?.x ?? null;
     const near = (nx, dist = 80) => playerX != null && Math.abs(playerX - nx) <= dist;

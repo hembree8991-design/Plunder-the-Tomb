@@ -2713,9 +2713,9 @@ export class Game {
   _updateCompoundLine(dt) {
     this._hireRejectTimer = Math.max(0, this._hireRejectTimer - dt);
 
-    const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 790;
-    const chestX = this.surface.unknownChestX ?? 330;
-    const idX = this.surface.getInteractableById("identifier")?.x ?? 530;
+    const cleanX = this.surface.getInteractableById("cleaning_station")?.x ?? 435;
+    const chestX = this.surface.unknownChestX ?? 205;
+    const idX = this.surface.getInteractableById("identifier")?.x ?? 305;
     const gY = this.surface.groundY;
 
     // 1. Cleaning Station (one relic at a time; auto-started & 3.5x faster when Cleaner hired; player collects when >= 1 ready)
@@ -2975,7 +2975,7 @@ export class Game {
       }
       if (id === "cleaning_station") {
         const cleanX =
-          this.surface.getInteractableById("cleaning_station")?.x ?? 1411;
+          this.surface.getInteractableById("cleaning_station")?.x ?? 435;
         let didAction = false;
         if (this.inventory.cleanedReady.length > 0) {
           const collected = this.inventory.collectCleanedRelics();
@@ -3020,7 +3020,7 @@ export class Game {
         if (this.inventory.unknownChest.length > 0) {
           this.inventory.startIdentifyBatch();
           this.sound.scrub();
-          const idX = this.surface.getInteractableById("identifier")?.x ?? 1105;
+          const idX = this.surface.getInteractableById("identifier")?.x ?? 305;
           this.particles.burst(
             idX,
             this.surface.groundY - 72,
