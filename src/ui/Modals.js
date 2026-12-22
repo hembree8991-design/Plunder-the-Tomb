@@ -2936,24 +2936,38 @@ export class Modals {
 
   // ==================== Summary / Lost / Guide / Help ====================
 
-  openExtractionSummary(bankedList, divesCompleted, killBonus = null) {
+  openExtractionSummary(bankedList, divesCompleted, speedBonus = null) {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "summary";
     this.locked = true;
-    this._summaryData = { bankedList, divesCompleted, killBonus };
+    this._summaryData = { bankedList, divesCompleted, speedBonus };
     this._renderExtractionSummary();
   }
 
   _renderExtractionSummary() {
-    const { bankedList, divesCompleted, killBonus } = this._summaryData;
-    const killBanner =
-      killBonus && killBonus.kills > 0
-        ? `<div class="summary-kill-bonus">⚔ <b>${killBonus.kills}</b> ${killBonus.kills === 1 ? "enemy" : "enemies"} slain &rarr; <b>+${Math.round(killBonus.upgradeChance * 100)}%</b> rarity upgrade chance${killBonus.upgradedCount > 0 ? ` &bull; <span class="badge-gold">✦ ${killBonus.upgradedCount} upgraded!</span>` : ""}</div>`
-        : "";
+    const { bankedList, divesCompleted, speedBonus } = this._summaryData;
+    let speedBanner = "";
+    if (speedBonus && speedBonus.bracket) {
+      const isSwift = speedBonus.bracket === "swift";
+      const rarityWord = speedBonus.relic
+        ? speedBonus.relic.rarity === "mythic"
+          ? "Mythic"
+          : speedBonus.relic.rarity === "royal"
+            ? "Royal"
+            : speedBonus.relic.rarity === "gilded"
+              ? "Gilded"
+              : "Common"
+        : null;
+      speedBanner = `<div class="summary-kill-bonus">⏱ Extracted in <b>${Math.round(speedBonus.elapsedSec)}s</b> &rarr; <b>${isSwift ? "⚡ SWIFT" : "FAST"}</b> bracket!${
+        rarityWord
+          ? ` Bonus <b>${rarityWord}</b> relic banked.${isSwift ? " Swift runs can touch Mythic at any stage!" : ""}`
+          : ""
+      }</div>`;
+    }
     let body = "";
     if (bankedList.length === 0) {
-      body = `${killBanner}<p class="muted">You escaped empty-handed, but alive to dive again.</p>`;
+      body = `${speedBanner}<p class="muted">You escaped empty-handed, but alive to dive again.</p>`;
     } else {
       const chips = bankedList
         .map((r) => {
@@ -2984,7 +2998,7 @@ export class Modals {
           `;
         })
         .join("");
-      body = `${killBanner}<div class="console-grid-4">${chips}</div>`;
+      body = `${speedBanner}<div class="console-grid-4">${chips}</div>`;
     }
 
     this._showFrame(

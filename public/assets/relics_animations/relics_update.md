@@ -238,7 +238,7 @@
   * **Curse / Cost:** Taking damage deals `+1` extra HP of damage from all sources.
   * **Combo Tags:** `cursed_fragile`, `full_hp_amp`
 * **Whispering Chamber** *(Pistol Relic)*
-  * **Effect:** Every pistol kill has a `30%` chance to drop a bonus Gold nugget and bump your kill-scaled extraction rarity odds by `+2%`.
+  * **Effect:** Every pistol kill has a `30%` chance to drop a bonus Gold nugget and shaves `1s` off your elapsed dive time for speed-bracket purposes (`6s` max per dive).
   * **Curse / Cost:** Reloading alerts nearby enemies in adjacent corridors and wakes dormant **Painted Ushabti** / **Weeping Steles** early.
   * **Combo Tags:** `cursed_aggro`, `loot_scale`
 * **Shatter-Bound Spurs** *(Boots Relic)*
@@ -265,8 +265,8 @@
   * **Cooldown / Cap:** `1` salvaged relic per failed dive.
   * **Combo Tags:** `death_insurance`, `loot_save`
 * **Gilded-Bore Ledger** *(Shotgun Relic)*
-  * **Effect:** Point-blank shotgun kills (`< 110px`) count as `2` kills toward your dive's extraction rarity-upgrade meter (`+3%` per kill, up to `+60%`).
-  * **Cooldown / Cap:** Still respects the `+60%` extraction cap.
+  * **Effect:** Point-blank shotgun kills (`< 110px`) shave `3s` off your elapsed dive time for speed-bracket purposes.
+  * **Cooldown / Cap:** `15s` max time shaved per dive.
   * **Combo Tags:** `loot_scale`, `close_range`
 * **Bounty-Hunter's Slide** *(Pistol Relic)*
   * **Effect:** Killing an Elite or **Locked Tomb** Guardian with the Pistol drops a bonus Gold pouch (`15–25%` of the current stage's unlock cost) that banks immediately on pickup.

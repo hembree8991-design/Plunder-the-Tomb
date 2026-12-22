@@ -4,10 +4,81 @@ import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
-const NEXT_RARITY = { common: "gilded", gilded: "royal", royal: "mythic" };
 
-export const KILL_RARITY_PER_KILL = 0.03;
-export const KILL_RARITY_MAX = 0.60;
+// ==================== Stage-Gated Rarity Profiles ====================
+// Every normal relic drop scales with the delve stage: Stage 1 is almost
+// all Common with only a sliver of Gilded, Stages 1-2 can never roll
+// Mythic, and Stage 3 unlocks the first Mythic chance. Weights are
+// percentages.
+//   event       — event-room rolls (Fight Room, Tide escape, Gauntlet
+//                 survival, Puzzle & Locked Tomb via rollHardEventLoot)
+//   eliteChance — chance an elite kill bonus is non-common; the tier split
+//                 is derived from `event`'s non-common weights
+//   swift       — fastest speed-bracket extraction bonus (min Gilded,
+//                 deliberately exempt from the stage Mythic ceiling —
+//                 speed is the reward; tiny Mythic % in Stage 1, scaling)
+export const STAGE_DROP_PROFILES = {
+  1: {
+    event: { common: 88, gilded: 12, royal: 0, mythic: 0 },
+    eliteChance: 0.25,
+    swift: { gilded: 84, royal: 13, mythic: 3 },
+  },
+  2: {
+    event: { common: 72, gilded: 22, royal: 6, mythic: 0 },
+    eliteChance: 0.32,
+    swift: { gilded: 74, royal: 19, mythic: 7 },
+  },
+  3: {
+    event: { common: 58, gilded: 27, royal: 12, mythic: 3 },
+    eliteChance: 0.40,
+    swift: { gilded: 63, royal: 25, mythic: 12 },
+  },
+  4: {
+    event: { common: 45, gilded: 30, royal: 17, mythic: 8 },
+    eliteChance: 0.48,
+    swift: { gilded: 52, royal: 31, mythic: 17 },
+  },
+  5: {
+    event: { common: 34, gilded: 32, royal: 22, mythic: 12 },
+    eliteChance: 0.55,
+    swift: { gilded: 42, royal: 36, mythic: 22 },
+  },
+};
+
+// First delve stage where Mythic relics can drop from normal rolls.
+export const MYTHIC_UNLOCK_STAGE = 3;
+
+// Speed-bracket thresholds (seconds on the dive timer) used when a level
+// doesn't define its own `speedBrackets` in levels.json.
+export const SPEED_BRACKET_DEFAULTS = { swiftUnder: 120, fastUnder: 180 };
+
+export function getStageDropProfile(levelIndex = 1) {
+  return STAGE_DROP_PROFILES[levelIndex] || STAGE_DROP_PROFILES[1];
+}
+
+// Hard events (Puzzle obelisks & Locked Tomb trials) always beat the Common
+// floor, but the floor itself scales: Gilded in Stages 1-2, Royal from 3.
+export function getHardEventMinRarity(levelIndex = 1) {
+  return levelIndex >= MYTHIC_UNLOCK_STAGE ? "royal" : "gilded";
+}
+
+// Derive the non-common tier split (gilded/royal/mythic) from a stage's
+// event weights — used by generic loot spawns & elite bonuses.
+function spawnTierWeights(profile) {
+  const { gilded, royal, mythic } = profile.event;
+  if (gilded + royal + mythic <= 0) return { gilded: 1, royal: 0, mythic: 0 };
+  return { gilded, royal, mythic };
+}
+
+function pickWeightedTier(weights, rng) {
+  const total = Object.values(weights).reduce((sum, w) => sum + w, 0);
+  let roll = rng() * total;
+  for (const [tier, w] of Object.entries(weights)) {
+    roll -= w;
+    if (roll <= 0) return tier;
+  }
+  return Object.keys(weights).at(-1);
+}
 
 export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x base value
 
@@ -35,7 +106,7 @@ export class Inventory {
 
     // The sheet-art roster (relics_batch1.json) fully replaces the legacy
     // relic defs: every relic in the game — drops, shop stock, compendium,
-    // kill-rarity upgrades — is a Batch 1 relic with sheet/VFX art.
+    // speed-bracket bonuses — is a Batch 1 relic with sheet/VFX art.
     // relics.json still supplies shared `conditions` / `cleanDurations`.
     if (this.batch1Data?.relics?.length) {
       this.relicsData = { ...relicsData, relics: this.batch1Data.relics };
@@ -265,13 +336,21 @@ export class Inventory {
 
     let chosenPool = commonPool.length > 0 ? commonPool : pool;
 
+    const stageProfile = getStageDropProfile(levelDef?.index ?? 1);
+    const mythicUnlocked = (levelDef?.index ?? 1) >= MYTHIC_UNLOCK_STAGE;
+
     if (minRank !== null && minRank >= RARITY_RANK.royal && passivePool.length > 0) {
-      const targetRarity =
-        minRarity === "mythic"
-          ? "mythic"
-          : rng() < 0.45
-            ? "royal"
-            : "mythic";
+      // Deep-plinth gamble (Rising-Tide vaults): Royal-or-better — but the
+      // stage Mythic ceiling still applies, so pre-Stage-3 plinths top out
+      // at Royal until Mythic unlocks.
+      let targetRarity;
+      if (!mythicUnlocked) {
+        targetRarity = "royal";
+      } else if (minRarity === "mythic") {
+        targetRarity = "mythic";
+      } else {
+        targetRarity = rng() < 0.45 ? "royal" : "mythic";
+      }
       const targetPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
       const minPool = this.relicsData.relics.filter(
         (r) => r.rarity !== "cursed" && (RARITY_RANK[r.rarity] || 0) >= minRank,
@@ -289,10 +368,8 @@ export class Inventory {
         (passivePool.length > 0 && rng() < gildedChance);
 
       if (pickPassive && passivePool.length > 0) {
-        const tierRoll = rng();
-        const mythicCutoff = 0.08;
-        const targetRarity =
-          tierRoll < mythicCutoff ? "mythic" : tierRoll < mythicCutoff + 0.27 ? "royal" : "gilded";
+        // Stage-gated tier split: Mythic weight is 0 in Stages 1-2.
+        const targetRarity = pickWeightedTier(spawnTierWeights(stageProfile), rng);
         const tierPool = this.relicsData.relics.filter((r) => r.rarity === targetRarity);
         chosenPool = tierPool.length > 0 ? tierPool : passivePool;
       }
@@ -311,7 +388,7 @@ export class Inventory {
   /**
    * Batch-1 relics drop from event rooms fully revealed: clean, known effect,
    * no Cleaning Station / Identifier Desk visit. The `source: "batch1"` marker
-   * routes extraction banking and kill-rarity upgrades through the batch-1 pool.
+   * routes extraction banking and speed-bracket bonuses through the batch-1 pool.
    */
   createBatch1Instance(relicDef, levelDef, rng = Math.random) {
     const condition = this._rollCondition(rng);
@@ -362,7 +439,10 @@ export class Inventory {
     const all = this.getBatch1Pool();
     if (all.length === 0) return this.rollRandomLoot(levelId, { rng });
 
-    const weights = { common: 44, gilded: 30, royal: 17, mythic: 9 };
+    // Stage-gated event-room weights (see STAGE_DROP_PROFILES): Stage 1 is
+    // Common/Gilded only; Mythic first appears at Stage 3.
+    const stageProfile = getStageDropProfile(levelDef?.index ?? 1);
+    const weights = stageProfile.event;
     let pool = all;
     if (minRarity && RARITY_RANK[minRarity] !== undefined) {
       const minRank = RARITY_RANK[minRarity];
@@ -421,46 +501,65 @@ export class Inventory {
     return removed;
   }
 
-  getKillRarityChance(kills = 0) {
-    return Math.min(KILL_RARITY_MAX, Math.max(0, kills) * KILL_RARITY_PER_KILL);
+  // ==================== Speed-Bracket Extraction Bonus ====================
+  // Finishing a dive fast IS the extraction reward: the fastest bracket
+  // ("swift") grants a bonus relic with a minimum of Gilded and an
+  // explicitly scaled Mythic chance — deliberately exempt from the stage
+  // Mythic ceiling (tiny in Stage 1, growing each stage). The "fast"
+  // bracket gets one bonus relic at the normal stage event table.
+  // Slower extractions get nothing.
+
+  getSpeedBracket(levelId = "outer_sand", elapsedSec = 0) {
+    const brackets = this.getLevelDef(levelId)?.speedBrackets || {};
+    const swiftUnder = brackets.swiftUnder ?? SPEED_BRACKET_DEFAULTS.swiftUnder;
+    const fastUnder = brackets.fastUnder ?? SPEED_BRACKET_DEFAULTS.fastUnder;
+    if (elapsedSec <= swiftUnder) return "swift";
+    if (elapsedSec <= fastUnder) return "fast";
+    return null;
   }
 
-  applyKillRarityBonus(kills = 0, levelId = "outer_sand", rng = Math.random) {
-    const upgradeChance = this.getKillRarityChance(kills);
-    if (upgradeChance <= 0 || this.satchel.length === 0) {
-      return { kills, upgradeChance, upgradedCount: 0 };
-    }
+  rollSpeedBracketBonus(
+    levelId = "outer_sand",
+    elapsedSec = 0,
+    rng = Math.random,
+  ) {
+    const bracket = this.getSpeedBracket(levelId, elapsedSec);
+    if (!bracket) return { bracket: null, relic: null, elapsedSec };
 
     const levelDef = this.getLevelDef(levelId);
-    let pool = this.relicsData.relics.filter(
-      (r) => r.level === levelDef.index,
-    );
-    if (pool.length === 0) {
-      pool = this.relicsData.relics.filter((r) => r.level === 1);
+    if (bracket === "fast") {
+      return { bracket, relic: this.rollBatch1Loot(levelId, { rng }), elapsedSec };
     }
 
-    let upgradedCount = 0;
-    for (let i = 0; i < this.satchel.length; i++) {
-      const item = this.satchel[i];
-      const nextRarity = NEXT_RARITY[item.rarity];
-      if (!nextRarity || rng() >= upgradeChance) continue;
-
-      // Batch-1 relics upgrade within the batch-1 pool and stay revealed.
-      const isBatch1 = item.source === "batch1";
-      const sourcePool = isBatch1 ? this.getBatch1Pool() : pool;
-      const candidates = sourcePool.filter((r) => r.rarity === nextRarity);
-      if (candidates.length === 0) continue;
-
-      const def = candidates[Math.floor(rng() * candidates.length)];
-      const upgraded = isBatch1
-        ? this.createBatch1Instance(def, levelDef, rng)
-        : this.createRelicInstance(def, levelDef, rng);
-      upgraded.upgradedFrom = item.rarity;
-      this.satchel[i] = upgraded;
-      upgradedCount += 1;
+    // Swift: boosted tier table, min Gilded, ignores the stage Mythic ceiling.
+    const profile = getStageDropProfile(levelDef?.index ?? 1);
+    const tier = pickWeightedTier(profile.swift, rng);
+    const all = this.getBatch1Pool();
+    const nonCursed = all.filter((r) => r.rarity !== "cursed");
+    let tierPool = nonCursed.filter((r) => r.rarity === tier);
+    if (tierPool.length === 0) {
+      tierPool = nonCursed.filter(
+        (r) => (RARITY_RANK[r.rarity] || 0) >= RARITY_RANK.gilded,
+      );
     }
+    const def =
+      tierPool[Math.floor(rng() * tierPool.length)] || nonCursed[0] || null;
+    if (!def) return { bracket, relic: null, elapsedSec };
+    return {
+      bracket,
+      relic: this.createBatch1Instance(def, levelDef, rng),
+      elapsedSec,
+    };
+  }
 
-    return { kills, upgradeChance, upgradedCount };
+  // Hard-event reward (Puzzle obelisk / Locked Tomb trial): the stage-scaled
+  // minimum rarity floor from getHardEventMinRarity.
+  rollHardEventLoot(levelId = "outer_sand", rng = Math.random) {
+    const levelDef = this.getLevelDef(levelId);
+    return this.rollBatch1Loot(levelId, {
+      minRarity: getHardEventMinRarity(levelDef?.index ?? 1),
+      rng,
+    });
   }
 
   bankSatchel() {

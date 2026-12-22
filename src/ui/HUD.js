@@ -61,8 +61,7 @@ export class HUD {
     inventory,
     showBuffs = true,
     mode = "SURFACE",
-    diveKills = 0,
-    killRarityChance = 0,
+    speedBracket = null,
   }) {
     const reloadingFlag = player.reloadTimer > 0 ? 1 : 0;
     const weapon = player.weapon || "shotgun";
@@ -72,11 +71,10 @@ export class HUD {
     const dampStep = dampStacks > 0 ? Math.ceil((player.dampTimer || 0) * 4) : 0;
     const burnStep = (player.burnTimer || 0) > 0 ? Math.ceil((player.burnTimer || 0) * 4) : 0;
     const submergedFlag = player.submerged ? 1 : 0;
-    const killBonusPct = mode === "TOMB" && diveKills > 0 ? Math.round(killRarityChance * 100) : 0;
     const momentumPct = mode === "TOMB" ? Math.round((player.momentumPct || 0) * 100) : 0;
 
     const maxSpeedFlag = mode === "TOMB" && player.maxSpeedActive ? 1 : 0;
-    const statusSig = `${dampStacks}:${dampStep}:${burnStep}:${submergedFlag}|${mode}:${diveKills}:${killBonusPct}:${momentumPct}:${maxSpeedFlag}`;
+    const statusSig = `${dampStacks}:${dampStep}:${burnStep}:${submergedFlag}|${mode}:${speedBracket || "-"}:${momentumPct}:${maxSpeedFlag}`;
     if (statusSig !== this._lastStatusSig) {
       this._lastStatusSig = statusSig;
       const statusPills = [];
@@ -90,9 +88,14 @@ export class HUD {
           `<div class="hud-status-pill hud-status-maxspeed" title="Momentum capped — extra +10% speed until you take damage!">🌈 MAX +95% SPD</div>`,
         );
       }
-      if (mode === "TOMB" && diveKills > 0) {
+      if (mode === "TOMB" && speedBracket) {
+        const isSwift = speedBracket === "swift";
         statusPills.push(
-          `<div class="hud-status-pill hud-status-kills" title="Extraction Rarity Upgrade Chance">⚔ ${diveKills} (+${killBonusPct}%)</div>`,
+          `<div class="hud-status-pill ${isSwift ? "hud-status-swift" : "hud-status-fast"}" title="${
+            isSwift
+              ? "Fastest bracket — extraction grants a bonus Gilded-or-better relic!"
+              : "Fast bracket — extraction grants a bonus relic."
+          }">${isSwift ? "⚡ SWIFT BRACKET" : "⏱ FAST BRACKET"}</div>`,
         );
       }
       if (dampStacks > 0) {

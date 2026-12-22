@@ -8,7 +8,7 @@ import { TombGenerator } from "../world/TombGenerator.js";
 
 import { Input } from "../systems/Input.js";
 import { Economy } from "../systems/Economy.js";
-import { Inventory, isPassiveRarity } from "../systems/Inventory.js";
+import { Inventory, isPassiveRarity, getStageDropProfile } from "../systems/Inventory.js";
 import { PlayerStats } from "../systems/PlayerStats.js";
 import { DiveTimer } from "../systems/DiveTimer.js";
 
@@ -480,8 +480,13 @@ export class Game {
       inventory: this.inventory,
       showBuffs: this.settings.showBuffs !== false,
       mode: this.mode,
-      diveKills: this.diveKills,
-      killRarityChance: this.inventory.getKillRarityChance(this.diveKills),
+      speedBracket:
+        this.mode === "TOMB"
+          ? this.inventory.getSpeedBracket(
+              this._getCurrentLevelId(),
+              this.diveTimer.elapsed,
+            )
+          : null,
     });
   }
 
@@ -629,7 +634,12 @@ export class Game {
       this.particles.burst(s.cx, s.cy, PALETTE.curseViolet, 14, 170, 0.45, 3.5);
       this.economy.earn(40);
       const levelId = this._getCurrentLevelId();
-      const bonus = this.inventory.rollRandomLoot(levelId, { gildedChance: 0.5 });
+      const eliteProfile = getStageDropProfile(
+        this.inventory.getLevelDef(levelId)?.index ?? 1,
+      );
+      const bonus = this.inventory.rollRandomLoot(levelId, {
+        gildedChance: eliteProfile.eliteChance,
+      });
       this.pickups.push(new LootPickup(s.x, s.y, bonus));
       this.particles.floatText(s.x, s.y - s.h - 24, "+40g ELITE!", PALETTE.gold);
       this.hud.toast("Elite Guardian defeated! +40g & bonus relic!", "good", 3400);
@@ -1413,9 +1423,15 @@ export class Game {
     this.diveTimer.stop();
     this.sound.extract();
     this.sound.setMusicTrack("town");
-    const kills = this.diveKills || 0;
     const levelId = this._getCurrentLevelId();
-    const killBonus = this.inventory.applyKillRarityBonus(kills, levelId);
+    // Speed-bracket extraction bonus: finish the dive fast for a bonus relic
+    // (swift bracket = min Gilded with a scaled Mythic chance, fast = normal
+    // stage table). Added to the satchel so it banks with the rest.
+    const speedBonus = this.inventory.rollSpeedBracketBonus(
+      levelId,
+      this.diveTimer.elapsed,
+    );
+    if (speedBonus.relic) this.inventory.addToSatchel(speedBonus.relic);
     const stats = this._getCurrentStats();
     // Bank-time relic bonuses stamped onto each extracted relic instance.
     const greedFx = this._relicFx(stats, "greed_weighted_boots");
@@ -1461,7 +1477,7 @@ export class Game {
       this.modals.openExtractionSummary(
         banked,
         this.divesCompleted,
-        killBonus,
+        speedBonus,
       );
       this.modals.setGamepadFocus(this.input.inputMode === "gamepad");
     });
@@ -4023,9 +4039,7 @@ export class Game {
               pr.state = "solved";
               this.sound.puzzleWin();
               const levelId = this._getCurrentLevelId();
-              const reward = this.inventory.rollBatch1Loot(levelId, {
-                minRarity: "royal",
-              });
+              const reward = this.inventory.rollHardEventLoot(levelId);
               this.pickups.push(new LootPickup(pr.rewardPos.x, pr.rewardPos.y, reward));
               const burstColor =
                 reward.rarity === "mythic"
@@ -4983,9 +4997,7 @@ export class Game {
           // Solving the trial fills momentum to the cap — instant max speed.
           this._awardMomentum(0.15, "TOMB", { toCap: true });
           const levelId = this._getCurrentLevelId();
-          const r1 = this.inventory.rollBatch1Loot(levelId, {
-            minRarity: "royal",
-          });
+          const r1 = this.inventory.rollHardEventLoot(levelId);
           const r2 = this.inventory.rollBatch1Loot(levelId);
           this.pickups.push(
             new LootPickup(lt.sarcophagus.x - 22, lt.sarcophagus.y - 44, r1),

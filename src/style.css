@@ -1427,6 +1427,19 @@ body,
   background: rgba(58, 32, 18, 0.92);
 }
 
+.hud-status-swift {
+  color: #fff6c2;
+  border-color: #7ef9ff;
+  background: rgba(12, 46, 66, 0.92);
+  box-shadow: 0 0 10px rgba(126, 249, 255, 0.5);
+}
+
+.hud-status-fast {
+  color: #f8dc81;
+  border-color: var(--gold);
+  background: rgba(58, 32, 18, 0.92);
+}
+
 .hud-status-speed {
   color: #fff6c2;
   border-color: #f2c94c;
