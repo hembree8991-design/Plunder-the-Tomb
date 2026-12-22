@@ -1365,6 +1365,10 @@ export class Game {
         h: 42,
         life,
         maxLife: life,
+        // Pure distraction: exempt from the Ka-Decoy contact shatter so it
+        // survives its full life and keeps drawing fire (it spawns right on
+        // top of the latched enemy, so a contact shatter would eat it instantly).
+        anchor: true,
       });
       this.particles.floatText(enemy.x, enemy.y - enemy.h - 22, "CHIME!", "#f39c12");
     }
@@ -3642,8 +3646,9 @@ export class Game {
         }
       }
 
-      // Ka-Decoy contact shatter
-      if (s.alive && activeDecoy && activeDecoy.life > 0) {
+      // Ka-Decoy contact shatter (anchor-hook decoys are `anchor: true` —
+      // pure distractions that ride out enemy contact instead of shattering)
+      if (s.alive && activeDecoy && activeDecoy.life > 0 && !activeDecoy.anchor) {
         const dBox = {
           x: activeDecoy.x - activeDecoy.w * 0.5,
           y: activeDecoy.y - activeDecoy.h,
