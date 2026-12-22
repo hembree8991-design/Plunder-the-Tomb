@@ -51,6 +51,7 @@ import {
   TRAP_JAM_SINK_PX,
 } from "../src/systems/RelicHooks.js";
 import { DiveTimer } from "../src/systems/DiveTimer.js";
+import { GrappleHook } from "../src/entities/GrappleHook.js";
 import {
   PlayerStats,
   IMPLEMENTED_EFFECT_KEYS,
@@ -434,6 +435,55 @@ test("every Batch-1 effect key is registered in IMPLEMENTED_EFFECT_KEYS", () => 
       assert.ok(IMPLEMENTED_EFFECT_KEYS.has(key), `${r.id}: ${key} missing from IMPLEMENTED_EFFECT_KEYS`);
     }
   }
+});
+
+// ------------------------------------------------ Grapple tether-latch regression
+// pitch_dipped_grapple / plague_tether_reel / tether_curse_hook were DEAD because
+// Game.js hardcoded hitEnemies:false, so onLatchEnemy (and thus every tether
+// effect) could never fire. These lock in both sides of the gate.
+
+test("grapple hook latches an enemy mid-flight when tether relics enable hitEnemies", () => {
+  const enemy = makeEnemy({ cx: 150, cy: 0, x: 140, y: 10 });
+  let latched = null;
+  const hook = new GrappleHook(0, 0, 1, 0, 400, {
+    hitEnemies: true,
+    enemies: [enemy],
+    onLatchEnemy: (e) => {
+      latched = e;
+    },
+  });
+  const tileMap = { raycastSolid: () => null };
+  const player = { cx: 0, cy: 0 };
+  for (let i = 0; i < 30 && !hook.dead; i++) {
+    hook.update(1 / 60, tileMap, player, [], () => {}, () => {});
+  }
+  assert.equal(latched, enemy, "onLatchEnemy must fire when an enemy blocks the flight path");
+  assert.ok(hook.dead, "hook ends on enemy latch");
+});
+
+test("vanilla grapple (hitEnemies:false) flies past enemies and only latches tiles", () => {
+  const enemy = makeEnemy({ cx: 150, cy: 0, x: 140, y: 10 });
+  let latched = null;
+  let tileLatched = false;
+  const hook = new GrappleHook(0, 0, 1, 0, 400, {
+    hitEnemies: false,
+    enemies: [enemy],
+    onLatchEnemy: (e) => {
+      latched = e;
+    },
+  });
+  const wallX = 300;
+  const tileMap = {
+    raycastSolid: (_x, _y, nx, ny) => (nx >= wallX ? { x: wallX, y: ny } : null),
+  };
+  const player = { cx: 0, cy: 0 };
+  for (let i = 0; i < 60 && !hook.dead; i++) {
+    hook.update(1 / 60, tileMap, player, [], () => {
+      tileLatched = true;
+    }, () => {});
+  }
+  assert.equal(latched, null, "enemy latch must stay off for vanilla grappling");
+  assert.ok(tileLatched && hook.dead, "hook latches the wall tile instead");
 });
 
 console.log(`relic tests: ${passed} passed, ${failed} failed`);

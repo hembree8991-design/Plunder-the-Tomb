@@ -335,12 +335,16 @@ export class Player {
       this.equipWeapon(stats.selectedWeapon);
     }
     if (stats.pistolFireInterval) this.pistolFireInterval = stats.pistolFireInterval;
-    // Relic lookup + snap-draw-holster reload speed (first reload after swap / dive entry included).
+    // Relic lookup + Snap-Draw Holster reload speed. The relic is pistol-bound,
+    // so its bonus only applies while the pistol is the equipped weapon.
     const relicFx = (id) => stats.relicFx?.(id) || null;
     const hasRelic = (id) => Boolean(stats.activeRelics?.[id]);
     const snapFx = relicFx("snap_draw_holster");
-    const relicReloadMult = snapFx ? Math.max(0.25, 1 - (snapFx.reloadSpeedPct ?? 0.25)) : 1;
-    this.reloadDuration = 0.85 * relicReloadMult;
+    const relicReloadMult =
+      snapFx && this.weapon === "pistol"
+        ? Math.max(0.25, 1 - (snapFx.reloadSpeedPct ?? 0.25))
+        : 1;
+    this.reloadDuration = 0.85;
     if (stats.pistolReloadDuration) this.pistolReloadDuration = stats.pistolReloadDuration * relicReloadMult;
     if (stats.scepterCooldownDuration) this.scepterCooldownDuration = stats.scepterCooldownDuration;
 
@@ -566,6 +570,13 @@ export class Player {
         this.onGround = false;
         this.coyoteTimer = 0;
         this.jumpBufferTimer = 0;
+        // End any active grapple zip HERE: the zip-release branch below runs on
+        // the same frame and would otherwise overwrite the kick's launch velocity.
+        if (this.grappleZip) {
+          const endedZip = this.grappleZip;
+          this.grappleZip = null;
+          callbacks.onGrappleRelease?.(this, endedZip, true);
+        }
         callbacks.onWallKick?.(this);
         callbacks.onJump?.(this, true);
       } else if (holdingDown && this.onGround && mode === "TOMB") {

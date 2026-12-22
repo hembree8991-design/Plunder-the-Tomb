@@ -29,6 +29,7 @@ import {
   applyScorch,
   applyDamp as applyEnemyDamp,
   clearPrimers,
+  clearBrittle,
   clearAllStatuses,
   hasVenom,
   consumeExposedAmp,
@@ -2141,7 +2142,12 @@ export class Game {
         this.grapples.push(
           new GrappleHook(p.cx, p.cy, dir.x, dir.y, stats.grappleRange, {
             lootRadius: 36,
-            hitEnemies: false,
+            // Tether relics (Pitch-Dipped / Plague-Tether / Tether-Curse) need the
+            // hook to latch enemies mid-flight; vanilla grappling stays wall-only.
+            hitEnemies:
+              this._hasRelic(stats, "pitch_dipped_grapple") ||
+              this._hasRelic(stats, "plague_tether_reel") ||
+              this._hasRelic(stats, "tether_curse_hook"),
             enemies: this.scarabs,
             onLatchEnemy: (enemy) => {
               this.inventory.consumables.grapple = Math.max(
@@ -2896,9 +2902,23 @@ export class Game {
 
     // Enemies & Fight Rooms
     const fightRoomById = new Map(this.tomb.fightRooms.map((fr) => [fr.id, fr]));
-    const activeDecoy = this.decoys[0] || null;
     for (let i = this.scarabs.length - 1; i >= 0; i--) {
       const s = this.scarabs[i];
+      // Each scarab notices the nearest living decoy (mirage / ka-decoy /
+      // phase-step ghost) — not just decoys[0], so a freshly dropped mirage
+      // draws fire even when another decoy is already on the field.
+      let activeDecoy = null;
+      if (this.decoys.length > 0) {
+        let decoyDist = Infinity;
+        for (const d of this.decoys) {
+          if (!d || d.life <= 0) continue;
+          const dd = Math.hypot(d.cx - s.cx, d.cy - s.cy);
+          if (dd < decoyDist) {
+            decoyDist = dd;
+            activeDecoy = d;
+          }
+        }
+      }
       const hostRoom = s.roomId ? fightRoomById.get(s.roomId) : null;
       if (hostRoom && !hostRoom.locked && !hostRoom.cleared) {
         s.animTime += dt;
@@ -3039,10 +3059,10 @@ export class Game {
         activeDecoy,
       );
 
-      // Batch-1 status effects: DoT ticks (Burn, Sun-Scar, Venom) & Pyre ember aura.
+      // Batch-1 status effects: DoT ticks (Burn, Sun-Scar, Venom).
+      // NOTE: Pyre-Heart's ember aura is applied radius-gated in the aura block
+      // above — do NOT re-apply Scorch here or it would prime the whole map.
       if (s.alive && s.statuses) {
-        const pyreFx2 = this._relicFx(stats, "pyre_heart_vest");
-        if (pyreFx2) applyScorch(s, 2.0);
         const stRes = tickStatuses(s, dt);
         if (stRes.dot > 0) {
           this.particles.floatText(
