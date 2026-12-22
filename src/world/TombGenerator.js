@@ -567,6 +567,7 @@ function buildRisingTideInterior(
   rng,
   hasFlameGrates = false,
   isStage4 = false,
+  isStage5 = false,
 ) {
   const pw = r.w;
   const ph = r.h;
@@ -637,7 +638,41 @@ function buildRisingTideInterior(
   braziers.push({ x: (r.x + pw - 3) * TILE, y: (r.y + 3) * TILE });
   braziers.push({ x: (r.x + Math.floor(pw * 0.5)) * TILE, y: (r.y + 7) * TILE });
 
-  if (isStage4) {
+  if (isStage5) {
+    // Uncharted Hull: the flooded vault reads as a sunken cargo hold — hang
+    // hull rails/cables/pipes from the ceiling & stage crates & a workbench
+    // on the plinths (no swamp flora may bleed into the hull).
+    const ceilingKeys = [
+      "prop_s5_ceiling_rail",
+      "prop_s5_cable_bundle",
+      "prop_s5_pipe_bundle",
+    ];
+    for (const cx of [5, 11, 17]) {
+      props.push({
+        key: pickOne(ceilingKeys, rng),
+        x: (toWorldTx(cx) + 0.5) * TILE,
+        topY: r.y * TILE,
+        anchor: "top",
+        scale: 0.38,
+      });
+    }
+    props.push({
+      key: "prop_s5_supply_crate",
+      x: (toWorldTx(2) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: false,
+    });
+    props.push({
+      key: "prop_s5_workbench",
+      x: (toWorldTx(19) + 0.5) * TILE,
+      bottomY: (r.y + ph) * TILE,
+      scale: 0.4,
+      sinkY: 1,
+      wide: true,
+    });
+  } else if (isStage4) {
     // Hollowed Court: pharaoh bust & shrouded sarcophagus flank the flooded vault
     props.push({
       key: "prop_s4_pharaoh_bust",
@@ -1899,6 +1934,7 @@ export class TombGenerator {
               rng,
               hasFlameGrates,
               isStage4,
+              isStage5,
             ),
           );
         }
@@ -2643,42 +2679,56 @@ export class TombGenerator {
       });
 
       // Flank the Locked Tomb sarcophagus with themed statues/stumps (far wall)
-      // & a companion prop. Stage 4 uses dedicated Hollowed Court decor.
+      // & a companion prop. Stage 4 uses dedicated Hollowed Court decor; Stage 5
+      // uses dedicated Uncharted Hull machinery.
       const farWallTx = r.side === "right" ? r.x + r.w - 2 : r.x + 2;
       props.push({
-        key: isStage4
-          ? "prop_s4_pharaoh_bust"
-          : isStage3
-            ? "prop_s3_brazier_stand"
-            : isStage2
-              ? "prop_s2_tree_stump"
-              : "prop_anubis_statue",
+        key: isStage5
+          ? "prop_s5_incubator_pod"
+          : isStage4
+            ? "prop_s4_pharaoh_bust"
+            : isStage3
+              ? "prop_s3_brazier_stand"
+              : isStage2
+                ? "prop_s2_tree_stump"
+                : "prop_anubis_statue",
         x: farWallTx * TILE,
         bottomY: floorY * TILE,
-        scale: isStage4 ? 0.4 : isStage3 ? 0.42 : isStage2 ? 0.42 : 0.46,
-        sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
+        scale: isStage5 ? 0.42 : isStage4 ? 0.4 : isStage3 ? 0.42 : isStage2 ? 0.42 : 0.46,
+        sinkY: isStage2 ? 2 : isStage4 || isStage5 ? 1 : 0,
         wide: isStage2,
       });
       props.push({
-        key: isStage4
-          ? "prop_s4_broken_canopic"
-          : isStage3
-            ? "prop_s3_canopic_trio"
-            : isStage2
-              ? "prop_s2_lotus"
-              : "prop_gold_pile",
+        key: isStage5
+          ? "prop_s5_supply_crate"
+          : isStage4
+            ? "prop_s4_broken_canopic"
+            : isStage3
+              ? "prop_s3_canopic_trio"
+              : isStage2
+                ? "prop_s2_lotus"
+                : "prop_gold_pile",
         x: centerX + (r.side === "right" ? 56 : -56),
         bottomY: floorY * TILE,
-        scale: isStage4 ? 0.4 : isStage3 ? 0.36 : isStage2 ? 0.34 : 0.38,
-        sinkY: isStage2 ? 2 : isStage4 ? 1 : 0,
+        scale: isStage5 ? 0.4 : isStage4 ? 0.4 : isStage3 ? 0.36 : isStage2 ? 0.34 : 0.38,
+        sinkY: isStage2 ? 2 : isStage4 || isStage5 ? 1 : 0,
         wide: isStage2,
       });
     }
 
     // Ceiling & wall-hanging props in corridors, fight arenas, chambers (Stage 2+)
     // & locked tombs. Level 4 hangs chains, bells, drapes, banners & crumbled
-    // masonry corners from the Hollowed Court prop sheet.
-    const ceilingChoices = isStage4
+    // masonry corners from the Hollowed Court prop sheet; Level 5 hangs only
+    // Uncharted Hull machinery (no Stage 1 decor may bleed into the hull).
+    const ceilingChoices = isStage5
+      ? [
+          { key: "prop_s5_arch_truss", scale: 0.42 },
+          { key: "prop_s5_ceiling_rail", scale: 0.4 },
+          { key: "prop_s5_ceiling_light", scale: 0.38 },
+          { key: "prop_s5_cable_bundle", scale: 0.4 },
+          { key: "prop_s5_pipe_bundle", scale: 0.4 },
+        ]
+      : isStage4
       ? [
           { key: "prop_s4_hanging_chains", scale: 0.4 },
           { key: "prop_s4_hanging_bell", scale: 0.38 },
@@ -2711,7 +2761,7 @@ export class TombGenerator {
         r.type !== ROOM_TYPES.CORRIDOR &&
         r.type !== ROOM_TYPES.FIGHT &&
         r.type !== ROOM_TYPES.LOCKED_TOMB &&
-        !((isStage2 || isStage3 || isStage4) && r.type === ROOM_TYPES.CHAMBER)
+        !((isStage2 || isStage3 || isStage4 || isStage5) && r.type === ROOM_TYPES.CHAMBER)
       ) {
         continue;
       }
@@ -3313,6 +3363,54 @@ export class TombGenerator {
         });
       }
 
+      // Gatekeeper sweeps — guard EVERY descent entrance. Each shaft is a
+      // doorway to the next floor, so it always gets 1-3 emitters (60/30/10
+      // weighted) standing beside its mouth; their beams sweep across the
+      // opening at leg/body height, so the player must time the gap or jump
+      // the beam to continue down. Stacked beams alternate sides & sit at
+      // staggered heights with random phases — one timing puzzle, not a wall.
+      // This pass ignores maxLaserSweeps (that caps the ambient sweeps only).
+      for (const s of shafts) {
+        // Only guard mouths that sit in a walkable floor (solid floor tile
+        // beside the opening); skip anything else.
+        if (
+          !tileMap.isSolid(s.x - 1, s.y) &&
+          !tileMap.isSolid(s.x + s.w, s.y)
+        ) {
+          continue;
+        }
+        const roll = rng();
+        const count = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
+        const floorY = s.y * TILE;
+        const holeCx = (s.x + s.w / 2) * TILE;
+        const firstSide = rng() < 0.5 ? 1 : -1;
+        for (let i = 0; i < count; i++) {
+          const side = i % 2 === 0 ? firstSide : -firstSide;
+          // Emitter stands 2.5-4.5 tiles from the mouth centre, firing back
+          // across the opening; the span always reaches past the far edge.
+          const ex = holeCx + side * (2.5 + rng() * 2) * TILE;
+          const dir = -side;
+          const farEdge = dir > 0 ? (s.x + s.w) * TILE : s.x * TILE;
+          const span = Math.abs(farEdge - ex) + TILE * 1.5;
+          // First beam sits ~26px above the source floor (jumpable); extra
+          // beams stack 16px higher to catch the jump itself.
+          const by = floorY - 26 - i * 16;
+          laserSweeps.push({
+            id: `laser_${laserSweeps.length}`,
+            x: ex,
+            y: by,
+            dir,
+            span,
+            sweepSpeed: 1.2 + rng() * 0.9,
+            phase: rng() * Math.PI * 2,
+            beamX: ex,
+            animTimer: 0,
+            gatekeeper: true,
+            floorY,
+          });
+        }
+      }
+
       // Floor-mounted grav-flux vents — periodic updraft columns that toss
       // anything standing on them skyward. Placed as contiguous runs of
       // tile-sized grates (stacked like the Stage 2 water pools); every
@@ -3517,7 +3615,9 @@ export class TombGenerator {
     // flush-floor accent. Arrow direction mirrors to the room's exit heading;
     // the boost itself works either way.
     {
-      const maxSpeedPlatforms = 8;
+      // Stage 5's 9-floor web leans on long narrow hull hallways, so it gets a
+      // larger global budget to keep every corridor supplied.
+      const maxSpeedPlatforms = isStage5 ? 18 : 8;
       const padTiles = 3;
       const isNearShaftPad = (tx, r) =>
         shafts.some(
@@ -3527,31 +3627,67 @@ export class TombGenerator {
             s.y + s.h >= r.y - 1 &&
             s.y <= r.y + r.h + 1,
         );
-      const padBlocked = (px, floorY) =>
-        props.some(
-          (p) =>
-            p.anchor !== "top" &&
-            Math.abs(p.x - px) < TILE * 2 &&
-            Math.abs(p.bottomY - floorY) < TILE,
-        ) ||
-        speedPlatforms.some(
-          (sp) => Math.abs(sp.x - px) < TILE * 6 && Math.abs(sp.floorY - floorY) < TILE * 2,
-        ) ||
-        flameGrates.some(
-          (g) => Math.abs(g.x - px) < TILE * 4 && Math.abs(g.floorY - floorY) < TILE * 1.5,
-        ) ||
-        cursePlates.some(
-          (c) => Math.abs(c.x - px) < TILE * 3.5 && Math.abs(c.floorY - floorY) < TILE * 2,
-        ) ||
-        gravVents.some(
-          (v) => Math.abs(v.x - px) < TILE * 3.5 && Math.abs(v.floorY - floorY) < TILE * 2,
-        ) ||
-        vesselPlinths.some(
-          (v) => Math.abs(v.x - px) < TILE * 4.5 && Math.abs(v.floorY - floorY) < TILE * 2,
-        ) ||
-        arrowTraps.some(
-          (t) => Math.abs(t.padX - px) < TILE * 4 && Math.abs(t.padY - floorY) < TILE * 2,
+      // Hazard spacing around a candidate pad. `relax` halves the radii for the
+      // Stage 5 corridor guarantee pass (pads still never overlap pads, vents,
+      // traps, plinths or props — the spacing just shrinks so a pad can still
+      // be placed in a busy hallway).
+      const padBlocked = (px, floorY, relax = false) => {
+        const k = relax ? 0.5 : 1;
+        return (
+          props.some(
+            (p) =>
+              p.anchor !== "top" &&
+              Math.abs(p.x - px) < TILE * 2 * k &&
+              Math.abs(p.bottomY - floorY) < TILE,
+          ) ||
+          speedPlatforms.some(
+            (sp) =>
+              Math.abs(sp.x - px) < TILE * 6 * k &&
+              Math.abs(sp.floorY - floorY) < TILE * 2,
+          ) ||
+          flameGrates.some(
+            (g) =>
+              Math.abs(g.x - px) < TILE * 4 * k &&
+              Math.abs(g.floorY - floorY) < TILE * 1.5,
+          ) ||
+          cursePlates.some(
+            (c) =>
+              Math.abs(c.x - px) < TILE * 3.5 * k &&
+              Math.abs(c.floorY - floorY) < TILE * 2,
+          ) ||
+          gravVents.some(
+            (v) =>
+              Math.abs(v.x - px) < TILE * 3.5 * k &&
+              Math.abs(v.floorY - floorY) < TILE * 2,
+          ) ||
+          vesselPlinths.some(
+            (v) =>
+              Math.abs(v.x - px) < TILE * 4.5 * k &&
+              Math.abs(v.floorY - floorY) < TILE * 2,
+          ) ||
+          arrowTraps.some(
+            (t) =>
+              Math.abs(t.padX - px) < TILE * 4 * k &&
+              Math.abs(t.padY - floorY) < TILE * 2,
+          )
         );
+      };
+
+      // Full-width floor + headroom + 1-tile edge clearance for a 3-tile pad
+      // starting at tile `tx`. Checking every pad tile (and one tile of margin
+      // on each side) guarantees the pad always sits under open air and never
+      // merges into a neighbouring raised platform or wall.
+      const padSpotOk = (tx, floorTy) => {
+        for (let dx = 0; dx < padTiles; dx++) {
+          const t = tileMap.get(tx + dx, floorTy);
+          if (t !== TILES.SOLID && t !== TILES.BEDROCK) return false;
+          if (tileMap.get(tx + dx, floorTy - 1) !== TILES.EMPTY) return false;
+          if (tileMap.get(tx + dx, floorTy - 2) !== TILES.EMPTY) return false;
+        }
+        if (tileMap.get(tx - 1, floorTy - 1) !== TILES.EMPTY) return false;
+        if (tileMap.get(tx + padTiles, floorTy - 1) !== TILES.EMPTY) return false;
+        return true;
+      };
 
       const tryRoom = (r, cap) => {
         if (speedPlatforms.length >= maxSpeedPlatforms) return;
@@ -3559,17 +3695,7 @@ export class TombGenerator {
         const attachedDoors = doorInfoByParent.get(r.id) || [];
         const spots = [];
         for (let tx = r.x + 3; tx <= r.x + r.w - 3 - padTiles; tx++) {
-          let floorOk = true;
-          for (let dx = 0; dx < padTiles; dx++) {
-            const t = tileMap.get(tx + dx, floorTy);
-            if (t !== TILES.SOLID && t !== TILES.BEDROCK) {
-              floorOk = false;
-              break;
-            }
-          }
-          if (!floorOk) continue;
-          if (tileMap.get(tx, floorTy - 1) !== TILES.EMPTY) continue;
-          if (tileMap.get(tx, floorTy - 2) !== TILES.EMPTY) continue;
+          if (!padSpotOk(tx, floorTy)) continue;
           if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 4) continue;
           if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 4) continue;
           if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 4)) continue;
@@ -3588,6 +3714,7 @@ export class TombGenerator {
             floorY,
             tiles: padTiles,
             dir: Math.sign(r.exitX - r.entryX) || 1,
+            roomId: r.id,
             burstTimer: 0,
             cooldownTimer: 0,
           });
@@ -3614,6 +3741,56 @@ export class TombGenerator {
         if (r.type === ROOM_TYPES.EXTRACTION || isSpeedLane(r)) continue;
         if (r.type !== ROOM_TYPES.CHAMBER && r.type !== ROOM_TYPES.CORRIDOR) continue;
         tryRoom(r, 1);
+      }
+
+      // Stage 5 guarantee: the long narrow hull hallways are the reason speed
+      // pads exist, so every corridor must carry at least one. Retry corridors
+      // that ended up empty, relaxing hazard spacing (but never the floor /
+      // headroom / edge-clearance validation or pad overlap) and allowing spots
+      // closer to the descent shafts. This pass deliberately ignores the
+      // global pad budget — the guarantee outranks it.
+      if (isStage5) {
+        for (const r of rooms) {
+          if (r.type !== ROOM_TYPES.CORRIDOR) continue;
+          if (speedPlatforms.some((sp) => sp.roomId === r.id)) continue;
+          const floorTy = r.y + r.h;
+          const attachedDoors = doorInfoByParent.get(r.id) || [];
+          const spots = [];
+          for (let tx = r.x + 2; tx <= r.x + r.w - 2 - padTiles; tx++) {
+            if (!padSpotOk(tx, floorTy)) continue;
+            if (r.entryShaftX !== null && Math.abs(tx - (r.entryShaftX + 1.5)) < 2) continue;
+            if (r.exitShaftX !== null && Math.abs(tx - (r.exitShaftX + 1.5)) < 2) continue;
+            if (attachedDoors.some((d) => Math.abs(tx - d.doorX) < 2)) continue;
+            spots.push(tx);
+          }
+          // Prefer spots mid-hallway; try strict hazard spacing first, then the
+          // relaxed pass so a busy corridor still gets its pad.
+          spots.sort(
+            (a, b) =>
+              Math.abs(a - (r.x + r.w / 2)) - Math.abs(b - (r.x + r.w / 2)),
+          );
+          let placed = false;
+          for (const relax of [false, true]) {
+            for (const tx of spots) {
+              const px = (tx + padTiles / 2) * TILE;
+              const floorY = floorTy * TILE;
+              if (padBlocked(px, floorY, relax)) continue;
+              speedPlatforms.push({
+                id: `pad_${speedPlatforms.length}`,
+                x: px,
+                floorY,
+                tiles: padTiles,
+                dir: Math.sign(r.exitX - r.entryX) || 1,
+                roomId: r.id,
+                burstTimer: 0,
+                cooldownTimer: 0,
+              });
+              placed = true;
+              break;
+            }
+            if (placed) break;
+          }
+        }
       }
     }
 

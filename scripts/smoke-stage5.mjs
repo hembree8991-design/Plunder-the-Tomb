@@ -1,5 +1,6 @@
 import { TombGenerator } from "../src/world/TombGenerator.js";
 import { ENEMY_DEFS } from "../src/entities/Scarab.js";
+import { TILE, TILES } from "../src/world/Constants.js";
 import { readFileSync } from "node:fs";
 
 const levels = JSON.parse(readFileSync(new URL("../src/data/levels.json", import.meta.url), "utf8"));
@@ -22,7 +23,10 @@ let failures = 0;
 for (let i = 0; i < 12; i++) {
   const seed = 2000 + i * 7919;
   const tomb = TombGenerator.generate({ seed, level: 5, upgradeTierCount: i % 3, tileConfig: cfg5 });
-  const lasers = tomb.laserSweeps?.length ?? 0;
+  const gatekeepers = (tomb.laserSweeps || []).filter((l) => l.gatekeeper);
+  // maxLaserSweeps caps AMBIENT sweeps only — gatekeeper beams that guard
+  // descent shafts are deliberately outside that budget.
+  const lasers = (tomb.laserSweeps?.length ?? 0) - gatekeepers.length;
   const vents = tomb.gravVents?.length ?? 0;
   const spikes = tomb.ceilingSpikes?.length ?? 0;
   const starGate = tomb.starGate ? 1 : 0;
@@ -30,6 +34,7 @@ for (let i = 0; i < 12; i++) {
   const plates = tomb.cursePlates?.length ?? 0;
   const masks = tomb.weepingMasks?.length ?? 0;
   const s5props = (tomb.props || []).filter((p) => p.key.startsWith("prop_s5_")).length;
+  const foreignProps = (tomb.props || []).filter((p) => !p.key.startsWith("prop_s5_"));
   const ceilingProps = (tomb.props || []).filter(
     (p) => p.key.startsWith("prop_s5_") && p.anchor === "top",
   ).length;
@@ -44,12 +49,20 @@ for (let i = 0; i < 12; i++) {
     locked: tomb.lockedTombs?.length ?? 0,
     gauntlet: tomb.plinthGauntlets?.length ?? 0,
   };
+  const corridors = tomb.rooms.filter((r) => r.type === "CORRIDOR");
+  const pads = tomb.speedPlatforms || [];
   console.log(
-    `seed ${seed}: rooms=${rooms} lasers=${lasers} vents=${vents} spikes=${spikes} starGate=${starGate} arrowTraps=${arrowTraps} plates=${plates} masks=${masks} s5props=${s5props} ceilingProps=${ceilingProps} flyerSpawns=${flyerSpawns} events=${JSON.stringify(events)}`,
+    `seed ${seed}: rooms=${rooms} lasers=${lasers} gatekeepers=${gatekeepers.length} pads=${pads.length} corridors=${corridors.length} vents=${vents} spikes=${spikes} starGate=${starGate} arrowTraps=${arrowTraps} plates=${plates} masks=${masks} s5props=${s5props} ceilingProps=${ceilingProps} flyerSpawns=${flyerSpawns} events=${JSON.stringify(events)}`,
   );
   if (arrowTraps !== 0 || plates !== 0 || masks !== 0) {
     failures++;
     console.error("  !! Earlier-stage hazards leaked into Level 5");
+  }
+  if (foreignProps.length > 0) {
+    failures++;
+    console.error(
+      `  !! Foreign props in Level 5: ${[...new Set(foreignProps.map((p) => p.key))].join(", ")}`,
+    );
   }
   if (foreignSpawns.length > 0) {
     failures++;
@@ -57,7 +70,7 @@ for (let i = 0; i < 12; i++) {
   }
   if (lasers > (cfg5.maxLaserSweeps ?? 6) || vents > (cfg5.maxGravVents ?? 12)) {
     failures++;
-    console.error("  !! Stage 5 hazard caps exceeded");
+    console.error("  !! Stage 5 ambient hazard caps exceeded");
   }
   if (lasers + vents === 0) {
     failures++;
@@ -95,6 +108,60 @@ for (let i = 0; i < 12; i++) {
   if (!tomb.starGate) {
     failures++;
     console.error("  !! Star-Gate portal missing");
+  }
+
+  // --- Speed pads: the long narrow hull hallways are the reason speed pads
+  // exist, so every corridor must carry at least one, and every pad must sit
+  // on a fully validated footprint (solid floor + 2 tiles headroom across all
+  // pad tiles + 1 tile of empty margin on each end) so a pad can never merge
+  // into a neighbouring raised platform or wall.
+  for (const r of corridors) {
+    if (!pads.some((p) => p.roomId === r.id)) {
+      failures++;
+      console.error(`  !! corridor ${r.id} has no speed pad`);
+    }
+  }
+  const map = tomb.tileMap;
+  for (const p of pads) {
+    const startTx = Math.round(p.x / TILE - p.tiles / 2);
+    const floorTy = Math.round(p.floorY / TILE);
+    let ok = true;
+    for (let dx = 0; dx < p.tiles; dx++) {
+      const t = map.get(startTx + dx, floorTy);
+      if (t !== TILES.SOLID && t !== TILES.BEDROCK) ok = false;
+      if (map.get(startTx + dx, floorTy - 1) !== TILES.EMPTY) ok = false;
+      if (map.get(startTx + dx, floorTy - 2) !== TILES.EMPTY) ok = false;
+    }
+    if (map.get(startTx - 1, floorTy - 1) !== TILES.EMPTY) ok = false;
+    if (map.get(startTx + p.tiles, floorTy - 1) !== TILES.EMPTY) ok = false;
+    if (!ok) {
+      failures++;
+      console.error(`  !! pad ${p.id} footprint obstructed (tx=${startTx}, floorTy=${floorTy})`);
+    }
+  }
+
+  // --- Gatekeeper lasers: every descent shaft mouth on a walkable floor must
+  // be guarded by at least one gatekeeper beam, forcing the player through.
+  let guardedShafts = 0;
+  for (const s of tomb.shafts) {
+    const onWalkableFloor = map.isSolid(s.x - 1, s.y) || map.isSolid(s.x + s.w, s.y);
+    if (!onWalkableFloor) continue;
+    guardedShafts++;
+    const mouthCx = (s.x + s.w / 2) * TILE;
+    const covered = gatekeepers.some(
+      (l) =>
+        l.floorY === s.y * TILE &&
+        Math.abs(l.x - mouthCx) < TILE * 7 &&
+        Math.abs(l.y - (s.y * TILE - 26)) < TILE * 3,
+    );
+    if (!covered) {
+      failures++;
+      console.error(`  !! shaft at (${s.x},${s.y}) -> ${s.toRoomId} has no gatekeeper laser`);
+    }
+  }
+  if (gatekeepers.length < guardedShafts) {
+    failures++;
+    console.error(`  !! ${gatekeepers.length} gatekeepers for ${guardedShafts} walkable shafts`);
   }
 }
 

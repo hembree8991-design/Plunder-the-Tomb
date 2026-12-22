@@ -1610,7 +1610,7 @@ export class WorldRenderer {
       ) {
         continue;
       }
-      this._drawPuzzleRoom(ctx, pr, time, isLevel2, isLevel3, isLevel4);
+      this._drawPuzzleRoom(ctx, pr, time, isLevel2, isLevel3, isLevel4, isLevel5);
     }
 
     // Locked Tomb quick-reaction trial rooms
@@ -2078,24 +2078,31 @@ export class WorldRenderer {
     }
   }
 
-  _drawPuzzleRoom(ctx, pr, time, isLevel2 = false, isLevel3 = false, isLevel4 = false) {
-    // Obelisk
+  _drawPuzzleRoom(ctx, pr, time, isLevel2 = false, isLevel3 = false, isLevel4 = false, isLevel5 = false) {
+    // Obelisk — only Stage 1 draws the carved sandstone sprite; every later
+    // level gets its own stylised silhouette (Level 5: Uncharted Hull plating).
     const ox = pr.obelisk.x;
     const oy = pr.obelisk.y;
-    const obeliskImg = isLevel2 || isLevel3 || isLevel4 ? null : this.atlas?.getImage("prop_obelisk");
+    const obeliskImg = isLevel2 || isLevel3 || isLevel4 || isLevel5 ? null : this.atlas?.getImage("prop_obelisk");
     if (obeliskImg) {
       const dh = 74;
       const dw = (obeliskImg.width / obeliskImg.height) * dh;
       ctx.drawImage(obeliskImg, ox - dw * 0.5, oy - dh, dw, dh);
     } else {
-      ctx.fillStyle = isLevel4
-        ? "#211c2e"
-        : isLevel3
-          ? "#2b211e"
-          : isLevel2
-            ? "#2d5a63"
-            : PALETTE.tombSandstone;
-      ctx.strokeStyle = isLevel4 || isLevel3 ? "#b09546" : PALETTE.ink;
+      ctx.fillStyle = isLevel5
+        ? PALETTE.hullSlateDark
+        : isLevel4
+          ? "#211c2e"
+          : isLevel3
+            ? "#2b211e"
+            : isLevel2
+              ? "#2d5a63"
+              : PALETTE.tombSandstone;
+      ctx.strokeStyle = isLevel5
+        ? PALETTE.hullSteel
+        : isLevel4 || isLevel3
+          ? "#b09546"
+          : PALETTE.ink;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(ox - 12, oy);
@@ -2106,8 +2113,14 @@ export class WorldRenderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (isLevel2 || isLevel3 || isLevel4) {
-        ctx.strokeStyle = isLevel4 ? "#8ea4d8" : isLevel3 ? "#f2c94c" : "#5bb8a9";
+      if (isLevel2 || isLevel3 || isLevel4 || isLevel5) {
+        ctx.strokeStyle = isLevel5
+          ? PALETTE.hullCyan
+          : isLevel4
+            ? "#8ea4d8"
+            : isLevel3
+              ? "#f2c94c"
+              : "#5bb8a9";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(ox - 7, oy - 4);
@@ -2122,13 +2135,15 @@ export class WorldRenderer {
         ? PALETTE.curseEmerald
         : pr.state === "failed"
           ? "#5a3236"
-          : isLevel4
-            ? "#d8c9a3"
-            : isLevel3
-              ? "#f2c94c"
-              : isLevel2
-                ? "#00d2d3"
-                : PALETTE.verdigris;
+          : isLevel5
+            ? PALETTE.hullCyan
+            : isLevel4
+              ? "#d8c9a3"
+              : isLevel3
+                ? "#f2c94c"
+                : isLevel2
+                  ? "#00d2d3"
+                  : PALETTE.verdigris;
     ctx.beginPath();
     ctx.arc(ox, oy - (obeliskImg ? 44 : 34), 5, 0, Math.PI * 2);
     ctx.fill();
