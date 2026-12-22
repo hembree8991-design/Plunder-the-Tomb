@@ -46,6 +46,7 @@ import {
   shotgunFalloffMult,
   isOnBeat,
   flashStunDuration,
+  tryJamTrigger,
 } from "../systems/RelicHooks.js";
 
 import { Camera } from "../render/Camera.js";
@@ -251,7 +252,6 @@ export class Game {
     this._wakeKickCooldown = 0;
     this._brandIcd = 0;
     this._glyphEchoIcd = 0;
-    this._plateJamIcd = 0;
     this._pyreFxTimer = 0;
     this._featherAbsorbRoom = null;
     this._spiteHits = 0;
@@ -2547,7 +2547,6 @@ export class Game {
     // Batch-1 relic cooldowns / timers
     if (this._brandIcd > 0) this._brandIcd = Math.max(0, this._brandIcd - dt);
     if (this._glyphEchoIcd > 0) this._glyphEchoIcd = Math.max(0, this._glyphEchoIcd - dt);
-    if (this._plateJamIcd > 0) this._plateJamIcd = Math.max(0, this._plateJamIcd - dt);
     if (this._dewCooldown > 0) this._dewCooldown = Math.max(0, this._dewCooldown - dt);
     if (this._wakeKickCooldown > 0) this._wakeKickCooldown = Math.max(0, this._wakeKickCooldown - dt);
     if (this.overclock.timer > 0) {
@@ -3167,6 +3166,9 @@ export class Game {
       if (this._scepterScars[i].life <= 0) this._scepterScars.splice(i, 1);
     }
 
+    // Trap-Trigger Bolt: resolved once per frame; null when the relic isn't socketed.
+    const trapJamFx = this._relicFx(stats, "trap_trigger_bolt");
+
     // Projectiles (shotgun pellets, scorpion/snake venom spit, arrows, waves & kinetic/relic projectiles)
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
@@ -3251,6 +3253,47 @@ export class Game {
         p.x += p.vx * stepDt;
         p.y += p.vy * stepDt;
         p.life -= stepDt;
+
+        // Trap-Trigger Bolt: jam hazard trigger plates/pads. This MUST run
+        // before the wall check below — pads sit flush in the floor, so a shot
+        // dropping into the pad tile would otherwise be deleted by hitWall
+        // before the jam ever sees it. Pistol bullets only (the relic is
+        // boundItem:"pistol", and kind "bullet" is pistol-exclusive);
+        // the per-target 10s ICD keeps it from being spammable.
+        if (p.fromPlayer && p.kind === "bullet" && trapJamFx) {
+          const jam = tryJamTrigger({
+            x: p.x,
+            y: p.y,
+            radius: p.radius,
+            cursePlates: this.tomb.cursePlates,
+            arrowTraps: this.tomb.arrowTraps,
+          });
+          if (jam.jammed) {
+            jam.target.cooldownTimer = trapJamFx.plateJamDuration ?? 6;
+            jam.target.jamIcdTimer = trapJamFx.plateJamIcd ?? 10;
+            if (jam.kind === "plate") {
+              jam.target.triggerTimer = 0; // hijack: cancel a summon already in progress
+              this.particles.floatText(
+                jam.target.x,
+                jam.target.floorY - 30,
+                "PLATE JAMMED!",
+                "#f3c169",
+              );
+            } else {
+              jam.target.revealed = true;
+              this.particles.floatText(
+                jam.target.padX,
+                jam.target.padY - 24,
+                "TRAP JAMMED!",
+                "#f3c169",
+              );
+            }
+            this.particles.burst(p.x, p.y, "#f3c169", 8, 120, 0.25, 2.5);
+            removed = true;
+            break;
+          }
+        }
+
         const hitWall =
           p.kind !== "homing_scarab" &&
           p.kind !== "wind" &&
@@ -3540,54 +3583,6 @@ export class Game {
               }
             }
             if (removed) break;
-          }
-
-          // Trap-Trigger Bolt: bullets jam hazard trigger plates for 6s.
-          if (
-            !removed &&
-            !ricocheted &&
-            p.kind === "bullet" &&
-            this._plateJamIcd <= 0
-          ) {
-            const jamFx = this._relicFx(stats, "trap_trigger_bolt");
-            if (jamFx) {
-              const jamDur = jamFx.plateJamDuration ?? 6;
-              let jammed = false;
-              for (const plate of this.tomb.cursePlates || []) {
-                if (
-                  Math.abs(p.x - plate.x) <= 26 &&
-                  Math.abs(p.y - plate.floorY) <= 26 &&
-                  plate.cooldownTimer <= 0
-                ) {
-                  plate.cooldownTimer = jamDur;
-                  plate.triggerTimer = 0;
-                  jammed = true;
-                  this.particles.floatText(plate.x, plate.floorY - 30, "PLATE JAMMED!", "#f3c169");
-                  break;
-                }
-              }
-              if (!jammed) {
-                for (const trap of this.tomb.arrowTraps || []) {
-                  if (
-                    Math.abs(p.x - trap.padX) <= 24 &&
-                    Math.abs(p.y - trap.padY) <= 24 &&
-                    trap.cooldownTimer <= 0
-                  ) {
-                    trap.cooldownTimer = jamDur;
-                    trap.revealed = true;
-                    jammed = true;
-                    this.particles.floatText(trap.padX, trap.padY - 24, "TRAP JAMMED!", "#f3c169");
-                    break;
-                  }
-                }
-              }
-              if (jammed) {
-                this._plateJamIcd = jamFx.plateJamIcd ?? 10;
-                this.particles.burst(p.x, p.y, "#f3c169", 8, 120, 0.25, 2.5);
-                removed = true;
-                break;
-              }
-            }
           }
 
           for (const st of this.stalkers) {
@@ -4136,6 +4131,7 @@ export class Game {
     for (const trap of this.tomb.arrowTraps || []) {
       if (trap.litTimer > 0) trap.litTimer = Math.max(0, trap.litTimer - dt);
       if (trap.cooldownTimer > 0) trap.cooldownTimer = Math.max(0, trap.cooldownTimer - dt);
+      if (trap.jamIcdTimer > 0) trap.jamIcdTimer = Math.max(0, trap.jamIcdTimer - dt);
       if (trap.fireFlashTimer > 0) trap.fireFlashTimer = Math.max(0, trap.fireFlashTimer - dt);
 
       if (
@@ -4729,6 +4725,9 @@ export class Game {
     for (const plate of this.tomb.cursePlates) {
       if (plate.cooldownTimer > 0) {
         plate.cooldownTimer = Math.max(0, plate.cooldownTimer - dt);
+      }
+      if (plate.jamIcdTimer > 0) {
+        plate.jamIcdTimer = Math.max(0, plate.jamIcdTimer - dt);
       }
       if (plate.triggerTimer > 0) {
         plate.triggerTimer = Math.max(0, plate.triggerTimer - dt);

@@ -46,6 +46,9 @@ import {
   sunLanceScarTotal,
   overchargeBoltDamage,
   frenzyFlareDamage,
+  tryJamTrigger,
+  TRAP_JAM_REACH_PX,
+  TRAP_JAM_SINK_PX,
 } from "../src/systems/RelicHooks.js";
 import { DiveTimer } from "../src/systems/DiveTimer.js";
 import {
@@ -298,6 +301,94 @@ test("scepter/flare number helpers", () => {
   const f = frenzyFlareDamage({ flareDamagePct: 0.5, frenzyShockwavePct: 0.6 });
   assert.equal(f.inner, 1.5);
   assert.equal(f.outer, 0.6);
+});
+
+// ------------------------------------------------------------- Trap-Trigger Bolt
+// Regression suite for the 2026-12-22 fix: the original Game.js jam check used
+// a ±26px/±24px hitbox centered on the floor surface and ran AFTER the
+// bullet's wall-collision step, so pistol shots (muzzle height = 26px above
+// the floor) could never connect. These tests pin the reachable geometry.
+
+function makePlate(overrides = {}) {
+  return { id: "plate_0", x: 400, floorY: 640, triggerTimer: 0, animTime: 0, cooldownTimer: 0, ...overrides };
+}
+function makePad(kind = "arrow", overrides = {}) {
+  return {
+    id: "trap_0", kind, padX: 400, padY: 640, emitterX: 300, emitterY: 600,
+    dir: 1, revealed: false, litTimer: 0, cooldownTimer: 0, fireFlashTimer: 0, playerOnPad: false, ...overrides,
+  };
+}
+
+test("trap jam: horizontal shot at muzzle height (floorY-26) jams a curse plate", () => {
+  // The exact case that was broken: a flat pistol shot flies 26px above the
+  // floor; the old |p.y - floorY| <= 26 window sat exactly on that boundary.
+  const plate = makePlate();
+  const r = tryJamTrigger({ x: 390, y: 640 - 26, radius: 3, cursePlates: [plate], arrowTraps: [] });
+  assert.equal(r.jammed, true);
+  assert.equal(r.target, plate);
+  assert.equal(r.kind, "plate");
+});
+
+test("trap jam: muzzle-height shot jams arrow AND wave pads (old ±24px could not)", () => {
+  for (const kind of ["arrow", "wave"]) {
+    const pad = makePad(kind);
+    const r = tryJamTrigger({ x: 410, y: 640 - 26, radius: 3, cursePlates: [], arrowTraps: [pad] });
+    assert.equal(r.jammed, true, `${kind} pad`);
+    assert.equal(r.target, pad);
+    assert.equal(r.kind, kind);
+  }
+});
+
+test("trap jam: shot dropping into the recessed pad tile still jams (pre-wall-check case)", () => {
+  // A bullet one substep inside the floor tile must still count — Game.js now
+  // runs the jam check BEFORE hitWall deletes the bullet.
+  const pad = makePad("wave");
+  const r = tryJamTrigger({ x: 400, y: 640 + 8, radius: 3, cursePlates: [], arrowTraps: [pad] });
+  assert.equal(r.jammed, true);
+  assert.ok(8 <= TRAP_JAM_SINK_PX);
+});
+
+test("trap jam: shots too high or too far away do not jam", () => {
+  const plate = makePlate();
+  const pad = makePad();
+  assert.equal(tryJamTrigger({ x: 400, y: 640 - 60, radius: 3, cursePlates: [plate], arrowTraps: [] }).jammed, false);
+  assert.equal(tryJamTrigger({ x: 400 + 60, y: 640 - 26, radius: 3, cursePlates: [plate], arrowTraps: [] }).jammed, false);
+  assert.equal(tryJamTrigger({ x: 400, y: 640 + TRAP_JAM_SINK_PX + 4, radius: 3, cursePlates: [], arrowTraps: [pad] }).jammed, false);
+});
+
+test("trap jam: ICD is per-plate — a jammed plate is skipped, other plates still jam", () => {
+  const jammed = makePlate({ id: "plate_a", x: 400, jamIcdTimer: 5 });
+  const fresh = makePlate({ id: "plate_b", x: 500 });
+  // Shot over the jammed plate: skipped...
+  assert.equal(tryJamTrigger({ x: 400, y: 640 - 26, radius: 3, cursePlates: [jammed], arrowTraps: [] }).jammed, false);
+  // ...but the same shot line over a fresh plate 100px away still jams it.
+  const r = tryJamTrigger({ x: 500, y: 640 - 26, radius: 3, cursePlates: [jammed, fresh], arrowTraps: [] });
+  assert.equal(r.jammed, true);
+  assert.equal(r.target, fresh);
+  // Once the ICD expires the first plate is jamable again.
+  jammed.jamIcdTimer = 0;
+  assert.equal(tryJamTrigger({ x: 400, y: 640 - 26, radius: 3, cursePlates: [jammed], arrowTraps: [] }).jammed, true);
+});
+
+test("trap jam: full flight simulation (980 px/s, 2 substeps) jams a pad 200px away", () => {
+  // Mirrors Game._updateTomb's projectile stepping: 2 substeps per 1/60s
+  // frame, jam check runs at every substep position. A flat shot from the
+  // left at muzzle height must connect with a pad 200px down the corridor.
+  const pad = makePad("arrow", { padX: 500 });
+  const speed = 980;
+  const dt = 1 / 60;
+  const steps = 2;
+  let x = 300 - 18; // muzzle spawns 18px in front of the shooter
+  const y = 640 - 26;
+  let jammed = false;
+  for (let f = 0; f < 60 && !jammed; f++) {
+    for (let s = 0; s < steps && !jammed; s++) {
+      x += speed * (dt / steps);
+      const r = tryJamTrigger({ x, y, radius: 3, cursePlates: [], arrowTraps: [pad] });
+      if (r.jammed) jammed = true;
+    }
+  }
+  assert.equal(jammed, true, `bullet ended at x=${x}`);
 });
 
 // -------------------------------------------------------------------- DiveTimer

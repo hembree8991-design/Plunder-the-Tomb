@@ -1,5 +1,20 @@
 # Plunder the Tomb — Session Handoff
 
+## 0.8 Trap-Trigger Bolt Actually Fixed + Live-Verified (2026-12-22)
+- **The relic was dead in play despite passing the wiring audit.** Three overlapping bugs in the old `Game.js` jam check:
+  1. **Unreachable hitbox** — the check required the bullet within ±26px of a curse plate / ±24px of an arrow-wave pad's floor Y, but pistol shots fly flat at muzzle height = 26px above the floor, i.e. exactly on the boundary (arrow pads: 2px *above* the window — a flat shot could never connect).
+  2. **Wrong check order** — the jam check ran *after* the projectile's wall-collision step in the substep loop, so any shot dropping into the recessed pad tile was deleted by `hitWall` before the jam ever saw it.
+  3. **Global ICD** — one shared `_plateJamIcd` meant jamming any plate locked *all* plates for 10s; the card says "1 jam per plate per 10s".
+- **The fix:**
+  - New pure, Node-testable `tryJamTrigger({x, y, radius, cursePlates, arrowTraps})` in `src/systems/RelicHooks.js` (+ `TRAP_JAM_REACH_PX = 44` air column above the pad, `TRAP_JAM_SINK_PX = 16`, `TRAP_JAM_HALF_WIDTH_PX = 22`). Covers the pad tile **plus a column of air above it**, and skips targets whose own `jamIcdTimer > 0` (per-plate ICD).
+  - `Game._updateTomb`'s projectile loop now runs the jam check **before** the wall check each substep (pistol bullets only — the relic is `boundItem: "pistol"` and `kind: "bullet"` is pistol-exclusive). On a jam: `cooldownTimer = plateJamDuration` (6s suppresses firing/triggering), `jamIcdTimer = plateJamIcd` (10s), curse plates get `triggerTimer = 0` (cancels an in-progress summon), arrow/wave pads get `revealed = true`, plus "PLATE/TRAP JAMMED!" float text and a gold burst; the bullet is consumed.
+  - `jamIcdTimer` decays in `_updateArrowTraps` / `_updateCursePlates`; the old global `_plateJamIcd` is deleted.
+  - Card text updated: "Shots that strike a hazard trigger plate **or pad** jam it for 6s."
+- **Verified for real, not just statically** (the audit only checks that ids are referenced, which is why it passed while the feature was dead):
+  - 6 new unit tests in `scripts/test-relics.mjs` (24/24), including a flight simulation mirroring the real 980px/s / 2-substep loop and per-plate ICD semantics.
+  - **In-browser end-to-end** (`?dev=1` bench, live tomb, pistol): flat shot at muzzle height jams an arrow pad (6s cooldown + 10s per-plate ICD set, bullet consumed); a second shot during the ICD does not extend it; a jammed pad **does not fire** when stood on, and fires normally after the jam expires (A/B control); curse-plate branch jams and cancels a summon; shotgun pellets correctly do **not** jam (pistol binding).
+- **Dev-bench gotcha found while testing:** `__pttDev.startDive()` calls `_enterTomb()` directly and does **not** close the title modal, so gameplay stays paused behind it — call `game.modals.close()` after `startDive()` when driving the bench from the console.
+
 ## 0.7 Trap Density Pass + Shell Loops Out of the Enchanter + Legacy Relic Roster Erased (2026-12-21)
 - **Recessed floor traps are much denser in every stage that has them (2–5).** Stage 1's raised spikes and the hand-sculpted event rooms (gauntlet / puzzle / locked tomb / rising-tide) are intentionally untouched.
   - **Stage 2 — water pits:** the bonus recessed-pit pass now covers wide corridors (≥18 wide, was ≥24) with up to **3** pool rows spaced ~8 tiles apart (was 2 rows @ 11), **and** every large chamber (≥16 wide) gets one mid-floor pool. Wave-trap sensor cap `maxArrowTraps` 10 → **14**. Measured: ~85 → ~130 pit tiles per dive, ~35 → ~48 pit rows.
@@ -26,7 +41,7 @@
   - `curse_anchor_harness` — cursed relics in the satchel add dive-timer pressure (+0.25s/s each); the harness halves that and cuts momentum gains by 20% while carrying one.
   - `snap_draw_holster` — reload speed +25% (no in-dive weapon swap exists; applies to every reload including the first).
   - `flood_skimmer_soles` — +18% move speed while submerged (`player.submerged`) + dragging wake trail that slows pursuers (no mist tiles exist).
-  - `trap_trigger_bolt` — pistol bullets jam Curse Trigger Plates and Arrow/Wave trap pads for 6s (10s ICD).
+  - `trap_trigger_bolt` — pistol bullets jam Curse Trigger Plates and Arrow/Wave trap pads for 6s (10s per-plate ICD). *(Was unreachable in play — see §0.8 for the 2026-12-22 fix.)*
   - `shaft_brake_grapple` — fall-speed cap −30% (no player fall damage exists).
   - `hollow_point_brass` — crit damage +0.35 mult; drawback is −1 tile of bullet travel range (no pistol pierce stat exists).
   - `gem_chipper_pick` — pickaxe kills chip +5g per `gemChipBonus` (no gold veins/treasure walls exist).

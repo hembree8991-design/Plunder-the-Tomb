@@ -178,3 +178,46 @@ export function frenzyFlareDamage(fx) {
   const outer = 1 * (fx?.frenzyShockwavePct ?? 0.6);
   return { inner, outer, extraInner: Math.max(0, inner - outer) };
 }
+
+// ---- Trap-Trigger Bolt geometry -------------------------------------------------
+// Trigger pads/plates sit flush in the floor, but pistol shots fly at muzzle
+// height (~26px above the ground). The jam volume must therefore cover the pad
+// tile PLUS a column of air above it, and the caller must run this check BEFORE
+// the bullet's wall-collision step — otherwise a shot dropping into the pad
+// tile is deleted by hitWall before the jam ever sees it. (The original
+// ±26px floor-level hitbox sat exactly at muzzle height and was unreachable.)
+export const TRAP_JAM_REACH_PX = 44; // air column above the pad surface
+export const TRAP_JAM_SINK_PX = 16; // half a tile below the surface (pads are recessed)
+export const TRAP_JAM_HALF_WIDTH_PX = 22; // pad tile half-width (16) + aim slack
+
+/**
+ * Trap-Trigger Bolt: does a player projectile strike a jamable hazard trigger
+ * (Stage 1/2 arrow & wave pads, Stage 4 curse plates)? Pure — returns
+ * { jammed, target, kind }; the caller applies the jam/cooldown timers, the
+ * per-plate ICD, and the feedback. Targets already on their own 10s jam
+ * cooldown (`jamIcdTimer > 0`) are skipped: "1 jam per plate per 10s".
+ */
+export function tryJamTrigger({ x, y, radius = 3, cursePlates, arrowTraps }) {
+  const halfW = TRAP_JAM_HALF_WIDTH_PX + Math.max(0, (Number(radius) || 0) - 3);
+  for (const plate of cursePlates || []) {
+    if ((plate.jamIcdTimer || 0) > 0) continue;
+    if (
+      Math.abs(x - plate.x) <= halfW &&
+      y >= plate.floorY - TRAP_JAM_REACH_PX &&
+      y <= plate.floorY + TRAP_JAM_SINK_PX
+    ) {
+      return { jammed: true, target: plate, kind: "plate" };
+    }
+  }
+  for (const trap of arrowTraps || []) {
+    if ((trap.jamIcdTimer || 0) > 0) continue;
+    if (
+      Math.abs(x - trap.padX) <= halfW &&
+      y >= trap.padY - TRAP_JAM_REACH_PX &&
+      y <= trap.padY + TRAP_JAM_SINK_PX
+    ) {
+      return { jammed: true, target: trap, kind: trap.kind === "wave" ? "wave" : "arrow" };
+    }
+  }
+  return { jammed: false, target: null, kind: null };
+}
