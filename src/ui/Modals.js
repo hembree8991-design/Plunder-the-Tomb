@@ -87,6 +87,21 @@ const GEAR_LABELS = {
   universal: "Universal",
 };
 
+// Small at-a-glance glyphs for each gear track (outfitter cards + refills).
+// Flare/grapple match the HUD tool badges so the whole game reads the same.
+const GEAR_ICONS = {
+  speed_shoes: "👟",
+  jump_boots: "🥾",
+  pickaxe: "⛏️",
+  reinforced_vest: "🦺",
+  shotgun_bore: "💥",
+  shell_loops: "⛓️",
+  pistol: "🔫",
+  scepter: "🪄",
+  flare: "🔥",
+  grapple: "⚓",
+};
+
 // Which gear-card track (gear.json upgrade id) belongs to each gear card
 // shown in the Loadout screen.
 const LOADOUT_TRACK_BY_GEAR = {
@@ -3150,7 +3165,7 @@ export class Modals {
           const owned = inv.consumables[c.id] || 0;
           const full = owned >= c.max;
           const canBuy = !full && this.economy.canAfford(c.cost);
-          const icon = c.id === "flare" ? "🔥" : "⚓";
+          const icon = GEAR_ICONS[c.id] || (c.id === "flare" ? "🔥" : "⚓");
           return `
             <button class="wares-refill-btn" data-buy-cons="${c.id}" data-focus-key="outfitter-cons-${c.id}" type="button"
               ${canBuy ? "" : "disabled"}
@@ -3209,7 +3224,7 @@ export class Modals {
           return `
             <div class="wares-card shop-card ${maxed ? "shop-maxed" : ""}" ${cardAttrs}>
               <div class="wares-card-head">
-                <span class="shop-title">${u.name}</span>
+                <span class="shop-title"><span class="wares-gear-icon" aria-hidden="true">${GEAR_ICONS[u.id] || ""}</span> ${u.name}</span>
                 <span class="badge">Lv ${level}/${maxLv}</span>
               </div>
               ${levelPipsHtml(level, maxLv)}

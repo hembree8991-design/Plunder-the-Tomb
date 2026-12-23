@@ -1151,7 +1151,9 @@ body,
   pointer-events: auto;
 }
 
-/* Universal Controller & Keyboard Focus Highlight (Gold Border) */
+/* Controller & Keyboard focus: no highlight box anywhere (removed by request —
+   hover/press states on the stamp art are the only feedback). Keep the
+   scroll-into-view margin and stacking order only. */
 .gp-focus,
 .btn.gp-focus,
 .tab-btn.gp-focus,
@@ -1161,10 +1163,15 @@ body,
 .icon-btn.gp-focus,
 .inv-tab-btn.gp-focus,
 .inv-slot-btn.gp-focus,
-.inv-gear-btn.gp-focus {
-  outline: 3px solid var(--gold) !important;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px rgba(242, 201, 76, 0.3), 0 0 18px rgba(242, 201, 76, 0.45);
+.inv-gear-btn.gp-focus,
+.ui-plate-btn.gp-focus,
+.ui-medallion-btn.gp-focus,
+.ui-toggle-btn.gp-focus,
+.ui-keycap-btn.gp-focus,
+.wares-card.gp-focus,
+.ui-relic-row.gp-focus {
+  outline: none !important;
+  box-shadow: none;
   scroll-margin-block: 26px;
   z-index: 4;
 }
@@ -3420,12 +3427,6 @@ body,
   cursor: default;
   filter: grayscale(0.45) brightness(0.92);
 }
-.wares-card.gp-focus,
-.ui-relic-row.gp-focus {
-  box-shadow: 0 0 0 3px rgba(242, 201, 76, 0.55), 0 0 14px rgba(242, 201, 76, 0.4);
-  border-radius: 6px;
-  z-index: 3;
-}
 .wares-card {
   display: flex;
   flex-direction: column;
@@ -3445,6 +3446,11 @@ body,
   font-weight: 800;
   font-size: 1.05em;
   line-height: 1.15;
+}
+/* Tiny glyph beside each ware name for at-a-glance ID (matches HUD badges). */
+.wares-gear-icon {
+  font-size: 0.95em;
+  margin-right: 0.15em;
 }
 .wares-card .badge {
   font-size: 0.82em;
@@ -3843,11 +3849,14 @@ body,
 }
 
 /* ---------- Tabs (ui_tab_idle / ui_tab_active banners) ---------- */
+/* Banner art is a portrait scroll whose parchment only spans the middle ~73%
+   of the sheet. Scale the art horizontally (137%) so the parchment fills the
+   button — tab labels then always sit on the drawn paper, never bleed off it. */
 .tab-btn {
   font-family: Georgia, "Times New Roman", serif;
   border: none;
   border-radius: 8px;
-  background: transparent var(--ui-tab-idle, none) center / 100% 100% no-repeat;
+  background: transparent var(--ui-tab-idle, none) center / 137% 100% no-repeat;
   color: #3a2a16;
   padding: 14px 18px 18px;
   min-height: 54px;
@@ -3868,7 +3877,7 @@ body,
 
 .tab-btn.active {
   border: none;
-  background: transparent var(--ui-tab-active, none) center / 100% 100% no-repeat;
+  background: transparent var(--ui-tab-active, none) center / 137% 100% no-repeat;
   color: #2b1c0e;
   padding-top: 20px;
 }
@@ -4271,18 +4280,8 @@ body,
   transform: scale(1.045);
 }
 
-/* Focus ring picks up the new controls. */
-.ui-plate-btn.gp-focus,
-.ui-medallion-btn.gp-focus,
-.ui-toggle-btn.gp-focus,
-.ui-keycap-btn.gp-focus {
-  outline: 3px solid var(--gold) !important;
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px rgba(242, 201, 76, 0.3), 0 0 18px rgba(242, 201, 76, 0.45);
-  border-radius: 10px;
-  z-index: 4;
-}
-
+/* Focus highlight removed globally (see .gp-focus rule above) — only the
+   stacking-order boost remains for the market tabs. */
 .market-tabs .tab-btn.gp-focus {
   z-index: 5;
 }
