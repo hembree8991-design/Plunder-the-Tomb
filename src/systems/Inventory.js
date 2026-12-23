@@ -1,6 +1,5 @@
 import relicsBatch1 from "../data/relics_batch1.json" with { type: "json" };
 import relicsBatch2 from "../data/relics_batch2.json" with { type: "json" };
-import enchantingData from "../data/enchanting.json" with { type: "json" };
 import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
@@ -155,13 +154,13 @@ export class Inventory {
       identifier: false,
     };
 
-    // ==================== Outfitter (empowerment & slots) / Enchanter (sockets) ====================
-    // Empowerment: repeatable per-item stat purchases sold at the Outfitter ({ itemId: buys }).
-    // Slots: enchantment-slot counts per item ({ itemId: n }); extra slots are an
-    //        endless gold sink sold at the Outfitter at a steeply climbing cost.
-    // Sockets: identified relics installed per item ({ itemId: [relic, ...] }) at the Enchanter.
-    this.enchantData = enchantingData;
-    this.enchantEmpowers = {};
+    // ==================== Outfitter (gear levels & slots) / Enchanter (sockets) ====================
+    // Every upgrade item in gear.json has a 4-level track (ownedUpgrades[id]
+    // holds the current level 1-4). Once an item is Lv 4, socket-capable items
+    // (anything with a `fits` list) can buy extra enchantment slots forever at
+    // a steeply climbing price — the post-game gold sink.
+    // Slots:  enchantment-slot counts per item ({ itemId: n }); starts at 1.
+    // Sockets: identified relics installed per item ({ itemId: [relic, ...] }).
     this.enchantSlots = {};
     this.enchantSockets = {};
 
@@ -985,66 +984,64 @@ export class Inventory {
     return this.satchel.some((r) => r.cursed);
   }
 
-  // ==================== Outfitter: Empowerment & Slots ====================
-  // Empowerment tracks: repeatable stat purchases with climbing cost.
-  // Slot tracks: extra enchantment slots (1 by default) sold at the Outfitter
-  // as an endless gold sink — no cap, cost climbs steeply per purchase.
+  // ==================== Outfitter: Gear Levels, Slots & Sockets ====================
+  // Every gear upgrade item has a 4-level track in gear.json. Level 1 is the
+  // initial purchase; levels 2-4 are upgrades (tiers[].cost). Once an item
+  // reaches its final level, socket-capable items (`fits` list present) sell
+  // endless extra enchantment slots at the Outfitter — no cap, cost climbs
+  // steeply per purchase (the post-game gold sink). Shell Loops has no `fits`
+  // list: levels only, no sockets.
   // Sockets: identified vault relics installed at the Enchanter (fit-checked
   // against the item's `fits` list; `universal` relics fit everything).
 
   getEnchantItemDef(itemId) {
-    return this.enchantData?.items?.find((it) => it.id === itemId) || null;
+    return this.gearData?.upgrades?.find((it) => it.id === itemId) || null;
   }
 
+  // Socket-capable gear items (everything with a `fits` list). Used by the
+  // Enchanter's Workshop item tabs and the Loadout detail cards.
   getEnchantItems() {
-    return this.enchantData?.items || [];
+    return (this.gearData?.upgrades || []).filter(
+      (it) => Array.isArray(it.fits) && it.fits.length > 0,
+    );
   }
 
-  getEmpowerBuys(itemId) {
-    return this.enchantEmpowers[itemId] || 0;
-  }
-
-  getEmpowerCost(itemId) {
+  // An item can take sockets once it has been bought at least once (Lv 1).
+  isSocketItemUnlocked(itemId) {
     const def = this.getEnchantItemDef(itemId);
-    if (!def) return Infinity;
-    const buys = this.getEmpowerBuys(itemId);
-    return Math.round(def.baseCost * Math.pow(def.costMult, buys));
-  }
-
-  isEmpowerMaxed(itemId) {
-    const def = this.getEnchantItemDef(itemId);
-    if (!def) return true;
-    return this.getEmpowerBuys(itemId) >= (def.maxBuys ?? Infinity);
-  }
-
-  // Gear items need their Outfitter tier 1 first; flare/grapple are always available.
-  canEmpower(itemId) {
-    const def = this.getEnchantItemDef(itemId);
-    if (!def) return false;
-    if (itemId === "flare" || itemId === "grapple") return true;
+    if (!def || !Array.isArray(def.fits) || def.fits.length === 0) return false;
     return (this.ownedUpgrades[itemId] || 0) >= 1;
   }
 
-  buyEmpower(itemId, economy) {
+  getMaxItemLevel(itemId) {
     const def = this.getEnchantItemDef(itemId);
-    if (!def) return { ok: false, reason: "invalid" };
-    if (!this.canEmpower(itemId)) return { ok: false, reason: "locked" };
-    if (this.isEmpowerMaxed(itemId)) return { ok: false, reason: "maxed" };
-    const cost = this.getEmpowerCost(itemId);
-    if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
-    this.enchantEmpowers[itemId] = this.getEmpowerBuys(itemId) + 1;
-    return { ok: true, cost, count: this.enchantEmpowers[itemId], def };
+    return def ? def.tiers.length : 0;
+  }
+
+  isItemMaxLevel(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def) return true;
+    return (this.ownedUpgrades[itemId] || 0) >= def.tiers.length;
+  }
+
+  canBuySlotsFor(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    if (!def || !Array.isArray(def.fits) || def.fits.length === 0) return false;
+    return this.isItemMaxLevel(itemId);
+  }
+
+  _slotBase(itemId) {
+    const def = this.getEnchantItemDef(itemId);
+    return def?.slots?.startSlots ?? this.gearData?.slots?.startSlots ?? 1;
   }
 
   getSlotCount(itemId) {
-    const def = this.getEnchantItemDef(itemId);
-    const base = def?.slots?.startSlots ?? this.enchantData?.slots?.startSlots ?? 1;
+    const base = this._slotBase(itemId);
     return this.enchantSlots[itemId] || base;
   }
 
   getSlotBuys(itemId) {
-    const def = this.getEnchantItemDef(itemId);
-    const base = def?.slots?.startSlots ?? this.enchantData?.slots?.startSlots ?? 1;
+    const base = this._slotBase(itemId);
     return Math.max(0, this.getSlotCount(itemId) - base);
   }
 
@@ -1052,7 +1049,7 @@ export class Inventory {
   // explicitly sets a cap. The cost curve is the only limit.
   getMaxSlots(itemId) {
     const def = this.getEnchantItemDef(itemId);
-    return def?.slots?.maxSlots ?? this.enchantData?.slots?.maxSlots ?? Infinity;
+    return def?.slots?.maxSlots ?? this.gearData?.slots?.maxSlots ?? Infinity;
   }
 
   isSlotMaxed(itemId) {
@@ -1060,18 +1057,20 @@ export class Inventory {
   }
 
   getSlotCost(itemId) {
-    const cfg = this.enchantData?.slots || {};
-    const base = cfg.baseCost ?? 250;
-    const mult = cfg.costMult ?? 3;
+    const cfg = this.gearData?.slots || {};
+    const base = cfg.baseCost ?? 2500;
+    const mult = cfg.costMult ?? 2.5;
     return Math.round(base * Math.pow(mult, this.getSlotBuys(itemId)));
   }
 
   buyEnchantSlot(itemId, economy) {
     const def = this.getEnchantItemDef(itemId);
     if (!def) return { ok: false, reason: "invalid" };
-    if (!this.canEmpower(itemId)) return { ok: false, reason: "locked" };
-    // Extra slots only unlock once the item's empowerment track is maxed.
-    if (!this.isEmpowerMaxed(itemId)) return { ok: false, reason: "empower_first" };
+    if (!Array.isArray(def.fits) || def.fits.length === 0) {
+      return { ok: false, reason: "no_sockets" };
+    }
+    // Extra slots unlock only once the item is at its max level (Lv 4).
+    if (!this.isItemMaxLevel(itemId)) return { ok: false, reason: "level_first" };
     if (this.isSlotMaxed(itemId)) return { ok: false, reason: "maxed" };
     const cost = this.getSlotCost(itemId);
     if (!economy.spend(cost)) return { ok: false, reason: "gold", cost };
@@ -1128,13 +1127,6 @@ export class Inventory {
   getSocketedCount() {
     return Object.values(this.enchantSockets).reduce(
       (sum, list) => sum + (list?.length || 0),
-      0,
-    );
-  }
-
-  getEnchantTotalBuys() {
-    return Object.values(this.enchantEmpowers).reduce(
-      (sum, n) => sum + (n || 0),
       0,
     );
   }

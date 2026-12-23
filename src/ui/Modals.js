@@ -22,6 +22,34 @@ if (typeof document !== "undefined") {
     "--ui-pill-med": "ui_pill_med.webp",
     "--ui-pip-filled": "ui_pip_filled.webp",
     "--ui-pip-empty": "ui_pip_empty.webp",
+    "--ui-pip-max": "ui_pip_max.webp",
+    "--ui-btn-normal": "ui_btn_normal.webp",
+    "--ui-btn-hover": "ui_btn_hover.webp",
+    "--ui-btn-pressed": "ui_btn_pressed.webp",
+    "--ui-btn-disabled": "ui_btn_disabled.webp",
+    "--ui-stamp-neutral": "ui_btn_stamp_neutral.webp",
+    "--ui-stamp-gold": "ui_btn_stamp_gold.webp",
+    "--ui-stamp-danger": "ui_btn_stamp_danger.webp",
+    "--ui-tab-idle": "ui_tab_idle.webp",
+    "--ui-tab-active": "ui_tab_active.webp",
+    "--ui-item-card": "ui_item_card.webp",
+    "--ui-card-rect": "inv_card_rect.webp",
+    "--ui-parchment-panel": "inv_panel_parchment.webp",
+    "--ui-inset-well": "ui_inset_well.webp",
+    "--ui-tab-rect": "inv_tab_rect.webp",
+    "--ui-tab-small": "inv_tab_small.webp",
+    "--ui-banner-ribbon": "inv_banner_ribbon.webp",
+    "--ui-banner-swift": "ui_banner_swift.webp",
+    "--ui-divider-brass": "ui_divider_brass.webp",
+    "--ui-seal-gold": "ui_seal_gold.webp",
+    "--ui-socket-empty": "ui_socket_empty.webp",
+    "--ui-socket-filled": "ui_socket_filled.webp",
+    "--ui-socket-locked": "ui_socket_locked.webp",
+    "--ui-frame-common": "ui_frame_common.webp",
+    "--ui-frame-gilded": "ui_frame_gilded.webp",
+    "--ui-frame-royal": "ui_frame_royal.webp",
+    "--ui-frame-mythic": "ui_frame_mythic.webp",
+    "--ui-frame-cursed": "ui_frame_cursed.webp",
   };
   for (const [cssVar, file] of Object.entries(cssVars)) {
     rootStyle.setProperty(cssVar, `url("${uiUrl(file)}")`);
@@ -59,8 +87,8 @@ const GEAR_LABELS = {
   universal: "Universal",
 };
 
-// Which enchant/empowerment track (enchanting.json item id) belongs to each
-// gear card shown in the Loadout screen.
+// Which gear-card track (gear.json upgrade id) belongs to each gear card
+// shown in the Loadout screen.
 const LOADOUT_TRACK_BY_GEAR = {
   shotgun: "shotgun_bore",
   shotgun_bore: "shotgun_bore",
@@ -376,6 +404,162 @@ function iconBtnHtml({ id, img, title, focusKey = null, muted = false, glyph = "
   `;
 }
 
+// Field-Journal asset-backed controls. Every modal button is drawn from
+// public/assets/ui art: stamp plates for wide/primary/destructive actions,
+// medallions for buy/sell/row actions, scarab-toggle levers for switches,
+// keycaps for step controls, hanging-banner tabs for tab rows.
+
+// Long parchment/brass plate button (ui_btn_stamp_neutral/gold/danger).
+function plateBtnHtml({
+  id = null,
+  variant = "neutral",
+  label,
+  focusKey = null,
+  extraClass = "",
+  disabled = false,
+  title = null,
+}) {
+  const img =
+    variant === "gold"
+      ? "ui_btn_stamp_gold.webp"
+      : variant === "danger"
+        ? "ui_btn_stamp_danger.webp"
+        : "ui_btn_stamp_neutral.webp";
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  const idAttr = id ? `id="${id}"` : "";
+  const titleAttr = title ? `title="${escapeAttr(title)}"` : "";
+  const aria = escapeAttr(title || String(label || "").replace(/<[^>]*>/g, ""));
+  return `
+    <button class="ui-plate-btn ui-plate-${variant} ${extraClass}" ${idAttr} ${fk} type="button" aria-label="${aria}" ${titleAttr} ${disabled ? "disabled" : ""}>
+      <img class="ui-btn-art" src="${uiUrl(img)}" alt="" draggable="false" />
+      <span class="ui-btn-text">${label}</span>
+    </button>
+  `;
+}
+
+// Round medallion button (gold = buy/primary, bronze = sell/secondary,
+// close = dismiss/back). Text is printed on the disc.
+function medallionBtnHtml({
+  id = null,
+  kind = "gold",
+  labelHtml,
+  focusKey = null,
+  extraClass = "",
+  disabled = false,
+  title = null,
+  ariaLabel = null,
+}) {
+  const img =
+    kind === "bronze"
+      ? "ui_medallion_bronze.webp"
+      : kind === "close"
+        ? "ui_medallion_close.webp"
+        : "ui_medallion_gold.webp";
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  const idAttr = id ? `id="${id}"` : "";
+  const titleAttr = title ? `title="${escapeAttr(title)}"` : "";
+  const aria = escapeAttr(ariaLabel || title || String(labelHtml || "").replace(/<[^>]*>/g, " "));
+  return `
+    <button class="ui-medallion-btn ui-medallion-${kind} ${extraClass}" ${idAttr} ${fk} type="button" aria-label="${aria}" ${titleAttr} ${disabled ? "disabled" : ""}>
+      <img class="ui-medallion-art" src="${uiUrl(img)}" alt="" draggable="false" />
+      <span class="ui-medallion-text">${labelHtml}</span>
+    </button>
+  `;
+}
+
+// Scarab-knob toggle (ui_toggle_on/off).
+function toggleBtnHtml({ id = null, on, focusKey = null, title, extraClass = "" }) {
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  const idAttr = id ? `id="${id}"` : "";
+  return `
+    <button class="ui-toggle-btn ${on ? "is-on" : "is-off"} ${extraClass}" ${idAttr} ${fk} type="button" role="switch" aria-checked="${on ? "true" : "false"}" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">
+      <img src="${uiUrl(on ? "ui_toggle_on.webp" : "ui_toggle_off.webp")}" alt="" draggable="false" />
+    </button>
+  `;
+}
+
+// Round keycap button (ui_keycap_round) with an overlaid glyph (− / +).
+function keycapBtnHtml({ id, glyph, focusKey = null, title, extraClass = "" }) {
+  const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
+  return `
+    <button class="ui-keycap-btn ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">
+      <img src="${uiUrl("ui_keycap_round.webp")}" alt="" draggable="false" />
+      <span class="ui-keycap-glyph" aria-hidden="true">${glyph}</span>
+    </button>
+  `;
+}
+
+// Gold seal badge for the player's purse.
+function goldBadgeHtml(gold) {
+  return `<div class="market-gold-badge"><img class="market-gold-seal" src="${uiUrl("ui_seal_gold.webp")}" alt="" draggable="false" /><span>Gold: <b>${gold}g</b></span></div>`;
+}
+
+// Rarity frame art for relic card icons.
+function rarityFrameFile(rarity) {
+  if (rarity === "cursed") return "ui_frame_cursed.webp";
+  if (rarity === "mythic") return "ui_frame_mythic.webp";
+  if (rarity === "royal") return "ui_frame_royal.webp";
+  if (rarity === "gilded") return "ui_frame_gilded.webp";
+  return "ui_frame_common.webp";
+}
+
+// Parchment item-card row (ui_item_card.webp) with a rarity-framed relic icon.
+function relicCardHtml({
+  defId,
+  state = "revealed",
+  rarity = "common",
+  titleHtml,
+  subHtml = "",
+  extraHtml = "",
+  actionHtml = "",
+}) {
+  return `
+    <div class="ui-relic-row" data-rarity="${escapeAttr(rarity)}">
+      <div class="ui-relic-icon" style="background-image:url('${uiUrl(rarityFrameFile(rarity))}')">
+        ${getRelicIconSvg(defId, { state, size: 34 })}
+      </div>
+      <div class="ui-relic-info">
+        <div class="ui-relic-title">${titleHtml}</div>
+        ${subHtml ? `<div class="ui-relic-sub">${subHtml}</div>` : ""}
+        ${extraHtml}
+      </div>
+      ${actionHtml ? `<div class="ui-relic-action">${actionHtml}</div>` : ""}
+    </div>`;
+}
+
+// Level pips for a gear item (1..maxLevel): filled / empty, final level glows.
+function levelPipsHtml(ownedLevel, maxLevel = 4) {
+  const pips = [];
+  for (let i = 1; i <= maxLevel; i++) {
+    const file =
+      i <= ownedLevel
+        ? i === maxLevel
+          ? "ui_pip_max.webp"
+          : "ui_pip_filled.webp"
+        : "ui_pip_empty.webp";
+    pips.push(`<img class="ui-pip" src="${uiUrl(file)}" alt="" draggable="false" />`);
+  }
+  return `<div class="ui-pip-row" aria-label="Level ${ownedLevel} of ${maxLevel}">${pips.join("")}</div>`;
+}
+
+// Socket pips: filled / empty for owned items, locked for unowned items.
+function socketPipsHtml({ used = 0, cap = 1, locked = false }) {
+  const pips = [];
+  if (locked) {
+    for (let i = 0; i < cap; i++) {
+      pips.push(`<img class="ui-socket-pip" src="${uiUrl("ui_socket_locked.webp")}" alt="" draggable="false" />`);
+    }
+  } else {
+    for (let i = 0; i < cap; i++) {
+      const filled = i < used;
+      pips.push(
+        `<img class="ui-socket-pip ${filled ? "is-filled" : ""}" src="${uiUrl(filled ? "ui_socket_filled.webp" : "ui_socket_empty.webp")}" alt="" draggable="false" />`,
+      );
+    }
+  }
+  return `<div class="ui-socket-strip" aria-label="${used} of ${cap} slots used">${pips.join("")}</div>`;
+}
+
 export class Modals {
   constructor(
     modalLayer,
@@ -594,7 +778,12 @@ export class Modals {
         return;
       }
     }
-    const goldIdx = els.findIndex((b) => b.classList.contains("btn-gold"));
+    const goldIdx = els.findIndex(
+      (b) =>
+        b.classList.contains("btn-gold") ||
+        b.classList.contains("ui-plate-gold") ||
+        b.classList.contains("ui-medallion-gold"),
+    );
     this._focusIndex = goldIdx !== -1 ? goldIdx : 0;
     this._focusedEl = els[this._focusIndex];
     this._focusedKey = this._getFocusKey(this._focusedEl);
@@ -984,7 +1173,7 @@ export class Modals {
 
     const tabsHtml = FILTERS.map(
       (f) => `
-        <button type="button" class="relic-lab-tab ${this._relicLabFilter === f.id ? "is-active" : ""}"
+        <button type="button" class="tab-btn tab-btn--sm relic-lab-tab ${this._relicLabFilter === f.id ? "active is-active" : ""}"
           data-focus-key="lab-filter-${f.id}" data-relic-lab-filter="${f.id}">${f.label}</button>`,
     ).join("");
 
@@ -1026,12 +1215,15 @@ export class Modals {
         ? `
           <div class="relic-lab-marks">
             ${["like", "dislike", "approve"]
-              .map(
-                (m) => `
-              <button type="button" class="relic-lab-mark ${mark === m ? "is-active" : ""}"
-                data-focus-key="lab-mark-${m}" data-relic-lab-mark="${m}" aria-pressed="${mark === m}">
-                ${markGlyph[m]} ${Modals.RELIC_LAB_MARK_LABELS[m]}${mark === m ? " ✓" : ""}
-              </button>`,
+              .map((m) =>
+                plateBtnHtml({
+                  variant: mark === m ? "gold" : "neutral",
+                  label: `${markGlyph[m]} ${Modals.RELIC_LAB_MARK_LABELS[m]}${mark === m ? " ✓" : ""}`,
+                  focusKey: `lab-mark-${m}`,
+                  extraClass: "ui-plate-sm relic-lab-mark",
+                })
+                  .replace("<button ", `<button data-relic-lab-mark="${m}" aria-pressed="${mark === m}" `)
+                  .replace("class=\"ui-plate-btn", `class="relic-lab-mark ${mark === m ? "is-active" : ""} ui-plate-btn`),
               )
               .join("")}
           </div>`
@@ -1486,9 +1678,13 @@ export class Modals {
         ? `
           <div class="options-row options-row-danger">
             <span class="options-label">Reset Expedition</span>
-            <button class="btn btn-sm ${this._confirmAction === "reset" ? "btn-danger-outline" : ""}" id="opt-reset-btn" data-focus-key="opt-reset" type="button">
-              ${this._confirmAction === "reset" ? "Confirm Reset?" : "Reset"}
-            </button>
+            ${plateBtnHtml({
+              id: "opt-reset-btn",
+              variant: "danger",
+              label: this._confirmAction === "reset" ? "Confirm Reset?" : "Reset",
+              focusKey: "opt-reset",
+              extraClass: "ui-plate-sm",
+            })}
           </div>
         `
         : "";
@@ -1497,43 +1693,74 @@ export class Modals {
       <div class="options-list">
         <div class="options-row">
           <span class="options-label">Sound Effects</span>
-          <button class="btn btn-sm ${settings.muted ? "" : "btn-gold"}" id="opt-toggle-mute" data-focus-key="opt-mute" type="button">${settings.muted ? "OFF" : "ON"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-mute",
+            on: !settings.muted,
+            focusKey: "opt-mute",
+            title: settings.muted ? "Sound effects OFF — click to enable" : "Sound effects ON — click to mute",
+          })}
         </div>
         <div class="options-row">
           <span class="options-label">SFX Volume</span>
           <div class="menu-vol-controls">
-            <button class="btn btn-sm" id="opt-vol-down" data-focus-key="opt-vol-down" type="button">−</button>
+            ${keycapBtnHtml({ id: "opt-vol-down", glyph: "−", focusKey: "opt-vol-down", title: "Lower SFX volume" })}
             <span class="menu-vol-label">${volPct}%</span>
-            <button class="btn btn-sm" id="opt-vol-up" data-focus-key="opt-vol-up" type="button">+</button>
+            ${keycapBtnHtml({ id: "opt-vol-up", glyph: "+", focusKey: "opt-vol-up", title: "Raise SFX volume" })}
           </div>
         </div>
         <div class="options-row">
           <span class="options-label">Music</span>
-          <button class="btn btn-sm ${settings.musicMuted ? "" : "btn-gold"}" id="opt-toggle-music" data-focus-key="opt-music" type="button">${settings.musicMuted ? "OFF" : "ON"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-music",
+            on: !settings.musicMuted,
+            focusKey: "opt-music",
+            title: settings.musicMuted ? "Music OFF — click to enable" : "Music ON — click to mute",
+          })}
         </div>
         <div class="options-row">
           <span class="options-label">Music Volume</span>
           <div class="menu-vol-controls">
-            <button class="btn btn-sm" id="opt-mvol-down" data-focus-key="opt-mvol-down" type="button">−</button>
+            ${keycapBtnHtml({ id: "opt-mvol-down", glyph: "−", focusKey: "opt-mvol-down", title: "Lower music volume" })}
             <span class="menu-vol-label">${musicVolPct}%</span>
-            <button class="btn btn-sm" id="opt-mvol-up" data-focus-key="opt-mvol-up" type="button">+</button>
+            ${keycapBtnHtml({ id: "opt-mvol-up", glyph: "+", focusKey: "opt-mvol-up", title: "Raise music volume" })}
           </div>
         </div>
         <div class="options-row">
           <span class="options-label">Fullscreen</span>
-          <button class="btn btn-sm ${isFs ? "btn-gold" : ""}" id="opt-toggle-fs" data-focus-key="opt-fs" type="button">${isFs ? "ON" : "OFF"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-fs",
+            on: isFs,
+            focusKey: "opt-fs",
+            title: isFs ? "Fullscreen ON — click to exit" : "Fullscreen OFF — click to enter",
+          })}
         </div>
         <div class="options-row">
           <span class="options-label">Show Relic Buffs on HUD</span>
-          <button class="btn btn-sm ${settings.showBuffs ? "btn-gold" : ""}" id="opt-toggle-buffs" data-focus-key="opt-buffs" type="button">${settings.showBuffs ? "ON" : "OFF"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-buffs",
+            on: Boolean(settings.showBuffs),
+            focusKey: "opt-buffs",
+            title: "Show relic buffs on HUD",
+          })}
         </div>
         <div class="options-row">
           <span class="options-label">Screen Shake</span>
-          <button class="btn btn-sm ${settings.screenShake ? "btn-gold" : ""}" id="opt-toggle-shake" data-focus-key="opt-shake" type="button">${settings.screenShake ? "ON" : "OFF"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-shake",
+            on: Boolean(settings.screenShake),
+            focusKey: "opt-shake",
+            title: "Screen shake",
+          })}
         </div>
         <div class="options-row">
           <span class="options-label">Coin Injection</span>
-          <button class="btn btn-sm ${settings.coinInjection ? "btn-gold" : ""}" id="opt-toggle-injection" data-focus-key="opt-injection" type="button" title="ON: expeditions start with 100,000g test gold. OFF: the designed 60g purse.">${settings.coinInjection ? "ON" : "OFF"}</button>
+          ${toggleBtnHtml({
+            id: "opt-toggle-injection",
+            on: Boolean(settings.coinInjection),
+            focusKey: "opt-injection",
+            title: "ON: expeditions start with 100,000g test gold. OFF: the designed 60g purse.",
+            extraClass: "ui-toggle-lg",
+          })}
         </div>
         ${resetRow}
       </div>
@@ -1739,7 +1966,7 @@ export class Modals {
         <div class="modal-footer-row">
           ${COMPENDIUM_TABS.map(
             (t) => `
-              <button class="tab-btn btn-sm ${this._compTab === t.id ? "active" : ""}" data-comp-tab="${t.id}" data-focus-key="comp-tab-${t.id}" type="button">
+              <button class="tab-btn tab-btn--sm ${this._compTab === t.id ? "active" : ""}" data-comp-tab="${t.id}" data-focus-key="comp-tab-${t.id}" type="button">
                 ${t.label}${compCounts[t.id] ? ` (${compCounts[t.id][0]}/${compCounts[t.id][1]})` : ""}
               </button>`,
           ).join("")}
@@ -1772,7 +1999,7 @@ export class Modals {
         extraClass: "icon-btn-back",
         title: "Back",
         focusKey: "comp-back",
-      })}<button class="btn" id="modal-close-btn" type="button">Close [Esc / B]</button>`,
+      })}${plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc / B]", extraClass: "ui-plate-sm" })}`,
       { keepTitleBackdrop: backFromTitle },
     );
 
@@ -1942,41 +2169,34 @@ export class Modals {
       .join("");
 
     const upgrades = (gear.upgrades || [])
-      .map(
-        (u) => `
+      .map((u) => {
+        const slotsCfg = gear.slots || {};
+        const slotLine =
+          Array.isArray(u.fits) && u.fits.length > 0
+            ? `Sockets: 1 free slot at Lv 1; extra slots unlock at Lv ${u.tiers.length} for ${slotsCfg.baseCost ?? 2500}g × ${slotsCfg.costMult ?? 2.5}^slots — endless.`
+            : "Levels only — no enchantment sockets.";
+        return `
           <div class="shop-card compact-card">
-            <div class="shop-title"><span>${u.name}</span> <span class="badge">${u.tiers.length} tiers</span></div>
+            <div class="shop-title"><span>${u.name}</span> <span class="badge">Lv 1–${u.tiers.length}</span></div>
             ${u.tiers
               .map(
                 (t) =>
-                  `<div class="muted" style="font-size:11px;line-height:1.4;">Tier ${t.tier}: <b>${t.name}</b> (${t.cost}g) — ${t.description}</div>`,
+                  `<div class="muted" style="font-size:11px;line-height:1.4;">Lv ${t.tier}: <b>${t.name}</b> (${t.cost}g) — ${t.description}</div>`,
               )
               .join("")}
-          </div>`,
-      )
-      .join("");
-
-    const empower = (this.inventory.getEnchantItems?.() || [])
-      .map((it) => {
-        const slots = this.inventory.enchantData?.slots || {};
-        const slotBase = slots.baseCost ?? 250;
-        const slotMult = slots.costMult ?? 3;
-        return `
-          <div class="shop-card compact-card">
-            <div class="shop-title"><span>${it.name}</span> <span class="badge">max Lv ${it.maxBuys}</span></div>
-            <div class="muted" style="font-size:11px;line-height:1.4;">Empower: <b>${it.buffLabel}</b> per level (${it.baseCost}g × ${it.costMult}^Lv).</div>
-            <div class="muted" style="font-size:11px;line-height:1.4;">Extra slots: ${slotBase}g × ${slotMult}^slots — endless.</div>
+            <div class="muted" style="font-size:11px;line-height:1.4;">${slotLine}</div>
           </div>`;
       })
       .join("");
 
+    const slotsCfg = gear.slots || {};
+
     return `
       <h4 class="compendium-section-title">Supplies — Expedition Outfitter</h4>
       <div class="console-grid-2">${consumables}</div>
-      <h4 class="compendium-section-title">Core Upgrades — Expedition Outfitter</h4>
+      <h4 class="compendium-section-title">Gear Levels &amp; Sockets — Expedition Outfitter</h4>
       <div class="console-grid-3">${upgrades}</div>
-      <h4 class="compendium-section-title">Empowerment &amp; Slots — Expedition Outfitter</h4>
-      <div class="console-grid-3">${empower}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:8px;">Every gear item is bought once (Lv 1), then upgraded three times to Lv ${Math.max(...(gear.upgrades || []).map((u) => u.tiers.length))}. At Lv 4, socket-capable items sell endless extra enchantment slots at ${slotsCfg.baseCost ?? 2500}g × ${slotsCfg.costMult ?? 2.5} each — the post-game gold sink. Identified relics are socketed at the Enchanter's Workshop.</div>
     `;
   }
 
@@ -2226,76 +2446,89 @@ export class Modals {
 
   // ==================== Enchanter's Workshop — Socket Relics ====================
 
+  _enchanterPickDefaultItem(items) {
+    const inv = this.inventory;
+    const cur = items.find((it) => it.id === this._enchanterSocketItem);
+    if (cur && inv.isSocketItemUnlocked(cur.id)) return cur;
+    return (
+      items.find((it) => inv.isSocketItemUnlocked(it.id)) ||
+      items.find((it) => it.id === this._enchanterSocketItem) ||
+      items[0] ||
+      null
+    );
+  }
+
   openEnchanter() {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "enchanter";
     this.locked = false;
     const items = this.inventory.getEnchantItems();
-    if (!items.some((it) => it.id === this._enchanterSocketItem)) {
-      this._enchanterSocketItem = items[0]?.id || null;
-    }
+    const pick = this._enchanterPickDefaultItem(items);
+    this._enchanterSocketItem = pick?.id || null;
     this._renderEnchanter();
   }
 
   _renderEnchanter() {
-    const items = this.inventory.getEnchantItems();
-    if (!items.some((it) => it.id === this._enchanterSocketItem)) {
-      this._enchanterSocketItem = items[0]?.id || null;
+    const inv = this.inventory;
+    const items = inv.getEnchantItems();
+    const picked = this._enchanterPickDefaultItem(items);
+    if (picked && picked.id !== this._enchanterSocketItem) {
+      this._enchanterSocketItem = picked.id;
     }
     const selId = this._enchanterSocketItem;
     const selDef = items.find((it) => it.id === selId) || null;
+    const selUnlocked = selDef ? inv.isSocketItemUnlocked(selDef.id) : false;
 
     const itemBar = items
       .map((it) => {
-        const used = this.inventory.getSocketedRelics(it.id).length;
-        const cap = this.inventory.getSlotCount(it.id);
-        const unlocked = this.inventory.canEmpower(it.id);
-        return `<button class="tab-btn btn-sm ${selId === it.id ? "active" : ""}" data-enchanter-item="${it.id}" ${unlocked ? "" : "disabled"} data-focus-key="enchanter-item-${it.id}" type="button">
-          ${it.name} (${used}/${cap})
+        const used = inv.getSocketedRelics(it.id).length;
+        const cap = inv.getSlotCount(it.id);
+        const unlocked = inv.isSocketItemUnlocked(it.id);
+        return `<button class="tab-btn tab-btn--sm ${selId === it.id ? "active" : ""} ${unlocked ? "" : "is-locked"}" data-enchanter-item="${it.id}" ${unlocked ? "" : "disabled"} data-focus-key="enchanter-item-${it.id}" type="button">
+          ${unlocked ? `${it.name} (${used}/${cap})` : `🔒 ${it.name}`}
         </button>`;
       })
       .join("");
 
-    const sockets = selDef ? this.inventory.getSocketedRelics(selDef.id) : [];
-    const socketCards = !selDef
+    const sockets = selDef && selUnlocked ? inv.getSocketedRelics(selDef.id) : [];
+    const slotsUsed = sockets.length;
+    const slotsCap = selDef ? inv.getSlotCount(selDef.id) : 0;
+    const socketStrip = selDef
+      ? socketPipsHtml({ used: slotsUsed, cap: slotsCap, locked: !selUnlocked })
+      : "";
+
+    const socketCards = !selDef || !selUnlocked
       ? ""
       : sockets.length === 0
         ? `<div class="empty-state"><p class="muted">No enchantments socketed in ${selDef.name} yet.</p></div>`
-        : `<div class="console-grid-2">${sockets
+        : `<div class="ui-relic-grid">${sockets
             .map((r, idx) => {
-              const rowCls =
-                r.rarity === "mythic"
-                  ? "mythic-row"
-                  : r.rarity === "royal"
-                    ? "royal-row"
-                    : r.rarity === "gilded"
-                      ? "gilded-row"
-                      : "";
               const curseTag = r.cursed
                 ? `<div class="badge-curse">☠ ${r.curseName} — inert while socketed</div>`
                 : "";
-              return `
-                <div class="vault-row compact-row ${rowCls}">
-                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                  <div class="vault-info">
-                    <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)}</span></div>
-                    <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || ""}</div>
-                    ${curseTag}
-                  </div>
-                  <div class="vault-actions">
-                    <button class="btn btn-sm" data-unsocket="${idx}" data-focus-key="enchanter-unsocket-${selDef.id}-${idx}" type="button">Unsocket</button>
-                  </div>
-                </div>`;
+              const sub = r.boostLabel || "";
+              return relicCardHtml({
+                defId: r.defId,
+                state: "revealed",
+                rarity: r.rarity,
+                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)}</span>`,
+                subHtml: sub,
+                extraHtml: curseTag,
+                actionHtml: medallionBtnHtml({
+                  kind: "bronze",
+                  labelHtml: `<b class="ui-medallion-long">Remove</b>`,
+                  title: `Unsocket ${r.name}`,
+                  focusKey: `enchanter-unsocket-${selDef.id}-${idx}`,
+                  extraClass: "ui-medallion-sm",
+                  ariaLabel: `Unsocket ${r.name}`,
+                }).replace("<button ", `<button data-unsocket="${idx}" `),
+              });
             })
             .join("")}</div>`;
 
-    const vault = this.inventory.revealedVault;
-    const fitting = selDef
-      ? vault.filter((r) => this.inventory.relicFitsItem(r, selDef))
-      : [];
-    const slotsUsed = sockets.length;
-    const slotsCap = selDef ? this.inventory.getSlotCount(selDef.id) : 0;
+    const vault = inv.revealedVault;
+    const fitting = selDef ? vault.filter((r) => inv.relicFitsItem(r, selDef)) : [];
     const fittingFull = selDef ? slotsUsed >= slotsCap : true;
     const vaultHtml =
       fitting.length === 0
@@ -2304,49 +2537,53 @@ export class Modals {
               ? `No identified relics fit ${selDef.name}. Relics bind to a specific item — universal relics fit everything.`
               : "Unlock an item to start socketing."
           }</p></div>`
-        : `<div class="console-grid-2">${fitting
+        : `<div class="ui-relic-grid">${fitting
             .map((r) => {
-              const rowCls =
-                r.rarity === "mythic"
-                  ? "mythic-row"
-                  : r.rarity === "royal"
-                    ? "royal-row"
-                    : r.rarity === "gilded"
-                      ? "gilded-row"
-                      : "";
-              return `
-                <div class="vault-row compact-row ${rowCls}">
-                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                  <div class="vault-info">
-                    <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                    <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || r.setTag}</div>
-                  </div>
-                  <div class="vault-actions">
-                    <button class="btn btn-gold btn-sm" data-socket="${r.uid}" ${fittingFull ? "disabled" : ""} data-focus-key="enchanter-socket-${r.uid}" type="button">
-                      ${fittingFull ? "Full" : "Socket"}
-                    </button>
-                  </div>
-                </div>`;
+              return relicCardHtml({
+                defId: r.defId,
+                state: "revealed",
+                rarity: r.rarity,
+                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
+                subHtml: r.boostLabel || r.setTag || "",
+                actionHtml: medallionBtnHtml({
+                  kind: "gold",
+                  labelHtml: fittingFull ? `<b>Full</b>` : `<b>Socket</b>`,
+                  disabled: fittingFull,
+                  title: fittingFull ? "All slots full" : `Socket ${r.name}`,
+                  focusKey: `enchanter-socket-${r.uid}`,
+                  ariaLabel: fittingFull ? "All slots full" : `Socket ${r.name}`,
+                }).replace("<button ", `<button data-socket="${r.uid}" `),
+              });
             })
             .join("")}</div>`;
 
+    const lockedPanel = selDef && !selUnlocked
+      ? `<div class="ui-locked-panel">
+          <div class="muted">Buy <b>${selDef.name}</b> (Lv 1) at the Expedition Outfitter to unlock its enchantment sockets.</div>
+        </div>`
+      : "";
+
     const body = `
       <div class="sub-filter-bar">
-        <div class="modal-footer-row" style="align-items:center;flex-wrap:wrap;">${itemBar}</div>
-        <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
+        <div class="modal-footer-row ui-tab-row">${itemBar}</div>
+        ${goldBadgeHtml(this.economy.gold)}
       </div>
-      <h4 class="section-sub" style="margin:8px 0 4px;">Socketed in ${selDef ? selDef.name : "—"} <span class="badge">${slotsUsed}/${slotsCap} slots used</span></h4>
-      ${socketCards}
-      <h4 class="section-sub" style="margin:12px 0 4px;">Identified Relics That Fit</h4>
-      ${vaultHtml}
-      <div class="muted" style="font-size:11px;margin-top:8px;">Need more slots or stronger stats? Empower your gear and expand its enchantment slots at the Expedition Outfitter.</div>
+      <h4 class="section-sub ui-socket-heading" style="margin:8px 0 4px;">
+        <span>Socketed in ${selDef ? selDef.name : "—"}</span>
+        ${socketStrip}
+        <span class="badge">${slotsUsed}/${slotsCap} slots used</span>
+      </h4>
+      ${lockedPanel}${socketCards}
+      <h4 class="section-sub" style="margin:12px 0 6px;">Identified Relics That Fit</h4>
+      ${selDef && !selUnlocked ? `<div class="empty-state"><p class="muted">Unlock ${selDef.name} at the Outfitter to start socketing.</p></div>` : vaultHtml}
+      <div class="muted" style="font-size:11px;margin-top:8px;">Need more slots or stronger stats? Buy gear levels and expand enchantment slots at the Expedition Outfitter (extra slots unlock at Lv 4).</div>
     `;
 
     this._showFrame(
       "Enchanter's Workshop",
-      "Bind identified relics into your gear's enchantment slots. Empowerments, extra slots and upgrades are sold at the Expedition Outfitter.",
+      "Bind identified relics into your gear's enchantment slots. Gear levels, extra slots and upgrades are sold at the Expedition Outfitter.",
       body,
-      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
+      plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc]", extraClass: "ui-plate-sm" }),
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
@@ -2370,7 +2607,7 @@ export class Modals {
         } else {
           this.sound.error();
           if (res.reason === "full") {
-            this.hud.toast("All slots full — buy another slot at the Outfitter first.", "warn");
+            this.hud.toast("All slots full — buy another slot at the Outfitter first (unlocks at Lv 4).", "warn");
           }
         }
       });
@@ -2401,7 +2638,7 @@ export class Modals {
   }
 
   // X (gamepad X / keyboard X) on the highlighted card toggles its expanded
-  // details — enchantment slots + socketed relics + empowerment track.
+  // details — gear level + enchantment slots + socketed relics.
   toggleLoadoutExpanded(key) {
     if (!key) return;
     if (this._loadoutExpanded.has(key)) this._loadoutExpanded.delete(key);
@@ -2427,10 +2664,12 @@ export class Modals {
     const inv = this.inventory;
     const def = trackId ? inv.getEnchantItemDef(trackId) : null;
     if (!def) return "";
-    const socketed = inv.getSocketedRelics(def.id);
-    const cap = inv.getSlotCount(def.id);
-    const buys = inv.getEmpowerBuys(def.id);
-    const maxBuys = def.maxBuys ?? Infinity;
+    const hasSockets = Array.isArray(def.fits) && def.fits.length > 0;
+    const socketed = hasSockets ? inv.getSocketedRelics(def.id) : [];
+    const cap = hasSockets ? inv.getSlotCount(def.id) : 0;
+    const tierNum = inv.ownedUpgrades[def.id] || 0;
+    const maxLv = def.tiers.length;
+    const tierDef = def.tiers.find((t) => t.tier === tierNum) || null;
     const socketLines =
       socketed.length > 0
         ? socketed
@@ -2441,20 +2680,29 @@ export class Modals {
             .join("")
         : `<div class="muted">No relics socketed yet.</div>`;
     const unlockNote = locked
-      ? `<div class="loadout-unlock-note">Buy Tier 1 at the Expedition Outfitter to empower &amp; socket this item.</div>`
+      ? `<div class="loadout-unlock-note">Buy Lv 1 (${def.tiers[0]?.cost ?? "?"}g) at the Expedition Outfitter to unlock this item${hasSockets ? " and its sockets" : ""}.</div>`
       : "";
+    const slotNote =
+      !locked && hasSockets && tierNum >= maxLv
+        ? `<div class="loadout-unlock-note">Lv ${maxLv} reached — next extra slot: ${inv.getSlotCost(def.id)}g at the Outfitter.</div>`
+        : "";
+    const socketsBlock = hasSockets
+      ? `<div class="loadout-detail-row"><b>Enchantment slots:</b> ${socketed.length}/${cap} used</div>
+         ${socketPipsHtml({ used: socketed.length, cap, locked })}
+         ${locked ? "" : socketLines}`
+      : `<div class="loadout-detail-row"><b>Sockets:</b> none — levels only</div>`;
     return `
       <div class="inv-gear-details">
-        <div class="loadout-detail-row"><b>Enchantment slots:</b> ${socketed.length}/${cap} used</div>
-        ${socketLines}
-        <div class="loadout-detail-row"><b>Empowerment:</b> Lv ${buys}/${maxBuys} — ${def.buffLabel} per level, current total ${this._formatEmpowerTotal(def, buys)}</div>
-        ${unlockNote}
+        ${levelPipsHtml(tierNum, maxLv)}
+        <div class="loadout-detail-row"><b>Level:</b> Lv ${tierNum}/${maxLv}${tierDef ? ` — ${tierDef.name}` : ""}</div>
+        ${socketsBlock}
+        ${unlockNote}${slotNote}
       </div>`;
   }
 
   _loadoutCardHtml({ key, trackId = null, slotLabel, badge, name, desc, foot = "", isEquipped = false, isLocked = false }) {
     const expanded = Boolean(trackId) && this._loadoutExpanded.has(key);
-    const locked = trackId ? !this.inventory.canEmpower(trackId) : false;
+    const locked = trackId ? !this.inventory.isSocketItemUnlocked(trackId) : false;
     const expandable = Boolean(trackId);
     const hint = expandable
       ? `<div class="loadout-expand-hint">${expanded ? "▾ X — Hide details" : "▸ X — Details"}</div>`
@@ -2482,26 +2730,23 @@ export class Modals {
     const loadoutStats = this.playerStats.compute({
       ownedUpgrades: inv.ownedUpgrades,
       enchantments: inv.getSocketedRelics(),
-      empowers: inv.enchantEmpowers,
       inTomb: false,
     });
     const movePct = Math.round(loadoutStats.moveSpeedPct * 100);
     const weaponBaseNames = { shotgun: "Shotgun", pistol: "Pistol", scepter: "Scepter" };
-    const weaponById = new Map(
-      inv.gearData.upgrades.filter((u) => u.weapon).map((u) => [u.id, u]),
-    );
     const weaponCards = ["shotgun", "pistol", "scepter"]
       .map((weaponId) => {
         const owned = inv.hasWeapon(weaponId);
-        const def = weaponById.get(weaponId);
-        const tNum = inv.ownedUpgrades[weaponId] || 0;
+        const trackId = LOADOUT_TRACK_BY_GEAR[weaponId] || weaponId;
+        const def = inv.getEnchantItemDef(trackId);
+        const tNum = inv.ownedUpgrades[trackId] || 0;
         const tier = def ? def.tiers.find((t) => t.tier === tNum) : null;
         const displayName = owned && tier ? tier.name : weaponBaseNames[weaponId] || weaponId;
         const selected = inv.selectedWeapon === weaponId;
         const foot = selected
           ? "MAIN WEAPON"
           : owned
-            ? `Owned • Tier ${tNum}/${def ? def.tiers.length : 2}`
+            ? `Owned • Lv ${tNum}/${def ? def.tiers.length : 4}`
             : "Unlock at the Outfitter";
         const desc = tier
           ? tier.description
@@ -2510,9 +2755,9 @@ export class Modals {
             : "Buy at the Expedition Outfitter to unlock.";
         return this._loadoutCardHtml({
           key: `weapon-${weaponId}`,
-          trackId: LOADOUT_TRACK_BY_GEAR[weaponId] || null,
+          trackId: LOADOUT_TRACK_BY_GEAR[weaponId] || weaponId,
           slotLabel: "🔫 Weapon",
-          badge: selected ? "MAIN" : owned ? "T" + tNum : "LOCKED",
+          badge: selected ? "MAIN" : owned ? "Lv " + tNum : "LOCKED",
           name: displayName,
           desc,
           foot,
@@ -2530,9 +2775,9 @@ export class Modals {
           key: `core-${u.id}`,
           trackId: LOADOUT_TRACK_BY_GEAR[u.id] || null,
           slotLabel: `⚙ ${u.name}`,
-          badge: tier ? "T" + tNum : "LOCKED",
+          badge: tier ? "Lv " + tNum : "LOCKED",
           name: tier ? tier.name : "—",
-          desc: tier ? tier.description : "Unlock at the Expedition Outfitter.",
+          desc: tier ? tier.description : "Buy Lv 1 at the Expedition Outfitter.",
           isEquipped: Boolean(tier),
           isLocked: !tier,
         });
@@ -2544,7 +2789,7 @@ export class Modals {
         const icon = c.id === "flare" ? "🔥" : "⚓";
         return this._loadoutCardHtml({
           key: `supply-${c.id}`,
-          trackId: LOADOUT_TRACK_BY_GEAR[c.id] || null,
+          trackId: null,
           slotLabel: `${icon} ${c.name}`,
           badge: `${owned}/${c.max}`,
           name: "",
@@ -2570,7 +2815,7 @@ export class Modals {
       <div class="inv-gear-grid-simple">${coreCards}</div>
       <h4 class="section-sub" style="margin:10px 0 5px;">Supplies</h4>
       <div class="inv-gear-grid-simple">${supplyCards}</div>
-      <div class="muted" style="font-size:11px;margin-top:8px;">Highlight any card and press <b>X</b> (keyboard <b>X</b>) to expand its enchantment slots, socketed relics and empowerment details. Swap weapons with a quick D-Pad ← / → tap in town. Buy upgrades, empowerments, extra slots and supplies at the Outfitter.</div>
+      <div class="muted" style="font-size:11px;margin-top:8px;">Highlight any card and press <b>X</b> (keyboard <b>X</b>) to expand its gear level, enchantment slots and socketed relics. Swap weapons with a quick D-Pad ← / → tap in town. Buy gear levels, extra slots and supplies at the Outfitter.</div>
     `;
 
     const backFromTitle = this._returnTo === "title";
@@ -2585,7 +2830,7 @@ export class Modals {
         extraClass: "icon-btn-back",
         title: "Back",
         focusKey: "loadout-back",
-      })}<button class="btn" id="modal-close-btn" type="button">Close [Esc / B]</button>`,
+      })}${plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc / B]", extraClass: "ui-plate-sm" })}`,
       { keepTitleBackdrop: backFromTitle },
     );
 
@@ -2604,22 +2849,6 @@ export class Modals {
         this.toggleLoadoutExpanded(key);
       });
     });
-  }
-
-  _formatEmpowerTotal(itemDef, buys) {
-    const total = itemDef.amount * buys;
-    const pctStats = new Set([
-      "moveSpeedPct",
-      "jumpVelocityPct",
-      "pickaxeKnockbackPct",
-      "shotgunDamagePct",
-      "flareStunRadiusPct",
-      "grappleRangePct",
-      "pistolFireRatePct",
-      "scepterCooldownPct",
-    ]);
-    if (pctStats.has(itemDef.stat)) return `${Math.round(total * 100)}%`;
-    return `+${Math.round(total)}`;
   }
 
   // ==================== Cairo Market (Scrollbar-Free Scrolling) ====================
@@ -2646,7 +2875,6 @@ export class Modals {
     const stats = this.playerStats.compute({
       ownedUpgrades: this.inventory.ownedUpgrades,
       enchantments: this.inventory.getSocketedRelics(),
-      empowers: this.inventory.enchantEmpowers,
       inTomb: false,
     });
 
@@ -2674,14 +2902,14 @@ export class Modals {
         ${tabDefs
           .map(
             (t) =>
-              `<button class="tab-btn ${this._marketTab === t.id ? "active" : ""}" data-tab="${t.id}" data-focus-key="market-tab-${t.id}" type="button">${t.label}</button>`,
+              `<button class="tab-btn tab-btn--main ${this._marketTab === t.id ? "active" : ""}" data-tab="${t.id}" data-focus-key="market-tab-${t.id}" type="button">${t.label}</button>`,
           )
           .join("")}
         <span class="pad-hint">RB</span>
-        <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
+        ${goldBadgeHtml(this.economy.gold)}
       </div>
     `
-        : `<div class="market-topline"><div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div></div>`;
+        : `<div class="market-topline">${goldBadgeHtml(this.economy.gold)}</div>`;
 
     let tabBody = "";
     const calcSellPrice = (r) => {
@@ -2753,19 +2981,29 @@ export class Modals {
       const bulkBtn =
         this._sellSubTab === "unidentified"
           ? unidItems.length > 0
-            ? `<button class="btn btn-gold btn-sm" id="sell-all-unid" type="button">Sell All (+${unidTotal}g)</button>`
+            ? plateBtnHtml({
+                id: "sell-all-unid",
+                variant: "gold",
+                label: `Sell All (+${unidTotal}g)`,
+                extraClass: "ui-plate-sm",
+              })
             : ""
           : treasure.length > 0
-            ? `<button class="btn btn-gold btn-sm" id="sell-all-treasure" type="button">Sell All Treasure (${treasure.length} • +${treasureTotal}g)</button>`
+            ? plateBtnHtml({
+                id: "sell-all-treasure",
+                variant: "gold",
+                label: `Sell All Treasure (${treasure.length} • +${treasureTotal}g)`,
+                extraClass: "ui-plate-sm",
+              })
             : "";
 
       const subBar = `
         <div class="sub-filter-bar">
-          <div class="modal-footer-row" style="align-items:center;">
-            <button class="tab-btn btn-sm ${this._sellSubTab === "identified" ? "active" : ""}" data-sell-subtab="identified" type="button">
+          <div class="modal-footer-row ui-subtab-row">
+            <button class="tab-btn tab-btn--sm ${this._sellSubTab === "identified" ? "active" : ""}" data-sell-subtab="identified" type="button">
               Identified (${items.length})
             </button>
-            <button class="tab-btn btn-sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
+            <button class="tab-btn tab-btn--sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
               Unidentified (${unidItems.length})
             </button>
             ${bulkBtn}
@@ -2773,35 +3011,27 @@ export class Modals {
         </div>
       `;
 
-      const rowClassFor = (r) =>
-        r.rarity === "cursed"
-          ? "curse-row"
-          : r.rarity === "mythic"
-            ? "mythic-row"
-            : r.rarity === "royal"
-              ? "royal-row"
-              : r.rarity === "gilded"
-                ? "gilded-row"
-                : "";
-
       let gridHtml = "";
       if (this._sellSubTab === "unidentified") {
         if (unidItems.length === 0) {
           gridHtml = `<div class="empty-state"><p>No cleaned unidentified relics waiting.</p><p class="muted">Clean your plunder at the Cleaning Shop first — quick-sell unidentified finds (40%) or identify for full value.</p></div>`;
         } else {
-          gridHtml = `<div class="console-grid-2">${unidItems
+          gridHtml = `<div class="ui-relic-grid">${unidItems
             .map((r) => {
               const val = this.inventory.getUnidentifiedSellValue(r);
-              return `
-              <div class="vault-row compact-row">
-                ${getRelicIconSvg(r.defId, { state: "unknown", size: 32 })}
-                <div class="vault-info">
-                  <div><b>Unidentified Relic</b> <span class="badge">Cleaned • 40%</span></div>
-                  <div class="muted" style="font-size:11px;">Quick-sale price — identify later for full value</div>
-                </div>
-                <button class="btn btn-gold btn-sm" data-sell-unid="${r.uid}" type="button">+${val}g</button>
-              </div>
-            `;
+              return relicCardHtml({
+                defId: r.defId,
+                state: "unknown",
+                rarity: "common",
+                titleHtml: `<b>Unidentified Relic</b> <span class="badge">Cleaned • 40%</span>`,
+                subHtml: "Quick-sale price — identify later for full value",
+                actionHtml: medallionBtnHtml({
+                  kind: "bronze",
+                  labelHtml: `<b>+${val}g</b>`,
+                  title: `Quick-sell unidentified relic for ${val}g`,
+                  ariaLabel: `Quick-sell unidentified relic for ${val}g`,
+                }).replace("<button ", `<button data-sell-unid="${r.uid}" `),
+              });
             })
             .join("")}</div>`;
         }
@@ -2813,17 +3043,16 @@ export class Modals {
             ? ""
             : `
           <h4 class="section-sub" style="margin:6px 0 4px;">Treasure — gold value only, no combat effect (bulk-sell)</h4>
-          <div class="console-grid-2">${treasure
-            .map(
-              (r) => `
-              <div class="vault-row compact-row ${rowClassFor(r)}">
-                ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                  <div class="muted" style="font-size:11px;">No combat effect — sells for gold only</div>
-                </div>
-                <span class="badge">${calcSellPrice(r)}g</span>
-              </div>`,
+          <div class="ui-relic-grid">${treasure
+            .map((r) =>
+              relicCardHtml({
+                defId: r.defId,
+                state: "revealed",
+                rarity: r.rarity,
+                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
+                subHtml: "No combat effect — sells for gold only",
+                actionHtml: `<span class="ui-price-tag">${calcSellPrice(r)}g</span>`,
+              }),
             )
             .join("")}</div>`;
 
@@ -2832,21 +3061,24 @@ export class Modals {
             ? ""
             : `
           <h4 class="section-sub" style="margin:10px 0 4px;">Effect Relics — sell one at a time</h4>
-          <div class="console-grid-2">${effectRelics
+          <div class="ui-relic-grid">${effectRelics
             .map((r) => {
               const curseTag = r.cursed ? `<div class="badge-curse">☠ ${r.curseName}</div>` : "";
               const sellVal = calcSellPrice(r);
-              return `
-              <div class="vault-row compact-row ${rowClassFor(r)}">
-                ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                <div class="vault-info">
-                  <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                  <div class="${r.boostLabel ? "warn-keep" : "muted"}" style="font-size:11px;">${r.boostLabel || r.setTag}</div>
-                  ${curseTag}
-                </div>
-                <button class="btn btn-gold btn-sm" data-sell-uid="${r.uid}" type="button">+${sellVal}g</button>
-              </div>
-            `;
+              return relicCardHtml({
+                defId: r.defId,
+                state: "revealed",
+                rarity: r.rarity,
+                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
+                subHtml: `<span class="${r.boostLabel ? "warn-keep" : "muted"}">${r.boostLabel || r.setTag || ""}</span>`,
+                extraHtml: curseTag,
+                actionHtml: medallionBtnHtml({
+                  kind: "bronze",
+                  labelHtml: `<b>+${sellVal}g</b>`,
+                  title: `Sell ${r.name} for ${sellVal}g`,
+                  ariaLabel: `Sell ${r.name} for ${sellVal}g`,
+                }).replace("<button ", `<button data-sell-uid="${r.uid}" `),
+              });
             })
             .join("")}</div>`;
 
@@ -2866,41 +3098,34 @@ export class Modals {
       );
       if (!sortedStock.length) {
         tabBody = `
-          <div class="vault-row compact-row" style="margin-bottom:8px;">
-            <div class="vault-info">
-              <div class="muted">The dealer's shelves are bare — new arrivals after your next dive.</div>
-            </div>
+          <div class="shop-card compact-card">
+            <div class="muted">The dealer's shelves are bare — new arrivals after your next dive.</div>
           </div>`;
       } else {
         const relicRows = sortedStock
           .map((def) => {
             const cost = this.inventory.getShopRelicCost(def, shopDiscount);
             const canBuy = this.economy.canAfford(cost);
-            const rowCls =
-              def.rarity === "cursed"
-                ? "curse-row"
-                : def.rarity === "mythic"
-                  ? "mythic-row"
-                  : def.rarity === "royal"
-                    ? "royal-row"
-                    : def.rarity === "gilded"
-                      ? "gilded-row"
-                      : "";
             const curseTag = def.builtInCurse
               ? `<div class="badge-curse">☠ ${def.curseName}</div>`
               : "";
             const blurb = def.boostLabel || def.curseDescription || def.setTag || "";
             const gearLabel = GEAR_LABELS[def.boundItem || "universal"] || def.boundItem || "Universal";
-            return `
-              <div class="vault-row compact-row ${rowCls}">
-                ${getRelicIconSvg(def.id, { state: "revealed", size: 32 })}
-                <div class="vault-info">
-                  <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • ${gearLabel}</span></div>
-                  <div class="${def.builtInCurse ? "warn-keep" : "muted"}" style="font-size:11px;">${blurb}</div>
-                  ${curseTag}
-                </div>
-                <button class="btn btn-gold btn-sm" data-buy-relic="${def.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${cost}g)</button>
-              </div>`;
+            return relicCardHtml({
+              defId: def.id,
+              state: "revealed",
+              rarity: def.rarity,
+              titleHtml: `<b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • ${gearLabel}</span>`,
+              subHtml: `<span class="${def.builtInCurse ? "warn-keep" : "muted"}">${blurb}</span>`,
+              extraHtml: curseTag,
+              actionHtml: medallionBtnHtml({
+                kind: "gold",
+                labelHtml: `<b>Buy</b><small>${cost}g</small>`,
+                disabled: !canBuy,
+                title: `Buy ${def.name} for ${cost}g`,
+                ariaLabel: `Buy ${def.name} for ${cost}g`,
+              }).replace("<button ", `<button data-buy-relic="${def.id}" `),
+            });
           })
           .join("");
         tabBody = `
@@ -2909,13 +3134,14 @@ export class Modals {
               <div class="muted" style="font-size:12px;">Today's haul — one relic per gear piece (${sortedStock.length} on the shelf). Sold pieces don't come back until next dive.</div>
             </div>
           </div>
-          <div class="console-grid-2">${relicRows}</div>`;
+          <div class="ui-relic-grid">${relicRows}</div>`;
       }
     } else {
       // Outfitter — every ware on one screen, no sub-tabs. The wares grid is
       // sized by _fitWaresScale() right after render so the whole stock fits
       // without scrolling at any modal size.
       const inv = this.inventory;
+      const slotCfg = inv.gearData.slots || {};
       const consHtml = Object.values(inv.gearData.consumables)
         .map((c) => {
           const owned = inv.consumables[c.id] || 0;
@@ -2928,86 +3154,84 @@ export class Modals {
                 <span class="badge">${owned}/${c.max}</span>
               </div>
               <div class="wares-desc">${c.description}</div>
-              <button class="btn btn-gold btn-sm wares-btn" data-buy-cons="${c.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-cons-${c.id}" type="button">
-                ${full ? "FULL" : `Buy 1 (${c.cost}g)`}
-              </button>
+              <div class="wares-actions">
+                ${medallionBtnHtml({
+                  kind: "gold",
+                  labelHtml: full ? `<b>Full</b>` : `<b>Buy</b><small>${c.cost}g</small>`,
+                  disabled: !canBuy,
+                  title: full ? `${c.name} is full (${owned}/${c.max})` : `Buy 1 ${c.name} for ${c.cost}g`,
+                  focusKey: `outfitter-cons-${c.id}`,
+                  extraClass: "wares-btn-medallion",
+                }).replace("<button ", `<button data-buy-cons="${c.id}" `)}
+              </div>
             </div>`;
         })
         .join("");
 
       const upgHtml = inv.gearData.upgrades
         .map((u) => {
-          const curTierNum = inv.ownedUpgrades[u.id] || 0;
-          const curTier = u.tiers.find((t) => t.tier === curTierNum);
+          const level = inv.ownedUpgrades[u.id] || 0;
+          const maxLv = u.tiers.length;
+          const curTier = u.tiers.find((t) => t.tier === level) || null;
           const nextTier = inv.getNextUpgradeTier(u.id);
-          const canBuy = nextTier && this.economy.canAfford(nextTier.cost);
+          const canBuy = Boolean(nextTier) && this.economy.canAfford(nextTier.cost);
+          const hasSockets = Array.isArray(u.fits) && u.fits.length > 0;
+          const slots = inv.getSlotCount(u.id);
+          const slotCost = inv.getSlotCost(u.id);
+          const canBuySlot = this.economy.canAfford(slotCost);
+          const maxed = !nextTier;
+
+          let actionHtml = "";
+          if (nextTier) {
+            actionHtml = medallionBtnHtml({
+              kind: "gold",
+              labelHtml: level === 0 ? `<b>Buy</b><small>${nextTier.cost}g</small>` : `<b>Upgrade</b><small>${nextTier.cost}g</small>`,
+              disabled: !canBuy,
+              title:
+                level === 0
+                  ? `Buy ${u.name} — Lv 1 ${nextTier.name} for ${nextTier.cost}g`
+                  : `Upgrade ${u.name} to Lv ${nextTier.tier} ${nextTier.name} for ${nextTier.cost}g`,
+              focusKey: `outfitter-upg-${u.id}`,
+              extraClass: "wares-btn-medallion",
+            }).replace("<button ", `<button data-buy-upg="${u.id}" `);
+          } else if (hasSockets) {
+            actionHtml = medallionBtnHtml({
+              kind: "gold",
+              labelHtml: `<b>Add Slot</b><small>${slotCost}g</small>`,
+              disabled: !canBuySlot,
+              title: `Expand ${u.name} from ${slots} to ${slots + 1} enchantment slots for ${slotCost}g`,
+              focusKey: `outfitter-slot-${u.id}`,
+              extraClass: "wares-btn-medallion",
+            }).replace("<button ", `<button data-enchant-slot="${u.id}" `);
+          } else {
+            actionHtml = `<div class="badge-gold wares-btn">MAX LEVEL</div>`;
+          }
+
+          const slotLine = hasSockets
+            ? `<div class="wares-slot-line">Sockets: <b>${slots}</b>${
+                maxed ? ` • next ${slotCost}g` : ` • extra slots at Lv ${maxLv}`
+              }</div>`
+            : "";
+
           return `
-            <div class="wares-card shop-card ${nextTier ? "" : "shop-maxed"}">
+            <div class="wares-card shop-card ${maxed ? "shop-maxed" : ""}">
               <div class="wares-card-head">
                 <span class="shop-title">${u.name}</span>
-                <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span>
+                <span class="badge">Lv ${level}/${maxLv}</span>
               </div>
-              ${
-                nextTier
-                  ? `<div class="next-tier wares-next">Next: <b>${nextTier.name}</b> — ${nextTier.description}</div>
-                     <button class="btn btn-gold btn-sm wares-btn" data-buy-upg="${u.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-upg-${u.id}" type="button">
-                       Buy (${nextTier.cost}g)
-                     </button>`
-                  : `<div class="wares-desc">Equipped: ${curTier ? curTier.name : "—"}</div>
-                     <div class="badge-gold wares-btn">MAX TIER</div>`
-              }
-            </div>`;
-        })
-        .join("");
-
-      const empowerHtml = inv.getEnchantItems()
-        .map((it) => {
-          const unlocked = inv.canEmpower(it.id);
-          const maxed = inv.isEmpowerMaxed(it.id);
-          const buys = inv.getEmpowerBuys(it.id);
-          const cost = inv.getEmpowerCost(it.id);
-          const canBuy = unlocked && !maxed && this.economy.canAfford(cost);
-          const slots = inv.getSlotCount(it.id);
-          const slotMaxed = inv.isSlotMaxed(it.id);
-          const slotCost = inv.getSlotCost(it.id);
-          const canBuySlot = unlocked && maxed && !slotMaxed && this.economy.canAfford(slotCost);
-          const empowerControl = maxed
-            ? `<div class="badge-gold wares-btn">EMPOWERMENT MAXED</div>`
-            : unlocked
-              ? `<button class="btn btn-gold btn-sm wares-btn" data-empower="${it.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-empower-${it.id}" type="button">
-                   Empower (${cost}g)
-                 </button>`
-              : `<div class="wares-locked">Needs Outfitter Tier 1 (${it.name})</div>`;
-          // Extra slots are the final upgrade for each piece and an endless
-          // gold sink — they open once Empowerment is maxed and never cap.
-          const slotControl = !unlocked
-            ? ""
-            : slotMaxed
-              ? `<div class="badge-gold wares-btn">MAX SLOTS</div>`
-              : maxed
-                ? `<button class="btn btn-sm wares-btn" data-enchant-slot="${it.id}" ${canBuySlot ? "" : "disabled"} data-focus-key="outfitter-slot-${it.id}" type="button">
-                     Expand Slot ${slots}→${slots + 1} (${slotCost}g)
-                   </button>`
-                : `<div class="wares-locked">Slots unlock at Empowerment Lv ${it.maxBuys}</div>`;
-          return `
-            <div class="wares-card shop-card ${maxed && slotMaxed ? "shop-maxed" : ""}">
-              <div class="wares-card-head">
-                <span class="shop-title">${it.name}</span>
-                <span class="badge">Lv ${buys}/${it.maxBuys}</span>
-              </div>
-              <div class="wares-desc">Per purchase: ${it.buffLabel} — total ${this._formatEmpowerTotal(it, buys)}</div>
-              <div class="wares-slot-line">Slots: <b>${slots}</b>${slotMaxed ? "" : ` • next ${slotCost}g`}</div>
-              <div class="wares-actions">${empowerControl}${slotControl}</div>
+              ${levelPipsHtml(level, maxLv)}
+              <div class="wares-current">${curTier ? `<b>${curTier.name}</b> — ${curTier.description}` : `<span class="muted">Lv 1: ${u.tiers[0]?.description || ""}</span>`}</div>
+              ${nextTier && level > 0 ? `<div class="next-tier wares-next">Next Lv ${nextTier.tier}: ${nextTier.description}</div>` : ""}
+              ${slotLine}
+              <div class="wares-actions">${actionHtml}</div>
             </div>`;
         })
         .join("");
 
       tabBody = `
         <div class="wares-root">
-          <h4 class="wares-section-title">Supplies &amp; Core Upgrades</h4>
+          <h4 class="wares-section-title">Supplies &amp; Gear <span class="wares-section-note">— each item bought once, upgraded to Lv 4, then endless extra slots (${slotCfg.baseCost ?? 2500}g × ${slotCfg.costMult ?? 2.5}^slots)</span></h4>
           <div class="wares-grid">${consHtml}${upgHtml}</div>
-          <h4 class="wares-section-title">Empower &amp; Slots <span class="wares-section-note">— Empowerment caps out; extra slots then climb forever as the endgame gold sink</span></h4>
-          <div class="wares-grid">${empowerHtml}</div>
         </div>`;
     }
 
@@ -3016,12 +3240,12 @@ export class Modals {
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
         : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse one relic per gear piece from the dealer's shelf."
-      : "Supplies, Core Upgrades, Empowerment &amp; extra slots — all on one shelf.";
+      : "Supplies, gear levels (Lv 1–4) &amp; extra slots — all on one shelf.";
     this._showFrame(
       frameTitle,
       frameSubtitle,
       `${tabsHtml}${tabBody}`,
-      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
+      plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc]", extraClass: "ui-plate-sm" }),
       { cardClass: isBuyer ? "" : "outfitter-card" },
     );
 
@@ -3146,23 +3370,6 @@ export class Modals {
         if (res.ok) {
           this.sound.revealGilded();
           this.hud.toast(`Equipped ${res.tier.name}!`, "good");
-          this._renderMarket();
-          this.onStateChange?.();
-        } else {
-          this.sound.error();
-        }
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-empower]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-empower");
-        const res = this.inventory.buyEmpower(id, this.economy);
-        if (res.ok) {
-          this.sound.revealGilded();
-          this.hud.toast(
-            `${res.def.name} empowered to Lv ${res.count} (${res.cost}g)!`,
-            "good",
-          );
           this._renderMarket();
           this.onStateChange?.();
         } else {
@@ -3305,7 +3512,7 @@ export class Modals {
       "Extraction Successful!",
       `Expedition #${divesCompleted} cleared. ${bankedList.length} relic${bankedList.length === 1 ? "" : "s"} banked to your Cleaning Station.`,
       body,
-      `<button class="btn btn-gold btn-large" id="summary-ok-btn" type="button">Return to Surface Hub</button>`,
+      plateBtnHtml({ id: "summary-ok-btn", variant: "gold", label: "Return to Surface Hub", extraClass: "ui-plate-lg" }),
     );
 
     this.modalLayer.querySelector("#summary-ok-btn")?.addEventListener("click", () => this.close());
@@ -3364,7 +3571,12 @@ export class Modals {
     const levels = this.inventory.getAllLevels();
     const selected = this.inventory.getSelectedLevelDef();
 
-    const diveBtnHtml = `<button class="btn btn-gold btn-sm" id="guide-dive-btn" type="button">Dive Now</button>`;
+    const diveBtnHtml = plateBtnHtml({
+      id: "guide-dive-btn",
+      variant: "gold",
+      label: "Dive Now",
+      extraClass: "ui-plate-sm",
+    });
 
     let dialogueHtml = "";
     if (!offer.next) {
@@ -3390,9 +3602,13 @@ export class Modals {
           </div>
           <div class="vault-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
             ${diveBtnHtml}
-            <button class="btn btn-gold btn-sm" id="guide-unlock-btn" type="button" ${offer.canAfford ? "" : "disabled"}>
-              Chart Passage (${cost}g)
-            </button>
+            ${plateBtnHtml({
+              id: "guide-unlock-btn",
+              variant: "gold",
+              label: `Chart Passage (${cost}g)`,
+              disabled: !offer.canAfford,
+              extraClass: "ui-plate-sm",
+            })}
           </div>
         </div>
       `;
@@ -3423,7 +3639,11 @@ export class Modals {
         if (isUnlocked && s.playable) {
           statusBadge = isSelected
             ? `<span class="badge-gold">ACTIVE</span>`
-            : `<button class="btn btn-sm" data-select-level="${s.index}" type="button">Select</button>`;
+            : plateBtnHtml({
+                variant: "neutral",
+                label: "Select",
+                extraClass: "ui-plate-sm",
+              }).replace("<button ", `<button data-select-level="${s.index}" `);
         } else if (isNextReady) {
           statusBadge = `<span class="badge" style="background:rgba(77,182,172,0.25);color:#4db6ac;">READY (${s.unlockGold}g)</span>`;
         }
@@ -3462,7 +3682,7 @@ export class Modals {
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
       `${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets</h4><div class="console-grid-3">${listHtml}</div>`,
-      `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
+      plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc]", extraClass: "ui-plate-sm" }),
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
@@ -3518,8 +3738,8 @@ export class Modals {
     } else if (this.inventory.isStationUnlocked("cleaning_station")) {
       loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum++}. Left to Compound: tap Interact at the Cleaning Shop to run background batches (or hire staff with [H]/[X]).</p>`);
     }
-    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum}. Right to Market: sell relics to the Buyer (one relic per gear piece on the shelf) and restock supplies, upgrades, empowerment &amp; extra slots at the Outfitter.</p>`);
-    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum + 1}. Pause → Loadout: highlight any gear card and press <b>X</b> to expand its enchantment slots, socketed relics &amp; empowerment.</p>`);
+    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum}. Right to Market: sell relics to the Buyer (one relic per gear piece on the shelf) and restock supplies, gear levels (Lv 1–4) &amp; extra slots at the Outfitter.</p>`);
+    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum + 1}. Pause → Loadout: highlight any gear card and press <b>X</b> to expand its gear level, enchantment slots &amp; socketed relics.</p>`);
 
     const body = `
       <div class="console-grid-3">
@@ -3582,7 +3802,7 @@ export class Modals {
         : "";
     const footer = backFromTitle
       ? backBtn
-      : `${backBtn}<button class="btn btn-gold" id="modal-close-btn" type="button">Close [Esc / B]</button>`;
+      : `${backBtn}${plateBtnHtml({ id: "modal-close-btn", variant: "gold", label: "Close [Esc / B]" })}`;
 
     this._showFrame(
       "Antiquarian Field Manual",

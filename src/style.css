@@ -3454,3 +3454,749 @@ body,
   color: #8a2f1a;
   font-style: italic;
 }
+
+/* ==================== Field Journal asset controls (UI kit) ==================== */
+/* Every modal button is drawn from public/assets/ui art. The CSS vars are
+   injected by Modals.js with Pages-safe URLs. */
+
+/* Modal shell: parchment sheet art behind the console frame. */
+.modal-card,
+.modal-card.parchment-card {
+  background-color: #e9d7b3;
+  background-image: var(--ui-parchment-panel, none);
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
+  border-image: var(--ui-console-frame, none) 150 round;
+}
+
+/* ---------- Long stamp plates (ui_btn_stamp_neutral / gold / danger) ---------- */
+.ui-plate-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent var(--ui-stamp-neutral, none) center / 100% 100% no-repeat;
+  color: #33230f;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  line-height: 1.12;
+  min-height: 42px;
+  padding: 10px 34px;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.ui-plate-btn .ui-btn-art {
+  display: none;
+}
+
+.ui-plate-gold {
+  background-image: var(--ui-stamp-gold, none);
+  color: #3d2408;
+}
+
+.ui-plate-danger {
+  background-image: var(--ui-stamp-danger, none);
+  color: #ffe4d8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.ui-plate-sm {
+  min-height: 30px;
+  padding: 6px 22px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
+.ui-plate-lg {
+  min-height: 52px;
+  padding: 14px 44px;
+  font-size: 15px;
+}
+
+.ui-plate-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.ui-plate-btn:active:not(:disabled) {
+  filter: brightness(0.94);
+  transform: translateY(1px);
+}
+
+.ui-plate-btn:disabled {
+  filter: grayscale(0.65) brightness(0.82);
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+/* ---------- Medallion buttons (gold = buy, bronze = sell, close = back) ---------- */
+.ui-medallion-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.ui-medallion-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
+}
+
+.ui-medallion-text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.02;
+  text-align: center;
+  color: #33230f;
+  pointer-events: none;
+}
+
+.ui-medallion-text b {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.ui-medallion-text small {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.88;
+}
+
+.ui-medallion-bronze .ui-medallion-text {
+  color: #fdf3da;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.ui-medallion-close .ui-medallion-text {
+  color: #fdf3da;
+}
+
+.ui-medallion-sm {
+  width: 44px;
+  height: 44px;
+}
+
+.ui-medallion-sm .ui-medallion-text {
+  font-size: 9.5px;
+  padding: 0 5px;
+}
+
+/* Long single-word labels (e.g. "Remove") on the small disc. */
+.ui-medallion-long {
+  font-size: 8px;
+  letter-spacing: 0;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.ui-medallion-btn:has(.ui-medallion-long) .ui-medallion-text {
+  padding: 0 2px;
+}
+
+.ui-medallion-btn:hover:not(:disabled) {
+  transform: scale(1.07);
+  filter: brightness(1.06);
+}
+
+.ui-medallion-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  filter: brightness(0.92);
+}
+
+.ui-medallion-btn:disabled {
+  filter: grayscale(0.7) brightness(0.78);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ---------- Scarab toggle switches (ui_toggle_on / off) ---------- */
+.ui-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.ui-toggle-btn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.ui-toggle-btn:hover {
+  filter: brightness(1.08);
+  transform: scale(1.05);
+}
+
+.ui-toggle-btn:active {
+  transform: scale(0.97);
+}
+
+.ui-toggle-lg {
+  width: 66px;
+  height: 30px;
+}
+
+/* ---------- Round keycaps (ui_keycap_round) for volume − / + ---------- */
+.ui-keycap-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  flex: none;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.ui-keycap-btn img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+.ui-keycap-glyph {
+  position: relative;
+  z-index: 1;
+  font-family: Georgia, serif;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  color: #33230f;
+  pointer-events: none;
+}
+
+.ui-keycap-btn:hover {
+  filter: brightness(1.08);
+  transform: scale(1.06);
+}
+
+.ui-keycap-btn:active {
+  transform: scale(0.95);
+}
+
+/* Gold seal badge in the Market header. */
+.market-gold-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.market-gold-seal {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+/* ---------- Tabs (ui_tab_idle / ui_tab_active banners) ---------- */
+.tab-btn {
+  font-family: Georgia, "Times New Roman", serif;
+  border: none;
+  border-radius: 8px;
+  background: transparent var(--ui-tab-idle, none) center / 100% 100% no-repeat;
+  color: #3a2a16;
+  padding: 14px 18px 18px;
+  min-height: 54px;
+  min-width: 104px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.55);
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.tab-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.tab-btn.active {
+  border: none;
+  background: transparent var(--ui-tab-active, none) center / 100% 100% no-repeat;
+  color: #2b1c0e;
+  padding-top: 20px;
+}
+
+.tab-btn:disabled,
+.tab-btn.is-locked {
+  filter: grayscale(0.6) brightness(0.82);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Sub-tabs & item chips (inv_tab_small sheet; active shows the active banner). */
+.tab-btn.tab-btn--sm {
+  background: transparent var(--ui-tab-small, none) center / 100% 100% no-repeat;
+  color: #3a2a16;
+  padding: 7px 14px;
+  min-height: 32px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-shadow: none;
+  border-radius: 6px;
+}
+
+.tab-btn.tab-btn--sm.active {
+  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
+  color: #33230f;
+  padding: 7px 20px;
+  min-height: 32px;
+}
+
+.tab-btn.tab-btn--main.active {
+  padding-top: 20px;
+}
+
+/* ---------- Socket & level pips ---------- */
+.ui-pip-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 1px 0;
+}
+
+.ui-pip {
+  display: block;
+  width: auto;
+  height: 12px;
+  object-fit: contain;
+}
+
+.ui-socket-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.ui-socket-pip {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.ui-socket-pip.is-filled {
+  filter: drop-shadow(0 0 3px rgba(242, 201, 76, 0.55));
+}
+
+.ui-socket-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- Parchment item cards / sheets ---------- */
+.shop-card {
+  background: transparent;
+  border: 12px solid transparent;
+  border-image: var(--ui-card-rect, none) 110 fill / 12px / 0 stretch;
+  border-radius: 6px;
+  padding: 4px 8px;
+  color: #2b1c0e;
+}
+
+.shop-card.shop-maxed {
+  border-color: transparent;
+  border-image: var(--ui-card-rect, none) 110 fill / 12px / 0 stretch;
+  outline: 2px solid rgba(31, 107, 90, 0.55);
+  outline-offset: -5px;
+}
+
+.compact-card {
+  border: 8px solid transparent;
+  border-image: var(--ui-tab-small, none) 60 fill / 8px / 0 stretch;
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: #2b1c0e;
+}
+
+.compact-card h4,
+.compact-card .shop-title {
+  color: #21344d;
+}
+
+/* Options rows sit on the same parchment sheet. */
+.parchment-card .options-row {
+  background: rgba(255, 248, 228, 0.35);
+  border-radius: 8px;
+}
+
+.options-row {
+  border: 8px solid transparent;
+  border-image: var(--ui-tab-small, none) 60 fill / 8px / 0 stretch;
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: transparent;
+}
+
+.options-row-danger {
+  background: rgba(140, 29, 44, 0.14);
+}
+
+/* ---------- Outfitter single-screen wares ---------- */
+.modal-card.outfitter-card .modal-body {
+  background: transparent;
+}
+
+.wares-root {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.wares-card,
+.wares-card.shop-card {
+  border: 9px solid transparent;
+  border-image: var(--ui-card-rect, none) 110 fill / 9px / 0 stretch;
+  border-radius: 4px;
+  padding: 3px 4px;
+  background: transparent;
+}
+
+.wares-card .shop-title {
+  color: #21344d;
+}
+
+.wares-card .badge {
+  background: rgba(107, 72, 39, 0.16);
+  color: #4a3622;
+}
+
+.wares-current {
+  color: #3a2a16;
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+
+.wares-next {
+  color: #8a5a08;
+  font-size: 0.88em;
+  line-height: 1.25;
+}
+
+.wares-slot-line {
+  color: #4a3622;
+  font-size: 0.86em;
+}
+
+.wares-desc {
+  color: #5b432a;
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+
+.wares-btn-medallion {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto;
+}
+
+.wares-btn-medallion .ui-medallion-text {
+  font-size: 10.5px;
+  padding: 0 6px;
+}
+
+.wares-btn-medallion .ui-medallion-text small {
+  font-size: 8.5px;
+}
+
+.wares-card .badge-gold.wares-btn {
+  align-self: center;
+  text-align: center;
+  padding: 5px 10px;
+  font-size: 0.85em;
+  background: rgba(138, 90, 8, 0.16);
+  color: #8a5a08;
+  border: 1px solid rgba(138, 90, 8, 0.4);
+  border-radius: 6px;
+}
+
+/* ---------- Relic rows (ui_item_card sheet + rarity frame icon) ---------- */
+.ui-relic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .ui-relic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ui-relic-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 92px;
+  padding: 10px 20px;
+  background: transparent;
+  border: 34px solid transparent;
+  /* 9-slice the inset well: brass trim + corner studs stay crisp on the
+     border, the plain parchment center fills the row. */
+  border-image: var(--ui-inset-well, none) 24% 10% fill / 34px;
+  border-radius: 4px;
+  color: #2b1c0e;
+}
+
+.ui-relic-icon {
+  justify-self: center;
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.ui-relic-icon svg,
+.ui-relic-icon img {
+  max-width: 78%;
+  max-height: 78%;
+}
+
+.ui-relic-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-relic-title {
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: #2b1c0e;
+}
+
+.ui-relic-sub {
+  font-size: 11px;
+  line-height: 1.25;
+  color: #5b432a;
+}
+
+.ui-relic-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ui-price-tag {
+  display: inline-block;
+  font-family: Georgia, serif;
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a5a08;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(138, 90, 8, 0.14);
+  white-space: nowrap;
+}
+
+.badge-curse {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+/* ---------- Market / Enchanter / Loadout chrome ---------- */
+.market-tabs,
+.ui-tab-row,
+.ui-subtab-row,
+.modal-footer-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ui-tab-row,
+.ui-subtab-row {
+  display: flex;
+  gap: 6px;
+}
+
+.sub-filter-bar {
+  gap: 8px;
+}
+
+.section-sub {
+  border-bottom: 1px solid rgba(107, 72, 39, 0.35);
+}
+
+/* Loading/Gear cards on parchment: never white boxes. */
+.inv-gear-btn {
+  background: transparent;
+  border: 10px solid transparent;
+  border-image: var(--ui-card-rect, none) 110 fill / 10px / 0 stretch;
+  border-radius: 4px;
+  padding: 2px 4px;
+  color: #2a1d11;
+}
+
+.inv-gear-btn.is-equipped {
+  background: transparent;
+  outline: 2px solid #21344d;
+  outline-offset: -4px;
+}
+
+.inv-gear-btn.loadout-card[data-focusable="true"]:hover {
+  background: transparent;
+  filter: brightness(1.04);
+}
+
+.inv-gear-btn.is-expanded {
+  background: transparent;
+  outline: 2px solid #8a5a08;
+  outline-offset: -4px;
+}
+
+.inv-gear-grid-simple .inv-gear-btn {
+  padding: 4px 8px;
+}
+
+.inv-gear-badge {
+  background: rgba(138, 90, 8, 0.16);
+  color: #5b3a08;
+}
+
+.inv-gear-desc,
+.inv-gear-foot {
+  color: #4a3622;
+}
+
+/* Relic Lab list rows & mark buttons use the same parchment kit. */
+.relic-lab-row {
+  background: transparent var(--ui-tab-small, none) center / 100% 100% no-repeat;
+  border: none;
+  border-radius: 5px;
+  color: #3a2a16;
+  padding: 7px 12px;
+}
+
+.relic-lab-row:hover,
+.relic-lab-row.gp-focus {
+  background: var(--ui-tab-small, none) center / 100% 100% no-repeat;
+  filter: brightness(1.05);
+  border: none;
+}
+
+.relic-lab-row.is-selected {
+  background: var(--ui-tab-small, none) center / 100% 100% no-repeat;
+  color: #2b1c0e;
+  outline: 2px solid #8a5a08;
+  outline-offset: -2px;
+  border: none;
+}
+
+.relic-lab-row-name {
+  color: #2b1c0e;
+}
+
+.relic-lab-row-meta {
+  color: #6b5233;
+}
+
+.relic-lab-tab.tab-btn--sm.active,
+.relic-lab-tab.is-active {
+  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
+  color: #33230f;
+  border: none;
+}
+
+.relic-lab-mark.ui-plate-btn {
+  border: none;
+  border-radius: 6px;
+  color: #33230f;
+  padding: 7px 18px;
+  min-height: 32px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 12px;
+  transform: none;
+}
+
+.relic-lab-mark.ui-plate-btn.ui-plate-gold,
+.relic-lab-mark.is-active {
+  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
+  color: #33230f;
+  border: none;
+}
+
+.relic-lab-mark.ui-plate-btn:hover {
+  background-color: transparent;
+  transform: translateY(-1px);
+}
+
+/* Focus ring picks up the new controls. */
+.ui-plate-btn.gp-focus,
+.ui-medallion-btn.gp-focus,
+.ui-toggle-btn.gp-focus,
+.ui-keycap-btn.gp-focus {
+  outline: 3px solid var(--gold) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(242, 201, 76, 0.3), 0 0 18px rgba(242, 201, 76, 0.45);
+  border-radius: 10px;
+  z-index: 4;
+}
+
+.market-tabs .tab-btn.gp-focus {
+  z-index: 5;
+}
+

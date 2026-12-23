@@ -7,7 +7,7 @@ const SLOT_ICONS = {
   weapon: "🔫",
 };
 
-const ROMAN_TIERS = ["", "I", "II", "III"];
+const ROMAN_TIERS = ["", "I", "II", "III", "IV"];
 
 export class HUD {
   constructor(hudLayer, toastLayer, callbacks = {}) {

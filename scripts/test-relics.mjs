@@ -632,10 +632,19 @@ test("shop stock includes Batch-2 and can sell one", () => {
     "Antiquities Buyer must stock Batch-2 defs",
   );
   assert.equal(shop.length, 86, "96 defs minus 10 built-in curses");
-  const def2 = relicsBatch2Defs.relics.find((r) => r.rarity !== "cursed");
-  const res = inv.buyShopRelic(def2.id, { spend: () => true });
+  // The shelf is limited stock (one relic per gear piece), so restock until a
+  // Batch-2 def lands on it, then buy that shelf entry.
+  let stocked2 = inv.shopStock.find((r) => batch2Ids.has(r.id));
+  for (let i = 0; i < 50 && !stocked2; i++) {
+    inv.restockShop();
+    stocked2 = inv.shopStock.find((r) => batch2Ids.has(r.id));
+  }
+  assert.ok(stocked2, "Batch-2 defs must reach the shelf on restock");
+  const before = inv.shopStock.length;
+  const res = inv.buyShopRelic(stocked2.id, { spend: () => true });
   assert.ok(res.ok, "Batch-2 relic must be purchasable");
-  assert.equal(inv.revealedVault.at(-1).defId, def2.id);
+  assert.equal(inv.revealedVault.at(-1).defId, stocked2.id);
+  assert.equal(inv.shopStock.length, before - 1, "sold relic leaves the shelf");
 });
 
 // ==================== Batch-2 hook behavior tests (2026-12-22) ====================
@@ -766,7 +775,8 @@ test("Batch-2 shop economy: haggle counter, discount math, shopBought flag", () 
   assert.equal(inv.getShopRelicCost(def, 0.9), inv.getShopRelicCost(def, 0.5));
 
   const richEco = new Economy(100000);
-  const res = inv.buyShopRelic(def.id, richEco, 0.1);
+  // buyShopRelic only sells what's on the current shelf — buy a shelf entry.
+  const res = inv.buyShopRelic(inv.shopStock[0].id, richEco, 0.1);
   assert.ok(res.ok, "discounted purchase succeeds");
   assert.equal(res.relic.shopBought, true, "shop-bought relics skip the cleaning station");
 });

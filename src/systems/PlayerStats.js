@@ -1,5 +1,3 @@
-import enchantingData from "../data/enchanting.json" with { type: "json" };
-
 // Effect keys that `applyFx` below actually reads. Relic effect payloads use
 // their own combat-hook vocabulary (see relics_batch1.json); until a hook is
 // wired into gameplay its key does not appear here. `Inventory.isGoldOnlyRelic`
@@ -292,13 +290,11 @@ export const IMPLEMENTED_EFFECT_KEYS = new Set([
 export class PlayerStats {
   constructor(gearData) {
     this.gearData = gearData;
-    this.enchantData = enchantingData;
   }
 
   compute({
     ownedUpgrades = {},
     enchantments = [],
-    empowers = {},
     inTomb = false,
     selectedWeapon = "shotgun",
   } = {}) {
@@ -440,18 +436,6 @@ export class PlayerStats {
     const resolvedSelectedWeapon = ownedWeapons.includes(selectedWeapon)
       ? selectedWeapon
       : "shotgun";
-
-    // Outfitter empowerment tracks: each purchase of an item's repeatable
-    // track adds `amount` of its stat. Weapon-specific keys fold into the
-    // pistol/scepter accumulators above; everything else goes through applyFx.
-    for (const itemDef of this.enchantData?.items || []) {
-      const buys = empowers[itemDef.id] || 0;
-      if (buys <= 0) continue;
-      const total = itemDef.amount * buys;
-      if (itemDef.stat === "pistolFireRatePct") pistolFireRatePct += total;
-      else if (itemDef.stat === "scepterCooldownPct") scepterCooldownPct += total;
-      else applyFx({ [itemDef.stat]: total });
-    }
 
     // Socketed enchantments: identified relics installed in gear slots.
     // Only their positive `effect` applies (built-in curse effects are inert).

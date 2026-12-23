@@ -371,17 +371,13 @@ export class Game {
   _getCurrentStats() {
     const ownedUpgrades = this.inventory.ownedUpgrades;
     const enchantments = this.inventory.getSocketedRelics();
-    const empowers = this.inventory.enchantEmpowers;
     const inTomb = this.mode === "TOMB";
 
     const upg = Object.entries(ownedUpgrades)
       .map(([k, v]) => `${k}:${v}`)
       .join(",");
     const sock = enchantments.map((r) => (r ? r.uid : "-")).join(",");
-    const emp = Object.entries(empowers)
-      .map(([k, v]) => `${k}:${v}`)
-      .join(",");
-    const key = `${upg}|${sock}|${emp}|${inTomb ? 1 : 0}|${this.inventory.selectedWeapon}`;
+    const key = `${upg}|${sock}|${inTomb ? 1 : 0}|${this.inventory.selectedWeapon}`;
     if (this._statsCache.key === key && this._statsCache.value) {
       return this._statsCache.value;
     }
@@ -389,7 +385,6 @@ export class Game {
     const computed = this.playerStats.compute({
       ownedUpgrades,
       enchantments,
-      empowers,
       inTomb,
       selectedWeapon: this.inventory.selectedWeapon,
     });
@@ -1756,9 +1751,7 @@ export class Game {
       this.diveTimer.start(
         {
           divesCompleted: this.divesCompleted,
-          ownedUpgradeTiers:
-            this.inventory.getOwnedUpgradeTierCount() +
-            this.inventory.getEnchantTotalBuys(),
+          ownedUpgradeTiers: this.inventory.getOwnedUpgradeTierCount(),
           socketedEnchantments: this.inventory.getSocketedCount(),
           extraSeconds: stats.extraDiveSeconds,
         },

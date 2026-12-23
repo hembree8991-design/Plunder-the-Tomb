@@ -42,7 +42,8 @@ if (new URLSearchParams(window.location.search).has("dev")) {
       game.inventory.enchantSockets = {};
     },
     grantWeapon(weapon) {
-      game.inventory.ownedUpgrades[weapon] = Math.max(1, game.inventory.ownedUpgrades[weapon] || 0);
+      const trackId = weapon === "shotgun" ? "shotgun_bore" : weapon;
+      game.inventory.ownedUpgrades[trackId] = Math.max(1, game.inventory.ownedUpgrades[trackId] || 0);
       game.inventory.selectedWeapon = weapon;
       game.player.weapon = weapon;
       return game.inventory.selectedWeapon;
