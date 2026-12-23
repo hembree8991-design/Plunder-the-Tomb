@@ -441,7 +441,7 @@ export class PlayerStats {
       ? selectedWeapon
       : "shotgun";
 
-    // Enchanter empowerment tracks: each purchase of an item's repeatable
+    // Outfitter empowerment tracks: each purchase of an item's repeatable
     // track adds `amount` of its stat. Weapon-specific keys fold into the
     // pistol/scepter accumulators above; everything else goes through applyFx.
     for (const itemDef of this.enchantData?.items || []) {

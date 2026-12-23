@@ -83,9 +83,22 @@ function pickWeightedTier(weights, rng) {
 
 export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x base value
 
-// Per-slot fill chances for the dealer's limited stock (see rollShopStock).
-// Common always arrives; Mythic is a rare haul.
+// Per-slot rarity roll chances for the dealer's shelf (see rollShopStock).
+// Every gear piece gets a slot; Common always arrives, higher tiers are luck.
 export const SHOP_STOCK_FILL_CHANCE = { gilded: 0.55, royal: 0.25, mythic: 0.08 };
+
+// The dealer always shelves one relic per gear piece, in this order:
+// one Shotgun relic, one Pistol relic, one Boots relic, etc.
+export const SHOP_GEAR_TYPES = [
+  "shotgun",
+  "pistol",
+  "scepter",
+  "pickaxe",
+  "boots",
+  "vest",
+  "flare",
+  "grapple",
+];
 
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
@@ -133,8 +146,8 @@ export class Inventory {
     this.identifyBatch = [];
     this.identifyJob = null;
     this.revealedVault = [];
-    // Antiquities Buyer's limited shelf — randomised restock after each dive
-    // (Game.js calls restockShop()); see rollShopStock for the rarity odds.
+    // Antiquities Buyer's shelf — one relic per gear piece, restocked after
+    // each dive (Game.js calls restockShop()); see rollShopStock for the odds.
     this.shopStock = [];
     this.restockShop();
     this.staff = {
@@ -142,10 +155,11 @@ export class Inventory {
       identifier: false,
     };
 
-    // ==================== Enchanter (socketed enchantments) ====================
-    // Empowerment: repeatable per-item stat purchases ({ itemId: buys }).
-    // Slots: purchased enchantment-slot counts per item ({ itemId: n }).
-    // Sockets: identified relics installed per item ({ itemId: [relic, ...] }).
+    // ==================== Outfitter (empowerment & slots) / Enchanter (sockets) ====================
+    // Empowerment: repeatable per-item stat purchases sold at the Outfitter ({ itemId: buys }).
+    // Slots: enchantment-slot counts per item ({ itemId: n }); extra slots are an
+    //        endless gold sink sold at the Outfitter at a steeply climbing cost.
+    // Sockets: identified relics installed per item ({ itemId: [relic, ...] }) at the Enchanter.
     this.enchantData = enchantingData;
     this.enchantEmpowers = {};
     this.enchantSlots = {};
@@ -257,30 +271,41 @@ export class Inventory {
   }
 
   // ==================== Antiquities Buyer — Limited Stock ====================
-  // The dealer never carries the full catalog. Each restock rolls 4 slots —
-  // one per rarity tier, best tier first — and every slot only fills if the
-  // delivery got lucky. Finding a Royal or Mythic on the shelf is a genuine
-  // treasure hunt. Weights are fill chances (0-1); tune freely.
+  // The dealer shelves one relic per gear piece — always a Shotgun relic, a
+  // Pistol relic, a Boots relic, etc. (SHOP_GEAR_TYPES, 8 slots). Each slot
+  // rolls its rarity (Common always arrives; Gilded / Royal / Mythic are luck
+  // rolls), then picks a relic bound to that gear piece. If the rolled rarity
+  // has no relic for that piece, the slot falls through to the next tier down
+  // so the shelf always has something worth buying. Cursed relics never stock;
+  // universal relics stay tomb-only loot. Weights are fill chances (0-1).
   rollShopStock(rng = Math.random) {
-    const slots = [
-      { rarity: "common", fill: 1 },
-      { rarity: "gilded", fill: SHOP_STOCK_FILL_CHANCE.gilded },
-      { rarity: "royal", fill: SHOP_STOCK_FILL_CHANCE.royal },
+    const tiers = [
       { rarity: "mythic", fill: SHOP_STOCK_FILL_CHANCE.mythic },
+      { rarity: "royal", fill: SHOP_STOCK_FILL_CHANCE.royal },
+      { rarity: "gilded", fill: SHOP_STOCK_FILL_CHANCE.gilded },
+      { rarity: "common", fill: 1 },
     ];
-    const byRarity = new Map();
+    const byGear = new Map();
     for (const r of this.relicsData.relics) {
       if (r.rarity === "cursed") continue;
-      if (!byRarity.has(r.rarity)) byRarity.set(r.rarity, []);
-      byRarity.get(r.rarity).push(r);
+      const gear = r.boundItem || "universal";
+      if (!byGear.has(gear)) byGear.set(gear, []);
+      byGear.get(gear).push(r);
     }
     const stock = [];
     const usedIds = new Set();
-    for (const slot of slots) {
-      if (rng() >= slot.fill) continue;
-      const pool = (byRarity.get(slot.rarity) || []).filter((r) => !usedIds.has(r.id));
+    for (const gear of SHOP_GEAR_TYPES) {
+      const pool = byGear.get(gear) || [];
       if (!pool.length) continue;
-      const def = pool[Math.floor(rng() * pool.length)];
+      let def = null;
+      for (const tier of tiers) {
+        if (rng() >= tier.fill) continue;
+        const matches = pool.filter((r) => r.rarity === tier.rarity && !usedIds.has(r.id));
+        if (!matches.length) continue;
+        def = matches[Math.floor(rng() * matches.length)];
+        break;
+      }
+      if (!def) continue;
       usedIds.add(def.id);
       stock.push(def);
     }
@@ -960,10 +985,11 @@ export class Inventory {
     return this.satchel.some((r) => r.cursed);
   }
 
-  // ==================== Enchanter ====================
+  // ==================== Outfitter: Empowerment & Slots ====================
   // Empowerment tracks: repeatable stat purchases with climbing cost.
-  // Slot tracks: buy extra enchantment slots (1 by default, hard cap).
-  // Sockets: identified vault relics installed as enchantments (fit-checked
+  // Slot tracks: extra enchantment slots (1 by default) sold at the Outfitter
+  // as an endless gold sink — no cap, cost climbs steeply per purchase.
+  // Sockets: identified vault relics installed at the Enchanter (fit-checked
   // against the item's `fits` list; `universal` relics fit everything).
 
   getEnchantItemDef(itemId) {
@@ -1022,9 +1048,11 @@ export class Inventory {
     return Math.max(0, this.getSlotCount(itemId) - base);
   }
 
+  // Extra slots are endless — getMaxSlots stays Infinity unless the data
+  // explicitly sets a cap. The cost curve is the only limit.
   getMaxSlots(itemId) {
     const def = this.getEnchantItemDef(itemId);
-    return def?.slots?.maxSlots ?? this.enchantData?.slots?.maxSlots ?? 3;
+    return def?.slots?.maxSlots ?? this.enchantData?.slots?.maxSlots ?? Infinity;
   }
 
   isSlotMaxed(itemId) {
@@ -1034,7 +1062,7 @@ export class Inventory {
   getSlotCost(itemId) {
     const cfg = this.enchantData?.slots || {};
     const base = cfg.baseCost ?? 250;
-    const mult = cfg.costMult ?? 2.5;
+    const mult = cfg.costMult ?? 3;
     return Math.round(base * Math.pow(mult, this.getSlotBuys(itemId)));
   }
 

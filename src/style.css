@@ -2807,6 +2807,7 @@ body,
 .market-gold-badge {
   color: #8a5a08;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 /* Cleaning workbench */
@@ -3280,4 +3281,176 @@ body,
 
 .hp-empty {
   background: var(--ui-pip-empty, #2f2620) center / 100% 100% no-repeat;
+}
+
+/* Outfitter gets a wider/taller frame so the whole wares stock fits unscrolled */
+.modal-card.outfitter-card {
+  width: min(1280px, 97vw);
+  max-height: min(96vh, 860px);
+}
+.modal-card.outfitter-card .modal-head {
+  padding: 6px 16px;
+}
+.modal-card.outfitter-card .modal-body {
+  padding: 8px 14px;
+}
+.modal-card.outfitter-card .modal-foot {
+  padding: 5px 16px;
+}
+.modal-card.outfitter-card .modal-sub {
+  font-size: 11px;
+}
+
+/* ==================== Outfitter: single-screen auto-scaled wares ==================== */
+/* _fitWaresScale() tunes --wares-scale (CSS zoom) until the whole stock fits the
+   modal body without scrolling; every size below is in natural units and scales
+   uniformly with it. */
+.wares-root {
+  --wares-scale: 1;
+  zoom: var(--wares-scale);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.28;
+}
+.wares-section-title {
+  margin: 0;
+  font-family: Georgia, serif;
+  font-size: 1.16em;
+  color: #8a5a08;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+.wares-section-note {
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 0.8em;
+  color: #5b432a;
+  opacity: 0.9;
+}
+.wares-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+.wares-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.wares-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+.wares-card-head .shop-title {
+  font-family: Georgia, serif;
+  font-weight: 800;
+  font-size: 1.05em;
+  line-height: 1.15;
+}
+.wares-card .badge {
+  font-size: 0.82em;
+  padding: 0.08em 0.45em;
+  white-space: nowrap;
+}
+.wares-desc {
+  color: #5b432a;
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+.wares-next {
+  font-size: 0.9em;
+  line-height: 1.25;
+}
+.wares-slot-line {
+  font-size: 0.88em;
+  color: #4a3622;
+}
+.wares-locked {
+  font-size: 0.84em;
+  color: #6b4827;
+  opacity: 0.88;
+  font-style: italic;
+  line-height: 1.2;
+}
+.wares-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+.wares-btn {
+  width: 100%;
+  margin: 0;
+  font-size: 0.95em;
+  padding: 5px 8px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+.market-topline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+/* ==================== Loadout (pause-menu player inventory) ==================== */
+.inv-gear-btn.loadout-card[data-focusable="true"] {
+  cursor: pointer;
+}
+.inv-gear-btn.loadout-card[data-focusable="true"]:hover {
+  background: rgba(255, 245, 212, 0.95);
+}
+.inv-gear-btn.is-expanded {
+  border-color: #8a5a08;
+  background: rgba(255, 248, 228, 0.95);
+}
+.loadout-expand-hint {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #8a5a08;
+  text-transform: uppercase;
+}
+.inv-gear-details {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(107, 72, 39, 0.45);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #3b2a17;
+}
+.loadout-detail-row b {
+  color: #21344d;
+}
+.loadout-socket-line {
+  color: #1f5f4f;
+  font-weight: 600;
+}
+.loadout-socket-line .muted {
+  font-weight: 400;
+}
+.inv-gear-details .muted {
+  font-size: 11px;
+}
+.loadout-unlock-note {
+  color: #8a2f1a;
+  font-style: italic;
 }

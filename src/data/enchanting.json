@@ -1,10 +1,9 @@
 {
-  "note": "Enchanter service data. Each core item has (1) an infinitely-repeatable empowerment track: every purchase adds `amount` of `stat`, cost climbs as round(baseCost * costMult^buys) until `maxBuys`, and (2) an enchantment-slot track: items start with `slots.startSlots` slot(s) and extra slots can be bought (climbing cost) up to `slots.maxSlots`. Identified relics are socketed into slots as enchantments; `fits` lists the relic `boundItem` values that may socket there (`universal` relics fit everything). Gear items require their Outfitter tier 1 before empowering; flare/grapple are available immediately.",
+  "note": "Outfitter service data (Empowerment & Slots) + Enchanter socket data. Each core item has (1) an empowerment track sold at the Expedition Outfitter: every purchase adds `amount` of `stat`, cost climbs as round(baseCost * costMult^buys) until `maxBuys`, and (2) an endless enchantment-slot track, also sold at the Outfitter: items start with `slots.startSlots` slot(s) and extra slots can be bought forever at a steeply climbing cost (round(baseCost * costMult^buys), no cap) — the endgame gold sink. Identified relics are socketed into slots at the Enchanter's Workshop; `fits` lists the relic `boundItem` values that may socket there (`universal` relics fit everything). Gear items require their Outfitter tier 1 before empowering or expanding slots; flare/grapple are available immediately. Extra slots only unlock once the item's empowerment track is maxed.",
   "slots": {
     "startSlots": 1,
-    "maxSlots": 3,
     "baseCost": 250,
-    "costMult": 2.5
+    "costMult": 3
   },
   "items": [
     {

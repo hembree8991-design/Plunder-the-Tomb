@@ -1948,13 +1948,11 @@ export class Game {
       }
     }
 
-    if (this.modals.activeType === "enchanter") {
-      if (this.input.gpJustPressed("tabPrev")) {
-        this.modals.cycleEnchanterTab(-1);
-        return;
-      }
-      if (this.input.gpJustPressed("tabNext")) {
-        this.modals.cycleEnchanterTab(1);
+    if (this.modals.activeType === "loadout") {
+      // X (gamepad X button / keyboard X) toggles the expanded enchantment
+      // details on the highlighted Loadout card.
+      if (this.input.gpJustPressed("attack") || this.input.justPressed("KeyX")) {
+        this.modals.toggleFocusedLoadoutDetails();
         return;
       }
     }
@@ -2890,7 +2888,7 @@ export class Game {
       const socketed = this.inventory.getSocketedCount();
       this._nearestInteractable = {
         ...rawNearest,
-        subPrompt: `${socketed} enchantment${socketed === 1 ? "" : "s"} socketed • Empower, expand slots & bind relics`,
+        subPrompt: `${socketed} enchantment${socketed === 1 ? "" : "s"} socketed • Bind identified relics into your gear`,
         subPromptAffordable: true,
       };
     } else {

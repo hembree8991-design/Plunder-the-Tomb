@@ -1,6 +1,7 @@
 import { getRelicIconSvg } from "../render/RelicIcons.js";
 import { ENEMY_DEFS } from "../entities/Scarab.js";
 import { bargainDiscount } from "../systems/RelicHooks.js";
+import { SHOP_GEAR_TYPES } from "../systems/Inventory.js";
 import relicsBatch1 from "../data/relics_batch1.json";
 import relicsBatch2 from "../data/relics_batch2.json";
 import { relicSheetLibrary } from "../render/RelicSheetLibrary.js";
@@ -45,12 +46,33 @@ function hazardStageKnown(h, unlockedLevel) {
 
 // ==================== Compendium Data ====================
 
-const ENCHANTER_TABS = [
-  { id: "empower", label: "Empower" },
-  { id: "slots", label: "Slots" },
-  { id: "socket", label: "Socket Relics" },
-  { id: "loadout", label: "Loadout" },
-];
+// Display names for the gear pieces relics bind to.
+const GEAR_LABELS = {
+  shotgun: "Shotgun",
+  pistol: "Pistol",
+  scepter: "Scepter",
+  pickaxe: "Pickaxe",
+  boots: "Boots",
+  vest: "Vest",
+  flare: "Flare",
+  grapple: "Grapple",
+  universal: "Universal",
+};
+
+// Which enchant/empowerment track (enchanting.json item id) belongs to each
+// gear card shown in the Loadout screen.
+const LOADOUT_TRACK_BY_GEAR = {
+  shotgun: "shotgun_bore",
+  shotgun_bore: "shotgun_bore",
+  pistol: "pistol",
+  scepter: "scepter",
+  speed_shoes: "speed_shoes",
+  jump_boots: "jump_boots",
+  pickaxe: "pickaxe",
+  reinforced_vest: "reinforced_vest",
+  flare: "flare",
+  grapple: "grapple",
+};
 
 const COMPENDIUM_TABS = [
   { id: "bestiary", label: "Beasts" },
@@ -406,11 +428,12 @@ export class Modals {
     this._marketTab = "sell";
     this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
     this._sellSubTab = "identified";
-    this._suppliesSubTab = "upgrades";
+    this._waresResizeHandler = null;
     this._compTab = "bestiary";
     this._compReturnTo = "title";
     this._invTab = "bag";
     this._invMode = "SURFACE";
+    this._loadoutExpanded = new Set();
     this._summaryData = null;
     this._lostData = null;
     this._menuContext = null;
@@ -735,16 +758,6 @@ export class Modals {
     this.setMarketTab(next);
   }
 
-  cycleEnchanterTab(delta) {
-    if (this.activeType !== "enchanter") return;
-    const idx = ENCHANTER_TABS.findIndex((t) => t.id === this._enchanterTab);
-    const next = ENCHANTER_TABS[(Math.max(0, idx) + delta + ENCHANTER_TABS.length) % ENCHANTER_TABS.length];
-    this._enchanterTab = next.id;
-    this._focusedEl = null;
-    this._focusIndex = 0;
-    this._renderEnchanter();
-  }
-
   refreshCurrentView() {
     if (!this.isOpen()) return;
     const savedKey = this._focusedKey;
@@ -761,6 +774,8 @@ export class Modals {
       this.openCompendium({ returnTo: this._compReturnTo });
     } else if (this.activeType === "relicLab") {
       this.openRelicLab({ returnTo: this._relicLabReturnTo });
+    } else if (this.activeType === "loadout") {
+      this.openLoadout({ returnTo: this._returnTo || "menu" });
     } else {
       return;
     }
@@ -784,6 +799,7 @@ export class Modals {
   close() {
     this._stopTitleSmoke();
     this._stopRelicLabPreview();
+    this._unbindWaresResize();
     this.activeType = null;
     this.locked = false;
     this._openedFromMenu = false;
@@ -1940,11 +1956,27 @@ export class Modals {
       )
       .join("");
 
+    const empower = (this.inventory.getEnchantItems?.() || [])
+      .map((it) => {
+        const slots = this.inventory.enchantData?.slots || {};
+        const slotBase = slots.baseCost ?? 250;
+        const slotMult = slots.costMult ?? 3;
+        return `
+          <div class="shop-card compact-card">
+            <div class="shop-title"><span>${it.name}</span> <span class="badge">max Lv ${it.maxBuys}</span></div>
+            <div class="muted" style="font-size:11px;line-height:1.4;">Empower: <b>${it.buffLabel}</b> per level (${it.baseCost}g × ${it.costMult}^Lv).</div>
+            <div class="muted" style="font-size:11px;line-height:1.4;">Extra slots: ${slotBase}g × ${slotMult}^slots — endless.</div>
+          </div>`;
+      })
+      .join("");
+
     return `
       <h4 class="compendium-section-title">Supplies — Expedition Outfitter</h4>
       <div class="console-grid-2">${consumables}</div>
       <h4 class="compendium-section-title">Core Upgrades — Expedition Outfitter</h4>
       <div class="console-grid-3">${upgrades}</div>
+      <h4 class="compendium-section-title">Empowerment &amp; Slots — Expedition Outfitter</h4>
+      <div class="console-grid-3">${empower}</div>
     `;
   }
 
@@ -2083,6 +2115,12 @@ export class Modals {
           focusKey: "menu-compendium",
         })}
         ${scrollBtnHtml({
+          id: "menu-loadout-btn",
+          img: "ui_btn_normal.webp",
+          label: "LOADOUT",
+          focusKey: "menu-loadout",
+        })}
+        ${scrollBtnHtml({
           id: "menu-options-btn",
           img: "ui_btn_normal.webp",
           label: "OPTIONS",
@@ -2146,6 +2184,9 @@ export class Modals {
     this.modalLayer.querySelector("#menu-compendium-btn")?.addEventListener("click", () => {
       this.openCompendium({ returnTo: "menu" });
     });
+    this.modalLayer.querySelector("#menu-loadout-btn")?.addEventListener("click", () => {
+      this.openLoadout({ returnTo: "menu" });
+    });
     this.modalLayer.querySelector("#menu-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "menu" });
     });
@@ -2183,15 +2224,13 @@ export class Modals {
     });
   }
 
-  // ==================== Enchanter's Workshop (Scrollbar-Free Scrolling) ====================
+  // ==================== Enchanter's Workshop — Socket Relics ====================
 
-  openEnchanter(initialTab = "empower") {
+  openEnchanter() {
     this._stopTitleSmoke();
     this._onFocusChanged = null;
     this.activeType = "enchanter";
     this.locked = false;
-    const tabs = ENCHANTER_TABS.map((t) => t.id);
-    this._enchanterTab = tabs.includes(initialTab) ? initialTab : "empower";
     const items = this.inventory.getEnchantItems();
     if (!items.some((it) => it.id === this._enchanterSocketItem)) {
       this._enchanterSocketItem = items[0]?.id || null;
@@ -2201,326 +2240,116 @@ export class Modals {
 
   _renderEnchanter() {
     const items = this.inventory.getEnchantItems();
-    const tabs = ENCHANTER_TABS;
-    if (!tabs.some((t) => t.id === this._enchanterTab)) this._enchanterTab = "empower";
-    const tabsHtml = `
-      <div class="market-tabs">
-        <span class="pad-hint">LB</span>
-        ${tabs
-          .map(
-            (t) =>
-              `<button class="tab-btn ${this._enchanterTab === t.id ? "active" : ""}" data-enchanter-tab="${t.id}" data-focus-key="enchanter-tab-${t.id}" type="button">${t.label}</button>`,
-          )
-          .join("")}
-        <span class="pad-hint">RB</span>
+    if (!items.some((it) => it.id === this._enchanterSocketItem)) {
+      this._enchanterSocketItem = items[0]?.id || null;
+    }
+    const selId = this._enchanterSocketItem;
+    const selDef = items.find((it) => it.id === selId) || null;
+
+    const itemBar = items
+      .map((it) => {
+        const used = this.inventory.getSocketedRelics(it.id).length;
+        const cap = this.inventory.getSlotCount(it.id);
+        const unlocked = this.inventory.canEmpower(it.id);
+        return `<button class="tab-btn btn-sm ${selId === it.id ? "active" : ""}" data-enchanter-item="${it.id}" ${unlocked ? "" : "disabled"} data-focus-key="enchanter-item-${it.id}" type="button">
+          ${it.name} (${used}/${cap})
+        </button>`;
+      })
+      .join("");
+
+    const sockets = selDef ? this.inventory.getSocketedRelics(selDef.id) : [];
+    const socketCards = !selDef
+      ? ""
+      : sockets.length === 0
+        ? `<div class="empty-state"><p class="muted">No enchantments socketed in ${selDef.name} yet.</p></div>`
+        : `<div class="console-grid-2">${sockets
+            .map((r, idx) => {
+              const rowCls =
+                r.rarity === "mythic"
+                  ? "mythic-row"
+                  : r.rarity === "royal"
+                    ? "royal-row"
+                    : r.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+              const curseTag = r.cursed
+                ? `<div class="badge-curse">☠ ${r.curseName} — inert while socketed</div>`
+                : "";
+              return `
+                <div class="vault-row compact-row ${rowCls}">
+                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
+                  <div class="vault-info">
+                    <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)}</span></div>
+                    <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || ""}</div>
+                    ${curseTag}
+                  </div>
+                  <div class="vault-actions">
+                    <button class="btn btn-sm" data-unsocket="${idx}" data-focus-key="enchanter-unsocket-${selDef.id}-${idx}" type="button">Unsocket</button>
+                  </div>
+                </div>`;
+            })
+            .join("")}</div>`;
+
+    const vault = this.inventory.revealedVault;
+    const fitting = selDef
+      ? vault.filter((r) => this.inventory.relicFitsItem(r, selDef))
+      : [];
+    const slotsUsed = sockets.length;
+    const slotsCap = selDef ? this.inventory.getSlotCount(selDef.id) : 0;
+    const fittingFull = selDef ? slotsUsed >= slotsCap : true;
+    const vaultHtml =
+      fitting.length === 0
+        ? `<div class="empty-state"><p class="muted">${
+            selDef
+              ? `No identified relics fit ${selDef.name}. Relics bind to a specific item — universal relics fit everything.`
+              : "Unlock an item to start socketing."
+          }</p></div>`
+        : `<div class="console-grid-2">${fitting
+            .map((r) => {
+              const rowCls =
+                r.rarity === "mythic"
+                  ? "mythic-row"
+                  : r.rarity === "royal"
+                    ? "royal-row"
+                    : r.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+              return `
+                <div class="vault-row compact-row ${rowCls}">
+                  ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
+                  <div class="vault-info">
+                    <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
+                    <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || r.setTag}</div>
+                  </div>
+                  <div class="vault-actions">
+                    <button class="btn btn-gold btn-sm" data-socket="${r.uid}" ${fittingFull ? "disabled" : ""} data-focus-key="enchanter-socket-${r.uid}" type="button">
+                      ${fittingFull ? "Full" : "Socket"}
+                    </button>
+                  </div>
+                </div>`;
+            })
+            .join("")}</div>`;
+
+    const body = `
+      <div class="sub-filter-bar">
+        <div class="modal-footer-row" style="align-items:center;flex-wrap:wrap;">${itemBar}</div>
         <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
       </div>
+      <h4 class="section-sub" style="margin:8px 0 4px;">Socketed in ${selDef ? selDef.name : "—"} <span class="badge">${slotsUsed}/${slotsCap} slots used</span></h4>
+      ${socketCards}
+      <h4 class="section-sub" style="margin:12px 0 4px;">Identified Relics That Fit</h4>
+      ${vaultHtml}
+      <div class="muted" style="font-size:11px;margin-top:8px;">Need more slots or stronger stats? Empower your gear and expand its enchantment slots at the Expedition Outfitter.</div>
     `;
-
-    let tabBody = "";
-
-    if (this._enchanterTab === "empower") {
-      const cards = items
-        .map((it) => {
-          const unlocked = this.inventory.canEmpower(it.id);
-          const maxed = this.inventory.isEmpowerMaxed(it.id);
-          const buys = this.inventory.getEmpowerBuys(it.id);
-          const cost = this.inventory.getEmpowerCost(it.id);
-          const canBuy = unlocked && !maxed && this.economy.canAfford(cost);
-          return `
-            <div class="shop-card compact-card ${maxed ? "shop-maxed" : ""}">
-              <div class="shop-title">${it.name} <span class="badge">Lv ${buys}/${it.maxBuys}</span></div>
-              <div class="muted" style="font-size:11.5px;flex:1;">${it.buffLabel} per purchase — current total: ${this._formatEmpowerTotal(it, buys)}</div>
-              ${
-                maxed
-                  ? `<div class="badge-gold">EMPOWERMENT MAXED</div>`
-                  : unlocked
-                    ? `<button class="btn btn-gold btn-sm" data-empower="${it.id}" ${canBuy ? "" : "disabled"} data-focus-key="enchanter-empower-${it.id}" type="button">
-                         Empower (${cost}g)
-                       </button>`
-                    : `<div class="muted" style="font-size:11px;">Requires Outfitter Tier 1: ${it.name}</div>`
-              }
-            </div>`;
-        })
-        .join("");
-      tabBody = `<div class="console-grid-3">${cards}</div>`;
-    } else if (this._enchanterTab === "slots") {
-      const cards = items
-        .map((it) => {
-          const unlocked = this.inventory.canEmpower(it.id);
-          const empowerMaxed = this.inventory.isEmpowerMaxed(it.id);
-          const slots = this.inventory.getSlotCount(it.id);
-          const maxSlots = this.inventory.getMaxSlots(it.id);
-          const slotMaxed = this.inventory.isSlotMaxed(it.id);
-          const cost = this.inventory.getSlotCost(it.id);
-          const canBuy = unlocked && empowerMaxed && !slotMaxed && this.economy.canAfford(cost);
-          const socketed = this.inventory.getSocketedRelics(it.id).length;
-          return `
-            <div class="shop-card compact-card ${slotMaxed ? "shop-maxed" : ""}">
-              <div class="shop-title">${it.name} <span class="badge">${socketed}/${slots} slots used</span></div>
-              <div class="muted" style="font-size:11.5px;flex:1;">Slot capacity ${slots}/${maxSlots} — extra slots let you socket more identified relics.</div>
-              ${
-                slotMaxed
-                  ? `<div class="badge-gold">MAX SLOTS</div>`
-                  : !unlocked
-                    ? `<div class="muted" style="font-size:11px;">Requires Outfitter Tier 1: ${it.name}</div>`
-                    : !empowerMaxed
-                      ? `<div class="muted" style="font-size:11px;">Max out this item's Empowerment first (Lv ${this.inventory.getEmpowerBuys(it.id)}/${it.maxBuys}).</div>`
-                      : `<button class="btn btn-gold btn-sm" data-enchant-slot="${it.id}" ${canBuy ? "" : "disabled"} data-focus-key="enchanter-slot-${it.id}" type="button">
-                           Buy Slot (${cost}g)
-                         </button>`
-              }
-            </div>`;
-        })
-        .join("");
-      tabBody = `<div class="console-grid-3">${cards}</div>`;
-    } else if (this._enchanterTab === "socket") {
-      // Socket tab: pick an item, see its sockets, then socket vault relics.
-      if (!items.some((it) => it.id === this._enchanterSocketItem)) {
-        this._enchanterSocketItem = items[0]?.id || null;
-      }
-      const selId = this._enchanterSocketItem;
-      const selDef = items.find((it) => it.id === selId) || null;
-
-      const itemBar = items
-        .map((it) => {
-          const used = this.inventory.getSocketedRelics(it.id).length;
-          const cap = this.inventory.getSlotCount(it.id);
-          const unlocked = this.inventory.canEmpower(it.id);
-          return `<button class="tab-btn btn-sm ${selId === it.id ? "active" : ""}" data-enchanter-item="${it.id}" ${unlocked ? "" : "disabled"} data-focus-key="enchanter-item-${it.id}" type="button">
-            ${it.name} (${used}/${cap})
-          </button>`;
-        })
-        .join("");
-
-      const sockets = selDef ? this.inventory.getSocketedRelics(selDef.id) : [];
-      const socketCards = !selDef
-        ? ""
-        : sockets.length === 0
-          ? `<div class="empty-state"><p class="muted">No enchantments socketed in ${selDef.name} yet.</p></div>`
-          : `<div class="console-grid-2">${sockets
-              .map((r, idx) => {
-                const rowCls =
-                  r.rarity === "mythic"
-                    ? "mythic-row"
-                    : r.rarity === "royal"
-                      ? "royal-row"
-                      : r.rarity === "gilded"
-                        ? "gilded-row"
-                        : "";
-                const curseTag = r.cursed
-                  ? `<div class="badge-curse">☠ ${r.curseName} — inert while socketed</div>`
-                  : "";
-                return `
-                  <div class="vault-row compact-row ${rowCls}">
-                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                    <div class="vault-info">
-                      <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)}</span></div>
-                      <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || ""}</div>
-                      ${curseTag}
-                    </div>
-                    <div class="vault-actions">
-                      <button class="btn btn-sm" data-unsocket="${idx}" data-focus-key="enchanter-unsocket-${selDef.id}-${idx}" type="button">Unsocket</button>
-                    </div>
-                  </div>`;
-              })
-              .join("")}</div>`;
-
-      const vault = this.inventory.revealedVault;
-      const fitting = selDef
-        ? vault.filter((r) => this.inventory.relicFitsItem(r, selDef))
-        : [];
-      const fittingFull = selDef
-        ? sockets.length >= this.inventory.getSlotCount(selDef.id)
-        : true;
-      const vaultHtml =
-        fitting.length === 0
-          ? `<div class="empty-state"><p class="muted">${
-              selDef
-                ? `No identified relics fit ${selDef.name}. Relics bind to a specific item — universal relics fit everything.`
-                : "Unlock an item to start socketing."
-            }</p></div>`
-          : `<div class="console-grid-2">${fitting
-              .map((r) => {
-                const rowCls =
-                  r.rarity === "mythic"
-                    ? "mythic-row"
-                    : r.rarity === "royal"
-                      ? "royal-row"
-                      : r.rarity === "gilded"
-                        ? "gilded-row"
-                        : "";
-                return `
-                  <div class="vault-row compact-row ${rowCls}">
-                    ${getRelicIconSvg(r.defId, { state: "revealed", size: 32 })}
-                    <div class="vault-info">
-                      <div><b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span></div>
-                      <div class="${r.boostLabel ? "reveal-boost" : "muted"}" style="font-size:11px;">${r.boostLabel || r.setTag}</div>
-                    </div>
-                    <div class="vault-actions">
-                      <button class="btn btn-gold btn-sm" data-socket="${r.uid}" ${fittingFull ? "disabled" : ""} data-focus-key="enchanter-socket-${r.uid}" type="button">
-                        ${fittingFull ? "Full" : "Socket"}
-                      </button>
-                    </div>
-                  </div>`;
-              })
-              .join("")}</div>`;
-
-      tabBody = `
-        <div class="sub-filter-bar">
-          <div class="modal-footer-row" style="align-items:center;flex-wrap:wrap;">${itemBar}</div>
-        </div>
-        <h4 class="section-sub" style="margin:8px 0 4px;">Socketed in ${selDef ? selDef.name : "—"}</h4>
-        ${socketCards}
-        <h4 class="section-sub" style="margin:12px 0 4px;">Identified Relics That Fit</h4>
-        ${vaultHtml}
-      `;
-    } else {
-      // Loadout tab: read-only overview of what the retired Inventory modal
-      // used to show — stat strip, main weapon, core upgrades, supplies.
-      const inv = this.inventory;
-      const loadoutStats = this.playerStats.compute({
-        ownedUpgrades: inv.ownedUpgrades,
-        enchantments: inv.getSocketedRelics(),
-        empowers: inv.enchantEmpowers,
-        inTomb: false,
-      });
-      const movePct = Math.round(loadoutStats.moveSpeedPct * 100);
-      const weaponBaseNames = { shotgun: "Shotgun", pistol: "Pistol", scepter: "Scepter" };
-      const weaponById = new Map(
-        inv.gearData.upgrades.filter((u) => u.weapon).map((u) => [u.id, u]),
-      );
-      const weaponCards = ["shotgun", "pistol", "scepter"]
-        .map((weaponId) => {
-          const owned = inv.hasWeapon(weaponId);
-          const def = weaponById.get(weaponId);
-          const tNum = inv.ownedUpgrades[weaponId] || 0;
-          const tier = def ? def.tiers.find((t) => t.tier === tNum) : null;
-          const displayName = owned && tier ? tier.name : weaponBaseNames[weaponId] || weaponId;
-          const selected = inv.selectedWeapon === weaponId;
-          const foot = selected
-            ? "MAIN WEAPON"
-            : owned
-              ? `Owned • Tier ${tNum}/${def ? def.tiers.length : 2}`
-              : "Unlock at the Outfitter";
-          const desc = tier
-            ? tier.description
-            : owned
-              ? "Your trusty default sidearm."
-              : "Buy at the Expedition Outfitter to unlock.";
-          return `
-            <div class="inv-gear-btn ${selected ? "is-equipped" : ""} ${owned ? "" : "is-locked"}" aria-disabled="true">
-              <div class="inv-gear-top">
-                <span class="inv-gear-slot">🔫 Weapon</span>
-                <span class="inv-gear-badge">${selected ? "MAIN" : owned ? "T" + tNum : "LOCKED"}</span>
-              </div>
-              <div class="inv-gear-name">${displayName}</div>
-              <div class="inv-gear-desc">${desc}</div>
-              <div class="inv-gear-foot">${foot}</div>
-            </div>`;
-        })
-        .join("");
-      const coreCards = inv.gearData.upgrades
-        .filter((u) => !u.weapon)
-        .map((u) => {
-          const tNum = inv.ownedUpgrades[u.id] || 0;
-          const tier = u.tiers.find((t) => t.tier === tNum) || null;
-          return `
-            <div class="inv-gear-btn ${tier ? "is-equipped" : "is-locked"}" aria-disabled="true">
-              <div class="inv-gear-top">
-                <span class="inv-gear-slot">⚙ ${u.name}</span>
-                <span class="inv-gear-badge">${tier ? "T" + tNum : "LOCKED"}</span>
-              </div>
-              <div class="inv-gear-name">${tier ? tier.name : "—"}</div>
-              <div class="inv-gear-desc">${tier ? tier.description : "Unlock at the Expedition Outfitter."}</div>
-            </div>`;
-        })
-        .join("");
-      const supplyCards = Object.values(inv.gearData.consumables)
-        .map((c) => {
-          const owned = inv.consumables[c.id] || 0;
-          const icon = c.id === "flare" ? "🔥" : "⚓";
-          return `
-            <div class="inv-gear-btn" aria-disabled="true">
-              <div class="inv-gear-top">
-                <span class="inv-gear-slot">${icon} ${c.name}</span>
-                <span class="inv-gear-badge">${owned}/${c.max}</span>
-              </div>
-              <div class="inv-gear-desc">${c.description}</div>
-            </div>`;
-        })
-        .join("");
-      tabBody = `
-        <div class="inv-stat-strip">
-          <span>❤ <b>${loadoutStats.maxHp}</b> HP</span>
-          <span>⛏ <b>${loadoutStats.pickaxeDamage}</b> DMG</span>
-          <span>🔫 <b>${Math.round(loadoutStats.shotgunDamageMult * 100)}%</b></span>
-          <span>💥 <b>${loadoutStats.maxShells}</b> CLIP</span>
-          <span>⚡ <b>${movePct >= 0 ? "+" : ""}${movePct}%</b> SPD</span>
-          <span>🔥 <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
-          <span>⚓ <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
-        </div>
-        <h4 class="section-sub" style="margin:10px 0 5px;">Weapons</h4>
-        <div class="inv-gear-grid-simple">${weaponCards}</div>
-        <h4 class="section-sub" style="margin:10px 0 5px;">Core Items</h4>
-        <div class="inv-gear-grid-simple">${coreCards}</div>
-        <h4 class="section-sub" style="margin:10px 0 5px;">Supplies</h4>
-        <div class="inv-gear-grid-simple">${supplyCards}</div>
-        <div class="muted" style="font-size:11px;margin-top:8px;">Read-only overview. Swap weapons with a quick D-Pad ← / → tap in town. Buy upgrades and supplies at the Outfitter.</div>
-      `;
-    }
 
     this._showFrame(
       "Enchanter's Workshop",
-      "Empower your core gear with repeatable stat boosts, buy extra enchantment slots once Empowerment is maxed, socket identified relics as enchantments, or check the Loadout tab for a read-only stats &amp; gear overview.",
-      `${tabsHtml}${tabBody}`,
+      "Bind identified relics into your gear's enchantment slots. Empowerments, extra slots and upgrades are sold at the Expedition Outfitter.",
+      body,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
-    this.modalLayer.querySelectorAll("[data-enchanter-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._enchanterTab = btn.getAttribute("data-enchanter-tab");
-        this._focusedEl = null;
-        this._focusIndex = 0;
-        this._renderEnchanter();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-empower]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-empower");
-        const res = this.inventory.buyEmpower(id, this.economy);
-        if (res.ok) {
-          this.sound.revealGilded();
-          this.hud.toast(
-            `${res.def.name} empowered to Lv ${res.count} (${res.cost}g)!`,
-            "good",
-          );
-          this._renderEnchanter();
-          this.onStateChange?.();
-        } else {
-          this.sound.error();
-        }
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-enchant-slot]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-enchant-slot");
-        const res = this.inventory.buyEnchantSlot(id, this.economy);
-        if (res.ok) {
-          this.sound.coin();
-          const def = this.inventory.getEnchantItemDef(id);
-          this.hud.toast(
-            `${def.name} expanded to ${res.count} enchantment slots (${res.cost}g)!`,
-            "good",
-          );
-          this._renderEnchanter();
-          this.onStateChange?.();
-        } else {
-          this.sound.error();
-        }
-      });
-    });
     this.modalLayer.querySelectorAll("[data-enchanter-item]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._enchanterSocketItem = btn.getAttribute("data-enchanter-item");
@@ -2541,7 +2370,7 @@ export class Modals {
         } else {
           this.sound.error();
           if (res.reason === "full") {
-            this.hud.toast("All slots full — buy another slot first.", "warn");
+            this.hud.toast("All slots full — buy another slot at the Outfitter first.", "warn");
           }
         }
       });
@@ -2555,6 +2384,224 @@ export class Modals {
           this._renderEnchanter();
           this.onStateChange?.();
         }
+      });
+    });
+  }
+
+  // ==================== Loadout (Pause-Menu Player Inventory & Stats) ====================
+
+  openLoadout({ returnTo = "menu" } = {}) {
+    this._stopTitleSmoke();
+    this._onFocusChanged = null;
+    this.activeType = "loadout";
+    this.locked = false;
+    this._returnTo = returnTo;
+    this._openedFromMenu = returnTo === "menu";
+    this._renderLoadout();
+  }
+
+  // X (gamepad X / keyboard X) on the highlighted card toggles its expanded
+  // details — enchantment slots + socketed relics + empowerment track.
+  toggleLoadoutExpanded(key) {
+    if (!key) return;
+    if (this._loadoutExpanded.has(key)) this._loadoutExpanded.delete(key);
+    else this._loadoutExpanded.add(key);
+    // Keep the gold focus cursor on the card that was toggled.
+    this._focusedKey = `loadout-${key}`;
+    this._focusedEl = null;
+    this._renderLoadout();
+  }
+
+  toggleFocusedLoadoutDetails() {
+    if (this.activeType !== "loadout") return false;
+    const els = this._getFocusableElements();
+    const cur = this._getCurrentFocusedElement(els);
+    const key = cur?.getAttribute?.("data-loadout-key");
+    if (!key) return false;
+    this.sound?.uiConfirm?.();
+    this.toggleLoadoutExpanded(key);
+    return true;
+  }
+
+  _loadoutDetailsHtml(trackId, { locked = false } = {}) {
+    const inv = this.inventory;
+    const def = trackId ? inv.getEnchantItemDef(trackId) : null;
+    if (!def) return "";
+    const socketed = inv.getSocketedRelics(def.id);
+    const cap = inv.getSlotCount(def.id);
+    const buys = inv.getEmpowerBuys(def.id);
+    const maxBuys = def.maxBuys ?? Infinity;
+    const socketLines =
+      socketed.length > 0
+        ? socketed
+            .map(
+              (r) =>
+                `<div class="loadout-socket-line">✦ ${r.name} <span class="muted">— ${r.boostLabel || r.setTag || ""}</span></div>`,
+            )
+            .join("")
+        : `<div class="muted">No relics socketed yet.</div>`;
+    const unlockNote = locked
+      ? `<div class="loadout-unlock-note">Buy Tier 1 at the Expedition Outfitter to empower &amp; socket this item.</div>`
+      : "";
+    return `
+      <div class="inv-gear-details">
+        <div class="loadout-detail-row"><b>Enchantment slots:</b> ${socketed.length}/${cap} used</div>
+        ${socketLines}
+        <div class="loadout-detail-row"><b>Empowerment:</b> Lv ${buys}/${maxBuys} — ${def.buffLabel} per level, current total ${this._formatEmpowerTotal(def, buys)}</div>
+        ${unlockNote}
+      </div>`;
+  }
+
+  _loadoutCardHtml({ key, trackId = null, slotLabel, badge, name, desc, foot = "", isEquipped = false, isLocked = false }) {
+    const expanded = Boolean(trackId) && this._loadoutExpanded.has(key);
+    const locked = trackId ? !this.inventory.canEmpower(trackId) : false;
+    const expandable = Boolean(trackId);
+    const hint = expandable
+      ? `<div class="loadout-expand-hint">${expanded ? "▾ X — Hide details" : "▸ X — Details"}</div>`
+      : "";
+    const details = expanded ? this._loadoutDetailsHtml(trackId, { locked }) : "";
+    const keyAttrs = expandable
+      ? `data-focusable="true" data-loadout-key="${escapeAttr(key)}" data-focus-key="loadout-${escapeAttr(key)}" role="button" tabindex="-1" aria-expanded="${expanded ? "true" : "false"}"`
+      : `aria-disabled="true"`;
+    return `
+      <div class="inv-gear-btn loadout-card ${isEquipped ? "is-equipped" : ""} ${isLocked ? "is-locked" : ""} ${expanded ? "is-expanded" : ""}" ${keyAttrs}>
+        <div class="inv-gear-top">
+          <span class="inv-gear-slot">${slotLabel}</span>
+          <span class="inv-gear-badge">${badge}</span>
+        </div>
+        ${name ? `<div class="inv-gear-name">${name}</div>` : ""}
+        ${desc ? `<div class="inv-gear-desc">${desc}</div>` : ""}
+        ${foot ? `<div class="inv-gear-foot">${foot}</div>` : ""}
+        ${hint}
+        ${details}
+      </div>`;
+  }
+
+  _renderLoadout() {
+    const inv = this.inventory;
+    const loadoutStats = this.playerStats.compute({
+      ownedUpgrades: inv.ownedUpgrades,
+      enchantments: inv.getSocketedRelics(),
+      empowers: inv.enchantEmpowers,
+      inTomb: false,
+    });
+    const movePct = Math.round(loadoutStats.moveSpeedPct * 100);
+    const weaponBaseNames = { shotgun: "Shotgun", pistol: "Pistol", scepter: "Scepter" };
+    const weaponById = new Map(
+      inv.gearData.upgrades.filter((u) => u.weapon).map((u) => [u.id, u]),
+    );
+    const weaponCards = ["shotgun", "pistol", "scepter"]
+      .map((weaponId) => {
+        const owned = inv.hasWeapon(weaponId);
+        const def = weaponById.get(weaponId);
+        const tNum = inv.ownedUpgrades[weaponId] || 0;
+        const tier = def ? def.tiers.find((t) => t.tier === tNum) : null;
+        const displayName = owned && tier ? tier.name : weaponBaseNames[weaponId] || weaponId;
+        const selected = inv.selectedWeapon === weaponId;
+        const foot = selected
+          ? "MAIN WEAPON"
+          : owned
+            ? `Owned • Tier ${tNum}/${def ? def.tiers.length : 2}`
+            : "Unlock at the Outfitter";
+        const desc = tier
+          ? tier.description
+          : owned
+            ? "Your trusty default sidearm."
+            : "Buy at the Expedition Outfitter to unlock.";
+        return this._loadoutCardHtml({
+          key: `weapon-${weaponId}`,
+          trackId: LOADOUT_TRACK_BY_GEAR[weaponId] || null,
+          slotLabel: "🔫 Weapon",
+          badge: selected ? "MAIN" : owned ? "T" + tNum : "LOCKED",
+          name: displayName,
+          desc,
+          foot,
+          isEquipped: selected,
+          isLocked: !owned,
+        });
+      })
+      .join("");
+    const coreCards = inv.gearData.upgrades
+      .filter((u) => !u.weapon)
+      .map((u) => {
+        const tNum = inv.ownedUpgrades[u.id] || 0;
+        const tier = u.tiers.find((t) => t.tier === tNum) || null;
+        return this._loadoutCardHtml({
+          key: `core-${u.id}`,
+          trackId: LOADOUT_TRACK_BY_GEAR[u.id] || null,
+          slotLabel: `⚙ ${u.name}`,
+          badge: tier ? "T" + tNum : "LOCKED",
+          name: tier ? tier.name : "—",
+          desc: tier ? tier.description : "Unlock at the Expedition Outfitter.",
+          isEquipped: Boolean(tier),
+          isLocked: !tier,
+        });
+      })
+      .join("");
+    const supplyCards = Object.values(inv.gearData.consumables)
+      .map((c) => {
+        const owned = inv.consumables[c.id] || 0;
+        const icon = c.id === "flare" ? "🔥" : "⚓";
+        return this._loadoutCardHtml({
+          key: `supply-${c.id}`,
+          trackId: LOADOUT_TRACK_BY_GEAR[c.id] || null,
+          slotLabel: `${icon} ${c.name}`,
+          badge: `${owned}/${c.max}`,
+          name: "",
+          desc: c.description,
+          isEquipped: owned > 0,
+        });
+      })
+      .join("");
+
+    const body = `
+      <div class="inv-stat-strip">
+        <span>❤ <b>${loadoutStats.maxHp}</b> HP</span>
+        <span>⛏ <b>${loadoutStats.pickaxeDamage}</b> DMG</span>
+        <span>🔫 <b>${Math.round(loadoutStats.shotgunDamageMult * 100)}%</b></span>
+        <span>💥 <b>${loadoutStats.maxShells}</b> CLIP</span>
+        <span>⚡ <b>${movePct >= 0 ? "+" : ""}${movePct}%</b> SPD</span>
+        <span>🔥 <b>${inv.consumables.flare}/${inv.gearData.consumables.flare.max}</b></span>
+        <span>⚓ <b>${inv.consumables.grapple}/${inv.gearData.consumables.grapple.max}</b></span>
+      </div>
+      <h4 class="section-sub" style="margin:10px 0 5px;">Weapons</h4>
+      <div class="inv-gear-grid-simple">${weaponCards}</div>
+      <h4 class="section-sub" style="margin:10px 0 5px;">Core Items</h4>
+      <div class="inv-gear-grid-simple">${coreCards}</div>
+      <h4 class="section-sub" style="margin:10px 0 5px;">Supplies</h4>
+      <div class="inv-gear-grid-simple">${supplyCards}</div>
+      <div class="muted" style="font-size:11px;margin-top:8px;">Highlight any card and press <b>X</b> (keyboard <b>X</b>) to expand its enchantment slots, socketed relics and empowerment details. Swap weapons with a quick D-Pad ← / → tap in town. Buy upgrades, empowerments, extra slots and supplies at the Outfitter.</div>
+    `;
+
+    const backFromTitle = this._returnTo === "title";
+    this._showFrame(
+      "LOADOUT",
+      "Your gear, stats &amp; supplies — press X on a highlighted card to expand its enchantment details.",
+      body,
+      `${iconBtnHtml({
+        id: "loadout-back-btn",
+        img: "ui_medallion_close.webp",
+        glyph: "←",
+        extraClass: "icon-btn-back",
+        title: "Back",
+        focusKey: "loadout-back",
+      })}<button class="btn" id="modal-close-btn" type="button">Close [Esc / B]</button>`,
+      { keepTitleBackdrop: backFromTitle },
+    );
+
+    this.modalLayer.querySelector("#loadout-back-btn")?.addEventListener("click", () => {
+      if (backFromTitle) {
+        this.openTitleScreen({ hasActiveSession: this._titleHasSession });
+      } else {
+        this.onOpenMainMenu?.();
+      }
+    });
+    this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
+    this.modalLayer.querySelectorAll("[data-loadout-key]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const key = card.getAttribute("data-loadout-key");
+        this.sound?.uiConfirm?.();
+        this.toggleLoadoutExpanded(key);
       });
     });
   }
@@ -2595,6 +2642,7 @@ export class Modals {
   }
 
   _renderMarket() {
+    this._unbindWaresResize();
     const stats = this.playerStats.compute({
       ownedUpgrades: this.inventory.ownedUpgrades,
       enchantments: this.inventory.getSocketedRelics(),
@@ -2616,21 +2664,24 @@ export class Modals {
     const tabDefs = [
       { id: "sell", label: `Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})` },
       { id: "relics", label: `Buy Relics (${this.inventory.shopStock.length})` },
-      { id: "supplies", label: `Supplies &amp; Upgrades` },
+      { id: "supplies", label: `Wares &amp; Upgrades` },
     ].filter((t) => allowedTabs.includes(t.id));
-    const tabsHtml = `
+    const tabsHtml =
+      tabDefs.length > 1
+        ? `
       <div class="market-tabs">
-        ${tabDefs.length > 1 ? `<span class="pad-hint">LB</span>` : ""}
+        <span class="pad-hint">LB</span>
         ${tabDefs
           .map(
             (t) =>
               `<button class="tab-btn ${this._marketTab === t.id ? "active" : ""}" data-tab="${t.id}" data-focus-key="market-tab-${t.id}" type="button">${t.label}</button>`,
           )
           .join("")}
-        ${tabDefs.length > 1 ? `<span class="pad-hint">RB</span>` : ""}
+        <span class="pad-hint">RB</span>
         <div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div>
       </div>
-    `;
+    `
+        : `<div class="market-topline"><div class="market-gold-badge">Gold: <b>${this.economy.gold}g</b></div></div>`;
 
     let tabBody = "";
     const calcSellPrice = (r) => {
@@ -2804,12 +2855,14 @@ export class Modals {
 
       tabBody = `${subBar}${gridHtml}`;
     } else if (this._marketTab === "relics") {
-      // Limited stock: the dealer hauls in a random shelf after every dive —
-      // one slot per rarity tier, each filled by its own luck roll.
+      // One relic per gear piece: the dealer always shelves a Shotgun relic,
+      // a Pistol relic, a Boots relic, etc. Each slot rolls its rarity (Common
+      // always, Gilded/Royal/Mythic by luck) and is restocked after every dive.
       const stockDefs = this.inventory.shopStock;
-      const rarityOrder = { common: 0, gilded: 1, royal: 2, mythic: 3 };
+      const gearOrder = SHOP_GEAR_TYPES;
       const sortedStock = [...stockDefs].sort(
-        (a, b) => (rarityOrder[a.rarity] ?? 9) - (rarityOrder[b.rarity] ?? 9),
+        (a, b) =>
+          gearOrder.indexOf(a.boundItem || "universal") - gearOrder.indexOf(b.boundItem || "universal"),
       );
       if (!sortedStock.length) {
         tabBody = `
@@ -2837,11 +2890,12 @@ export class Modals {
               ? `<div class="badge-curse">☠ ${def.curseName}</div>`
               : "";
             const blurb = def.boostLabel || def.curseDescription || def.setTag || "";
+            const gearLabel = GEAR_LABELS[def.boundItem || "universal"] || def.boundItem || "Universal";
             return `
               <div class="vault-row compact-row ${rowCls}">
                 ${getRelicIconSvg(def.id, { state: "revealed", size: 32 })}
                 <div class="vault-info">
-                  <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • Lv ${def.level}</span></div>
+                  <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • ${gearLabel}</span></div>
                   <div class="${def.builtInCurse ? "warn-keep" : "muted"}" style="font-size:11px;">${blurb}</div>
                   ${curseTag}
                 </div>
@@ -2852,82 +2906,123 @@ export class Modals {
         tabBody = `
           <div class="sub-filter-bar">
             <div class="modal-footer-row">
-              <div class="muted" style="font-size:12px;">Today's haul — ${sortedStock.length} piece${sortedStock.length === 1 ? "" : "s"} on the shelf. Sold pieces don't come back until next dive.</div>
+              <div class="muted" style="font-size:12px;">Today's haul — one relic per gear piece (${sortedStock.length} on the shelf). Sold pieces don't come back until next dive.</div>
             </div>
           </div>
           <div class="console-grid-2">${relicRows}</div>`;
       }
     } else {
-      const subBar = `
-        <div class="sub-filter-bar">
-          <div class="modal-footer-row">
-            <button class="tab-btn btn-sm ${this._suppliesSubTab === "upgrades" ? "active" : ""}" data-supplies-subtab="upgrades" type="button">
-              Core Upgrades (${this.inventory.gearData.upgrades.length})
-            </button>
-            <button class="tab-btn btn-sm ${this._suppliesSubTab === "supplies" ? "active" : ""}" data-supplies-subtab="supplies" type="button">
-              Supplies (Flares &amp; Grapples)
-            </button>
-          </div>
-        </div>
-      `;
+      // Outfitter — every ware on one screen, no sub-tabs. The wares grid is
+      // sized by _fitWaresScale() right after render so the whole stock fits
+      // without scrolling at any modal size.
+      const inv = this.inventory;
+      const consHtml = Object.values(inv.gearData.consumables)
+        .map((c) => {
+          const owned = inv.consumables[c.id] || 0;
+          const full = owned >= c.max;
+          const canBuy = !full && this.economy.canAfford(c.cost);
+          return `
+            <div class="wares-card shop-card">
+              <div class="wares-card-head">
+                <span class="shop-title">${c.name}</span>
+                <span class="badge">${owned}/${c.max}</span>
+              </div>
+              <div class="wares-desc">${c.description}</div>
+              <button class="btn btn-gold btn-sm wares-btn" data-buy-cons="${c.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-cons-${c.id}" type="button">
+                ${full ? "FULL" : `Buy 1 (${c.cost}g)`}
+              </button>
+            </div>`;
+        })
+        .join("");
 
-      if (this._suppliesSubTab === "supplies") {
-        const consumables = this.inventory.gearData.consumables;
-        const consHtml = Object.values(consumables)
-          .map((c) => {
-            const owned = this.inventory.consumables[c.id] || 0;
-            const full = owned >= c.max;
-            const canBuy = !full && this.economy.canAfford(c.cost);
-            return `
-              <div class="shop-card compact-card">
-                <div class="shop-title">${c.name} <span class="badge">${owned}/${c.max}</span></div>
-                <div class="muted" style="font-size:11.5px;flex:1;">${c.description}</div>
-                <button class="btn btn-gold btn-sm" data-buy-cons="${c.id}" ${canBuy ? "" : "disabled"} type="button">
-                  ${full ? "FULL" : `Buy 1 (${c.cost}g)`}
-                </button>
+      const upgHtml = inv.gearData.upgrades
+        .map((u) => {
+          const curTierNum = inv.ownedUpgrades[u.id] || 0;
+          const curTier = u.tiers.find((t) => t.tier === curTierNum);
+          const nextTier = inv.getNextUpgradeTier(u.id);
+          const canBuy = nextTier && this.economy.canAfford(nextTier.cost);
+          return `
+            <div class="wares-card shop-card ${nextTier ? "" : "shop-maxed"}">
+              <div class="wares-card-head">
+                <span class="shop-title">${u.name}</span>
+                <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span>
               </div>
-            `;
-          })
-          .join("");
-        tabBody = `${subBar}<div class="console-grid-2">${consHtml}</div>`;
-      } else {
-        const upgHtml = this.inventory.gearData.upgrades
-          .map((u) => {
-            const curTierNum = this.inventory.ownedUpgrades[u.id] || 0;
-            const curTier = u.tiers.find((t) => t.tier === curTierNum);
-            const nextTier = this.inventory.getNextUpgradeTier(u.id);
-            const canBuy = nextTier && this.economy.canAfford(nextTier.cost);
-            return `
-              <div class="shop-card compact-card ${nextTier ? "" : "shop-maxed"}">
-                <div class="shop-title">${u.name} <span class="badge">Tier ${curTierNum}/${u.tiers.length}</span></div>
-                <div class="muted" style="font-size:11px;">${curTier ? `Equipped: ${curTier.name}` : "Not yet equipped"}</div>
-                ${
-                  nextTier
-                    ? `<div class="next-tier" style="font-size:11px;">Next: <b>${nextTier.name}</b> — ${nextTier.description}</div>
-                       <button class="btn btn-gold btn-sm" data-buy-upg="${u.id}" ${canBuy ? "" : "disabled"} type="button">
-                         Buy (${nextTier.cost}g)
-                       </button>`
-                    : `<div class="badge-gold">MAX TIER</div>`
-                }
+              ${
+                nextTier
+                  ? `<div class="next-tier wares-next">Next: <b>${nextTier.name}</b> — ${nextTier.description}</div>
+                     <button class="btn btn-gold btn-sm wares-btn" data-buy-upg="${u.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-upg-${u.id}" type="button">
+                       Buy (${nextTier.cost}g)
+                     </button>`
+                  : `<div class="wares-desc">Equipped: ${curTier ? curTier.name : "—"}</div>
+                     <div class="badge-gold wares-btn">MAX TIER</div>`
+              }
+            </div>`;
+        })
+        .join("");
+
+      const empowerHtml = inv.getEnchantItems()
+        .map((it) => {
+          const unlocked = inv.canEmpower(it.id);
+          const maxed = inv.isEmpowerMaxed(it.id);
+          const buys = inv.getEmpowerBuys(it.id);
+          const cost = inv.getEmpowerCost(it.id);
+          const canBuy = unlocked && !maxed && this.economy.canAfford(cost);
+          const slots = inv.getSlotCount(it.id);
+          const slotMaxed = inv.isSlotMaxed(it.id);
+          const slotCost = inv.getSlotCost(it.id);
+          const canBuySlot = unlocked && maxed && !slotMaxed && this.economy.canAfford(slotCost);
+          const empowerControl = maxed
+            ? `<div class="badge-gold wares-btn">EMPOWERMENT MAXED</div>`
+            : unlocked
+              ? `<button class="btn btn-gold btn-sm wares-btn" data-empower="${it.id}" ${canBuy ? "" : "disabled"} data-focus-key="outfitter-empower-${it.id}" type="button">
+                   Empower (${cost}g)
+                 </button>`
+              : `<div class="wares-locked">Needs Outfitter Tier 1 (${it.name})</div>`;
+          // Extra slots are the final upgrade for each piece and an endless
+          // gold sink — they open once Empowerment is maxed and never cap.
+          const slotControl = !unlocked
+            ? ""
+            : slotMaxed
+              ? `<div class="badge-gold wares-btn">MAX SLOTS</div>`
+              : maxed
+                ? `<button class="btn btn-sm wares-btn" data-enchant-slot="${it.id}" ${canBuySlot ? "" : "disabled"} data-focus-key="outfitter-slot-${it.id}" type="button">
+                     Expand Slot ${slots}→${slots + 1} (${slotCost}g)
+                   </button>`
+                : `<div class="wares-locked">Slots unlock at Empowerment Lv ${it.maxBuys}</div>`;
+          return `
+            <div class="wares-card shop-card ${maxed && slotMaxed ? "shop-maxed" : ""}">
+              <div class="wares-card-head">
+                <span class="shop-title">${it.name}</span>
+                <span class="badge">Lv ${buys}/${it.maxBuys}</span>
               </div>
-            `;
-          })
-          .join("");
-        tabBody = `${subBar}<div class="console-grid-3">${upgHtml}</div>`;
-      }
+              <div class="wares-desc">Per purchase: ${it.buffLabel} — total ${this._formatEmpowerTotal(it, buys)}</div>
+              <div class="wares-slot-line">Slots: <b>${slots}</b>${slotMaxed ? "" : ` • next ${slotCost}g`}</div>
+              <div class="wares-actions">${empowerControl}${slotControl}</div>
+            </div>`;
+        })
+        .join("");
+
+      tabBody = `
+        <div class="wares-root">
+          <h4 class="wares-section-title">Supplies &amp; Core Upgrades</h4>
+          <div class="wares-grid">${consHtml}${upgHtml}</div>
+          <h4 class="wares-section-title">Empower &amp; Slots <span class="wares-section-note">— Empowerment caps out; extra slots then climb forever as the endgame gold sink</span></h4>
+          <div class="wares-grid">${empowerHtml}</div>
+        </div>`;
     }
 
     const frameTitle = isBuyer ? "Antiquities Buyer" : "Expedition Outfitter";
     const frameSubtitle = isBuyer
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
-        : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse whatever the dealer dragged in from the dig sites."
-      : "Cairo Town Market — Restock Flares & Grapple charges, and buy Core Upgrades for your expedition.";
+        : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse one relic per gear piece from the dealer's shelf."
+      : "Supplies, Core Upgrades, Empowerment &amp; extra slots — all on one shelf.";
     this._showFrame(
       frameTitle,
       frameSubtitle,
       `${tabsHtml}${tabBody}`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
+      { cardClass: isBuyer ? "" : "outfitter-card" },
     );
 
     this.modalLayer.querySelector("#modal-close-btn")?.addEventListener("click", () => this.close());
@@ -2939,14 +3034,6 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-sell-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._sellSubTab = btn.getAttribute("data-sell-subtab");
-        this._focusedEl = null;
-        this._focusIndex = 0;
-        this._renderMarket();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-supplies-subtab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._suppliesSubTab = btn.getAttribute("data-supplies-subtab");
         this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
@@ -3066,6 +3153,85 @@ export class Modals {
         }
       });
     });
+    this.modalLayer.querySelectorAll("[data-empower]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-empower");
+        const res = this.inventory.buyEmpower(id, this.economy);
+        if (res.ok) {
+          this.sound.revealGilded();
+          this.hud.toast(
+            `${res.def.name} empowered to Lv ${res.count} (${res.cost}g)!`,
+            "good",
+          );
+          this._renderMarket();
+          this.onStateChange?.();
+        } else {
+          this.sound.error();
+        }
+      });
+    });
+    this.modalLayer.querySelectorAll("[data-enchant-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-enchant-slot");
+        const res = this.inventory.buyEnchantSlot(id, this.economy);
+        if (res.ok) {
+          this.sound.coin();
+          const def = this.inventory.getEnchantItemDef(id);
+          this.hud.toast(
+            `${def.name} expanded to ${res.count} enchantment slots (${res.cost}g)!`,
+            "good",
+          );
+          this._renderMarket();
+          this.onStateChange?.();
+        } else {
+          this.sound.error();
+        }
+      });
+    });
+
+    // Outfitter only: auto-scale the wares grid so every item fits on screen
+    // without scrolling, and re-fit when the window is resized.
+    if (!isBuyer) {
+      this._fitWaresScale();
+      this._waresResizeHandler = () => this._fitWaresScale();
+      window.addEventListener("resize", this._waresResizeHandler);
+    }
+  }
+
+  _unbindWaresResize() {
+    if (this._waresResizeHandler) {
+      window.removeEventListener("resize", this._waresResizeHandler);
+      this._waresResizeHandler = null;
+    }
+  }
+
+  // Shrinks --wares-scale until the whole Outfitter stock fits inside the
+  // modal body without scrolling (floor 0.55; scrolling is the last resort),
+  // then grows back toward 1 while it still fits.
+  _fitWaresScale() {
+    if (this.activeType !== "market" || this._marketVendor !== "outfitter") return;
+    const root = this.modalLayer.querySelector(".wares-root");
+    const body = this.modalLayer.querySelector(".modal-body");
+    if (!root || !body) return;
+    const apply = (v) => root.style.setProperty("--wares-scale", v.toFixed(2));
+    let scale = 1;
+    apply(scale);
+    let guard = 0;
+    while (body.scrollHeight > body.clientHeight + 1 && scale > 0.46 && guard < 40) {
+      scale = Math.max(0.46, scale - 0.03);
+      apply(scale);
+      guard += 1;
+    }
+    while (scale < 1 && guard < 80) {
+      const next = Math.min(1, scale + 0.03);
+      apply(next);
+      if (body.scrollHeight > body.clientHeight + 1) {
+        apply(scale);
+        break;
+      }
+      scale = next;
+      guard += 1;
+    }
   }
 
   // ==================== Summary / Lost / Guide / Help ====================
@@ -3352,7 +3518,8 @@ export class Modals {
     } else if (this.inventory.isStationUnlocked("cleaning_station")) {
       loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum++}. Left to Compound: tap Interact at the Cleaning Shop to run background batches (or hire staff with [H]/[X]).</p>`);
     }
-    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum}. Right to Market: sell relics to the Buyer and restock supplies at the Outfitter.</p>`);
+    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum}. Right to Market: sell relics to the Buyer (one relic per gear piece on the shelf) and restock supplies, upgrades, empowerment &amp; extra slots at the Outfitter.</p>`);
+    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum + 1}. Pause → Loadout: highlight any gear card and press <b>X</b> to expand its enchantment slots, socketed relics &amp; empowerment.</p>`);
 
     const body = `
       <div class="console-grid-3">
@@ -3370,6 +3537,7 @@ export class Modals {
             <li><b>Q</b> — Toss Flare • <b>G / MMB</b> — Grapple</li>
             <li><b>E</b> — Interact / Start station batch</li>
             <li><b>H</b> — Hire / Switch stage (Entrance)</li>
+            <li><b>X</b> — Expand item details in Loadout</li>
             <li><b>Esc</b> — Pause / Menu</li>
           </ul>
         </div>
@@ -3382,7 +3550,7 @@ export class Modals {
             <li><b>Down + A / ✕</b> — Drop platform</li>
             <li><b>B / ○</b> — Dodge-roll / Close menu</li>
             <li><b>RB / R1</b> — Fire equipped weapon • <b>L3</b> — Reload</li>
-            <li><b>X / □</b> — Pickaxe / Hire / Sell Treasure (at the Buyer)</li>
+            <li><b>X / □</b> — Pickaxe / Hire / Sell Treasure (at the Buyer) / Expand details (Loadout)</li>
             <li><b>Y / △</b> — Interact</li>
             <li><b>D-Pad ← / → tap</b> — Cycle weapon (in town, while standing still)</li>
             <li><b>LB / RB</b> — Switch menu tabs</li>
@@ -3436,6 +3604,7 @@ export class Modals {
 
   _showFrame(title, subtitle, bodyHtml, footerHtml, { cardClass = "", keepTitleBackdrop = false } = {}) {
     this._stopTitleSmoke();
+    this._unbindWaresResize();
     const wasOpen = this.modalLayer.classList.contains("open");
     this.modalLayer.classList.remove("title-screen-mode");
     const bgHtml = keepTitleBackdrop
