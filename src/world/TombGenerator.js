@@ -1998,6 +1998,7 @@ export class TombGenerator {
                 y: (ty + 1) * TILE,
                 guaranteedGilded: false,
                 gildedChance: 1 / 7,
+                standard: true,
               });
             } else if (ch === "G") {
               lootSpawns.push({
@@ -2005,6 +2006,7 @@ export class TombGenerator {
                 y: (ty + 1) * TILE,
                 guaranteedGilded: false,
                 gildedChance: 1 / 7,
+                standard: true,
               });
             } else if (ch === "S") {
               localScarabs.push({ x: (tx + 0.5) * TILE, y: (ty + 1) * TILE });
@@ -3816,6 +3818,26 @@ export class TombGenerator {
             if (placed) break;
           }
         }
+      }
+    }
+
+    // Per-floor relic budget: blueprint-placed ("standard") L/G tiles are only
+    // candidate spots — the floor rolls for how many actually spawn. 10% of
+    // floors drop two relics; the remaining 30% roll one each (40% of floors
+    // drop anything, 10% of those are doubles). Fight-room rewards, event-room
+    // loot (plinth gauntlets, rising-tide vaults) and extraction bonuses are
+    // tagged/derived separately and bypass this budget entirely.
+    {
+      const standardLoot = [];
+      for (let i = lootSpawns.length - 1; i >= 0; i--) {
+        if (lootSpawns[i].standard) standardLoot.push(lootSpawns.splice(i, 1)[0]);
+      }
+      const roll = rng();
+      let relicCount = 0;
+      if (roll < 0.1) relicCount = 2;
+      else if (roll < 0.4) relicCount = 1;
+      for (const pick of shuffle(standardLoot, rng).slice(0, relicCount)) {
+        lootSpawns.push(pick);
       }
     }
 
