@@ -494,6 +494,13 @@ function goldBadgeHtml(gold) {
   return `<div class="market-gold-badge"><img class="market-gold-seal" src="${uiUrl("ui_seal_gold.webp")}" alt="" draggable="false" /><span>Gold: <b>${gold}g</b></span></div>`;
 }
 
+// Static gold cost tag — the gold seal indicates price only and is never a
+// button. The surrounding card/row carries the actual click action.
+function goldPriceTagHtml(labelHtml, title = null) {
+  const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
+  return `<span class="ui-price-tag gold-price-tag"${titleAttr}><img class="price-seal-icon" src="${uiUrl("ui_seal_gold.webp")}" alt="" draggable="false" /><b>${labelHtml}</b></span>`;
+}
+
 // Rarity frame art for relic card icons.
 function rarityFrameFile(rarity) {
   if (rarity === "cursed") return "ui_frame_cursed.webp";
@@ -512,9 +519,10 @@ function relicCardHtml({
   subHtml = "",
   extraHtml = "",
   actionHtml = "",
+  rowAttrs = "",
 }) {
   return `
-    <div class="ui-relic-row" data-rarity="${escapeAttr(rarity)}">
+    <div class="ui-relic-row" data-rarity="${escapeAttr(rarity)}" ${rowAttrs}>
       <div class="ui-relic-icon" style="background-image:url('${uiUrl(rarityFrameFile(rarity))}')">
         ${getRelicIconSvg(defId, { state, size: 34 })}
       </div>
@@ -665,15 +673,9 @@ export class Modals {
       }
     });
 
-    this.modalLayer.addEventListener("mouseover", (e) => {
-      if (!this.isOpen()) return;
-      const btn = e.target.closest?.("button:not(:disabled), [data-focusable='true']");
-      if (!btn || !this.modalLayer.contains(btn)) return;
-      if (btn.offsetParent === null) return;
-      if (btn !== this._focusedEl) {
-        this._setFocusedElement(btn, { scroll: false, sound: false });
-      }
-    });
+    // Mouse hover no longer applies the gp-focus highlight box — button hover
+    // feedback is handled purely in CSS (gold tint + slight grow). The gp-focus
+    // ring remains for controller/keyboard navigation only.
   }
 
   _getFocusableElements() {
@@ -3118,13 +3120,12 @@ export class Modals {
               titleHtml: `<b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • ${gearLabel}</span>`,
               subHtml: `<span class="${def.builtInCurse ? "warn-keep" : "muted"}">${blurb}</span>`,
               extraHtml: curseTag,
-              actionHtml: medallionBtnHtml({
-                kind: "gold",
-                labelHtml: `<b>Buy</b><small>${cost}g</small>`,
-                disabled: !canBuy,
-                title: `Buy ${def.name} for ${cost}g`,
-                ariaLabel: `Buy ${def.name} for ${cost}g`,
-              }).replace("<button ", `<button data-buy-relic="${def.id}" `),
+              // Gold seal = cost indicator only (not a button); the whole row
+              // is the clickable buy action.
+              actionHtml: goldPriceTagHtml(`${cost}g`),
+              rowAttrs: `data-buy-relic="${def.id}" data-focus-key="shop-relic-${def.id}" ${
+                canBuy ? 'data-focusable="true" role="button"' : 'aria-disabled="true"'
+              }`,
             });
           })
           .join("");
@@ -3139,32 +3140,27 @@ export class Modals {
     } else {
       // Outfitter — every ware on one screen, no sub-tabs. The wares grid is
       // sized by _fitWaresScale() right after render so the whole stock fits
-      // without scrolling at any modal size.
+      // without scrolling at any modal size. Grapples & flares are refilled
+      // from small buttons pinned to the top-right of the shelf, and the gold
+      // seal is a cost indicator only — each upgrade card itself is the button.
       const inv = this.inventory;
       const slotCfg = inv.gearData.slots || {};
-      const consHtml = Object.values(inv.gearData.consumables)
+      const refillHtml = Object.values(inv.gearData.consumables)
         .map((c) => {
           const owned = inv.consumables[c.id] || 0;
           const full = owned >= c.max;
           const canBuy = !full && this.economy.canAfford(c.cost);
+          const icon = c.id === "flare" ? "🔥" : "⚓";
           return `
-            <div class="wares-card shop-card">
-              <div class="wares-card-head">
-                <span class="shop-title">${c.name}</span>
-                <span class="badge">${owned}/${c.max}</span>
-              </div>
-              <div class="wares-desc">${c.description}</div>
-              <div class="wares-actions">
-                ${medallionBtnHtml({
-                  kind: "gold",
-                  labelHtml: full ? `<b>Full</b>` : `<b>Buy</b><small>${c.cost}g</small>`,
-                  disabled: !canBuy,
-                  title: full ? `${c.name} is full (${owned}/${c.max})` : `Buy 1 ${c.name} for ${c.cost}g`,
-                  focusKey: `outfitter-cons-${c.id}`,
-                  extraClass: "wares-btn-medallion",
-                }).replace("<button ", `<button data-buy-cons="${c.id}" `)}
-              </div>
-            </div>`;
+            <button class="wares-refill-btn" data-buy-cons="${c.id}" data-focus-key="outfitter-cons-${c.id}" type="button"
+              ${canBuy ? "" : "disabled"}
+              aria-label="${full ? `${c.name} full` : `Refill 1 ${c.name} for ${c.cost} gold`}"
+              title="${full ? `${c.name} is full (${owned}/${c.max})` : `Refill 1 ${c.name} for ${c.cost}g`}">
+              <span class="wares-refill-icon" aria-hidden="true">${icon}</span>
+              <span class="wares-refill-name">${c.name}</span>
+              <span class="wares-refill-cost">${full ? "Full" : `${c.cost}g`}</span>
+              <span class="wares-refill-count">${owned}/${c.max}</span>
+            </button>`;
         })
         .join("");
 
@@ -3181,28 +3177,25 @@ export class Modals {
           const canBuySlot = this.economy.canAfford(slotCost);
           const maxed = !nextTier;
 
+          // The card is the button; the gold tag only shows the cost.
           let actionHtml = "";
+          let cardAttrs = "";
           if (nextTier) {
-            actionHtml = medallionBtnHtml({
-              kind: "gold",
-              labelHtml: level === 0 ? `<b>Buy</b><small>${nextTier.cost}g</small>` : `<b>Upgrade</b><small>${nextTier.cost}g</small>`,
-              disabled: !canBuy,
-              title:
-                level === 0
-                  ? `Buy ${u.name} — Lv 1 ${nextTier.name} for ${nextTier.cost}g`
-                  : `Upgrade ${u.name} to Lv ${nextTier.tier} ${nextTier.name} for ${nextTier.cost}g`,
-              focusKey: `outfitter-upg-${u.id}`,
-              extraClass: "wares-btn-medallion",
-            }).replace("<button ", `<button data-buy-upg="${u.id}" `);
+            actionHtml = goldPriceTagHtml(
+              `${level === 0 ? "Buy" : "Upgrade"} · ${nextTier.cost}g`,
+              `${level === 0 ? "Buy" : "Upgrade"} ${u.name} for ${nextTier.cost}g`,
+            );
+            cardAttrs = `data-buy-upg="${u.id}" data-focus-key="outfitter-upg-${u.id}" ${
+              canBuy ? 'data-focusable="true" role="button"' : 'aria-disabled="true"'
+            }`;
           } else if (hasSockets) {
-            actionHtml = medallionBtnHtml({
-              kind: "gold",
-              labelHtml: `<b>Add Slot</b><small>${slotCost}g</small>`,
-              disabled: !canBuySlot,
-              title: `Expand ${u.name} from ${slots} to ${slots + 1} enchantment slots for ${slotCost}g`,
-              focusKey: `outfitter-slot-${u.id}`,
-              extraClass: "wares-btn-medallion",
-            }).replace("<button ", `<button data-enchant-slot="${u.id}" `);
+            actionHtml = goldPriceTagHtml(
+              `Add Slot · ${slotCost}g`,
+              `Expand ${u.name} from ${slots} to ${slots + 1} enchantment slots for ${slotCost}g`,
+            );
+            cardAttrs = `data-enchant-slot="${u.id}" data-focus-key="outfitter-slot-${u.id}" ${
+              canBuySlot ? 'data-focusable="true" role="button"' : 'aria-disabled="true"'
+            }`;
           } else {
             actionHtml = `<div class="badge-gold wares-btn">MAX LEVEL</div>`;
           }
@@ -3214,7 +3207,7 @@ export class Modals {
             : "";
 
           return `
-            <div class="wares-card shop-card ${maxed ? "shop-maxed" : ""}">
+            <div class="wares-card shop-card ${maxed ? "shop-maxed" : ""}" ${cardAttrs}>
               <div class="wares-card-head">
                 <span class="shop-title">${u.name}</span>
                 <span class="badge">Lv ${level}/${maxLv}</span>
@@ -3230,8 +3223,11 @@ export class Modals {
 
       tabBody = `
         <div class="wares-root">
-          <h4 class="wares-section-title">Supplies &amp; Gear <span class="wares-section-note">— each item bought once, upgraded to Lv 4, then endless extra slots (${slotCfg.baseCost ?? 2500}g × ${slotCfg.costMult ?? 2.5}^slots)</span></h4>
-          <div class="wares-grid">${consHtml}${upgHtml}</div>
+          <div class="wares-topbar">
+            <h4 class="wares-section-title">Supplies &amp; Gear <span class="wares-section-note">— each item bought once, upgraded to Lv 4, then endless extra slots (${slotCfg.baseCost ?? 2500}g × ${slotCfg.costMult ?? 2.5}^slots)</span></h4>
+            <div class="wares-refill-row" aria-label="Refill supplies">${refillHtml}</div>
+          </div>
+          <div class="wares-grid">${upgHtml}</div>
         </div>`;
     }
 
@@ -3240,7 +3236,7 @@ export class Modals {
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
         : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse one relic per gear piece from the dealer's shelf."
-      : "Supplies, gear levels (Lv 1–4) &amp; extra slots — all on one shelf.";
+      : "Click a card to buy or upgrade — gold seals show cost only. Refill flares &amp; grapples at the top right.";
     this._showFrame(
       frameTitle,
       frameSubtitle,

@@ -221,11 +221,15 @@ body,
   font-weight: 700;
   font-size: 16px;
   cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
 }
 
 .hud-btn:hover {
   border-color: var(--gold);
   color: var(--gold);
+  background: rgba(242, 201, 76, 0.16);
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.45));
 }
 
 .buffs-pill {
@@ -288,6 +292,7 @@ body,
   cursor: pointer;
   border-color: var(--verdigris);
   background: #3a2b1f;
+  transition: transform 0.1s ease, filter 0.12s ease;
 }
 
 .satchel-slot.slot-gilded {
@@ -296,8 +301,9 @@ body,
 }
 
 .satchel-slot.filled:hover {
-  transform: translateY(-2px);
-  border-color: #ff7f6b;
+  transform: translateY(-2px) scale(1.06);
+  border-color: var(--gold);
+  filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
 }
 
 .surface-compass {
@@ -686,6 +692,7 @@ body,
 
 .pack-card-sealed:hover {
   transform: translateY(-4px) scale(1.02);
+  filter: drop-shadow(0 0 14px rgba(242, 201, 76, 0.45));
 }
 
 .pack-seal-count {
@@ -2306,7 +2313,8 @@ body,
 }
 
 .inv-slot-btn:hover {
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.05);
+  filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
 }
 
 .inv-slot-frame,
@@ -3334,9 +3342,89 @@ body,
 }
 .wares-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 6px;
   align-items: stretch;
+}
+/* Top bar: shelf title on the left, small refill buttons flush top-right. */
+.wares-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wares-refill-row {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.wares-refill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  min-height: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.92em;
+  font-weight: 800;
+  color: #33230f;
+  border: none;
+  border-radius: 999px;
+  background: transparent var(--ui-stamp-neutral, none) center / 100% 100% no-repeat;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.wares-refill-icon {
+  font-size: 1.05em;
+  line-height: 1;
+}
+.wares-refill-cost {
+  color: #8a5a08;
+}
+.wares-refill-count {
+  font-size: 0.82em;
+  font-weight: 700;
+  opacity: 0.72;
+}
+.wares-refill-btn:hover:not(:disabled) {
+  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
+  transform: scale(1.05);
+  filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
+}
+.wares-refill-btn:disabled {
+  filter: grayscale(0.65) brightness(0.85);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* Gold seal cost tag — an indicator, never a button. */
+.gold-price-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+.price-seal-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex: none;
+}
+/* Upgrade / relic rows are the buttons: gold hover, slight grow. */
+.wares-card[data-focusable="true"],
+.ui-relic-row[data-focusable="true"] {
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.wares-card[aria-disabled="true"],
+.ui-relic-row[aria-disabled="true"] {
+  cursor: default;
+  filter: grayscale(0.45) brightness(0.92);
+}
+.wares-card.gp-focus,
+.ui-relic-row.gp-focus {
+  box-shadow: 0 0 0 3px rgba(242, 201, 76, 0.55), 0 0 14px rgba(242, 201, 76, 0.4);
+  border-radius: 6px;
+  z-index: 3;
 }
 .wares-card {
   display: flex;
@@ -3522,9 +3610,22 @@ body,
   font-size: 15px;
 }
 
+/* Hover = the button lights up with the gold stamp art (ui_btn_stamp_gold).
+   Dormant buttons rest on the neutral stamp (ui_btn_stamp_neutral). */
 .ui-plate-btn:hover:not(:disabled) {
-  filter: brightness(1.07);
-  transform: translateY(-1px);
+  background-image: var(--ui-stamp-gold, none);
+  transform: scale(1.045);
+}
+
+.ui-plate-gold:hover:not(:disabled) {
+  /* Already the gold stamp — just grow + warm glow. */
+  filter: brightness(1.05) drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
+}
+
+.ui-plate-danger:hover:not(:disabled) {
+  /* Destructive actions keep their danger stamp on hover. */
+  background-image: var(--ui-stamp-danger, none);
+  transform: scale(1.045);
 }
 
 .ui-plate-btn:active:not(:disabled) {
@@ -3942,21 +4043,6 @@ body,
   line-height: 1.25;
 }
 
-.wares-btn-medallion {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto;
-}
-
-.wares-btn-medallion .ui-medallion-text {
-  font-size: 10.5px;
-  padding: 0 6px;
-}
-
-.wares-btn-medallion .ui-medallion-text small {
-  font-size: 8.5px;
-}
-
 .wares-card .badge-gold.wares-btn {
   align-self: center;
   text-align: center;
@@ -4180,8 +4266,9 @@ body,
 }
 
 .relic-lab-mark.ui-plate-btn:hover {
-  background-color: transparent;
-  transform: translateY(-1px);
+  /* Neutral stamp dormant, gold stamp on hover — same as other plates. */
+  background-image: var(--ui-stamp-gold, none);
+  transform: scale(1.045);
 }
 
 /* Focus ring picks up the new controls. */
@@ -4198,5 +4285,35 @@ body,
 
 .market-tabs .tab-btn.gp-focus {
   z-index: 5;
+}
+
+/* ==================== Universal button hover ====================
+   No highlight box on hover. Stamp buttons light up with the gold stamp
+   art (see .ui-plate-btn / .wares-refill-btn rules); every other button
+   keeps its own art and just grows with a soft gold glow. Placed last so
+   it wins over the individual hover rules above. */
+.ui-medallion-btn:hover:not(:disabled),
+.ui-keycap-btn:hover:not(:disabled),
+.ui-toggle-btn:hover:not(:disabled),
+.tab-btn:hover:not(:disabled),
+.icon-btn:hover,
+.scroll-btn:hover {
+  filter: drop-shadow(0 0 9px rgba(242, 201, 76, 0.5));
+  transform: scale(1.05);
+}
+
+/* Large card-shaped buttons get a gentler grow so grid neighbours don't
+   overlap, with the same soft gold glow. */
+.wares-card[data-focusable="true"]:hover,
+.ui-relic-row[data-focusable="true"]:hover,
+.inv-gear-btn.loadout-card[data-focusable="true"]:hover,
+.relic-lab-row[data-focusable="true"]:hover {
+  filter: drop-shadow(0 0 9px rgba(242, 201, 76, 0.45));
+  transform: scale(1.02);
+}
+
+.relic-lab-mark:hover,
+.relic-lab-tab:hover {
+  filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.45));
 }
 
