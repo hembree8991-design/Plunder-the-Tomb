@@ -1,5 +1,3 @@
-import { TILE } from "../world/Constants.js";
-
 let _nextStalkerId = 1;
 
 export class CurseStalker {
@@ -19,10 +17,8 @@ export class CurseStalker {
     this.pushVy = 0;
     this.animTimer = Math.random() * 10;
 
-    // Terrain blocking & slow spectral seep if trapped behind stone for > 2.2s
-    this._bestDist = Infinity;
-    this._stuckTimer = 0;
-    this.phasing = false;
+    // Spectral wraith: chases at full speed and phases through terrain.
+    this.chaseSpeed = 200;
   }
 
   get cx() {
@@ -35,8 +31,6 @@ export class CurseStalker {
 
   stun(duration) {
     this.stunTimer = Math.max(this.stunTimer, duration);
-    this.phasing = false;
-    this._stuckTimer = 0;
   }
 
   bump(knockX, knockY) {
@@ -49,92 +43,28 @@ export class CurseStalker {
 
     if (this.stunTimer > 0) {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
-      this.vx *= Math.max(0, 1 - dt * 8);
-      this.vy *= Math.max(0, 1 - dt * 8);
+      // Knockback drifts while the wraith reels; it does not hunt.
+      this.x += this.pushVx * dt;
+      this.y += this.pushVy * dt;
+      this.pushVx *= Math.max(0, 1 - dt * 9);
+      this.pushVy *= Math.max(0, 1 - dt * 9);
       return;
     }
 
+    // Hunt: dynamically face and steer toward the character every frame.
     const dx = player.cx - this.cx;
     const dy = player.cy - this.cy;
     const dist = Math.hypot(dx, dy) || 1;
-    this.facing = dx >= 0 ? 1 : -1;
+    if (Math.abs(dx) > 2) this.facing = dx >= 0 ? 1 : -1;
 
-    if (dist < this._bestDist - 8) {
-      this._bestDist = dist;
-      this._stuckTimer = 0;
-      if (dist < 140) this.phasing = false;
-    } else {
-      this._stuckTimer += dt;
-      if (this._stuckTimer > 2.2) {
-        this.phasing = true;
-      }
-    }
-
-    const baseSpeed = this.phasing ? 65 : 155;
-    this.vx = (dx / dist) * baseSpeed + this.pushVx;
-    this.vy = (dy / dist) * baseSpeed + this.pushVy;
+    this.vx = (dx / dist) * this.chaseSpeed + this.pushVx;
+    this.vy = (dy / dist) * this.chaseSpeed + this.pushVy;
 
     this.pushVx *= Math.max(0, 1 - dt * 9);
     this.pushVy *= Math.max(0, 1 - dt * 9);
 
-    if (this.phasing) {
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
-      // Exit phasing once inside open air
-      const tx = Math.floor(this.cx / TILE);
-      const ty = Math.floor(this.cy / TILE);
-      if (!tileMap.isSolid(tx, ty)) {
-        this._stuckTimer = 0;
-        this._bestDist = dist;
-        this.phasing = false;
-      }
-      return;
-    }
-
-    // Blocked by solid terrain normally (slides cleanly along walls/floors)
-    const halfW = this.w * 0.5;
+    // Phase through walls — no terrain collision at all.
     this.x += this.vx * dt;
-    const tyTop = Math.floor((this.y - this.h + 4) / TILE);
-    const tyBot = Math.floor((this.y - 4) / TILE);
-
-    if (this.vx > 0) {
-      const tx = Math.floor((this.x + halfW) / TILE);
-      for (let ty = tyTop; ty <= tyBot; ty++) {
-        if (tileMap.isSolid(tx, ty)) {
-          this.x = tx * TILE - halfW - 0.01;
-          break;
-        }
-      }
-    } else if (this.vx < 0) {
-      const tx = Math.floor((this.x - halfW) / TILE);
-      for (let ty = tyTop; ty <= tyBot; ty++) {
-        if (tileMap.isSolid(tx, ty)) {
-          this.x = (tx + 1) * TILE + halfW + 0.01;
-          break;
-        }
-      }
-    }
-
     this.y += this.vy * dt;
-    const txLeft = Math.floor((this.x - halfW + 4) / TILE);
-    const txRight = Math.floor((this.x + halfW - 4) / TILE);
-
-    if (this.vy > 0) {
-      const ty = Math.floor((this.y - 1) / TILE);
-      for (let tx = txLeft; tx <= txRight; tx++) {
-        if (tileMap.isSolid(tx, ty)) {
-          this.y = ty * TILE;
-          break;
-        }
-      }
-    } else if (this.vy < 0) {
-      const ty = Math.floor((this.y - this.h + 1) / TILE);
-      for (let tx = txLeft; tx <= txRight; tx++) {
-        if (tileMap.isSolid(tx, ty)) {
-          this.y = (ty + 1) * TILE + this.h;
-          break;
-        }
-      }
-    }
   }
 }
