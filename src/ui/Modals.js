@@ -51,8 +51,13 @@ if (typeof document !== "undefined") {
     "--ui-frame-mythic": "ui_frame_mythic.webp",
     "--ui-frame-cursed": "ui_frame_cursed.webp",
   };
+  // Resolve to ABSOLUTE hrefs: relative url() tokens inside custom properties
+  // resolve against the stylesheet that uses them (the built CSS bundle sits
+  // in /assets/), which doubled the path to /assets/assets/ui/… → 404 on the
+  // deployed site. Anchoring to document.baseURI keeps it correct everywhere.
   for (const [cssVar, file] of Object.entries(cssVars)) {
-    rootStyle.setProperty(cssVar, `url("${uiUrl(file)}")`);
+    const abs = new URL(uiUrl(file), document.baseURI).href;
+    rootStyle.setProperty(cssVar, `url("${abs}")`);
   }
 }
 

@@ -224,7 +224,8 @@ body,
   transition: transform 0.1s ease, filter 0.12s ease;
 }
 
-.hud-btn:hover {
+.hud-btn:hover,
+.hud-btn.gp-focus {
   border-color: var(--gold);
   color: var(--gold);
   background: rgba(242, 201, 76, 0.16);
@@ -511,7 +512,8 @@ body,
   transition: transform 0.1s ease, filter 0.12s ease;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled),
+.btn.gp-focus:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-1px);
 }
@@ -690,7 +692,8 @@ body,
   transition: transform 0.14s ease;
 }
 
-.pack-card-sealed:hover {
+.pack-card-sealed:hover,
+.pack-card-sealed.gp-focus {
   transform: translateY(-4px) scale(1.02);
   filter: drop-shadow(0 0 14px rgba(242, 201, 76, 0.45));
 }
@@ -2338,7 +2341,8 @@ body,
   transition: transform 0.1s ease;
 }
 
-.inv-slot-btn:hover {
+.inv-slot-btn:hover,
+.inv-slot-btn.gp-focus {
   transform: translateY(-2px) scale(1.05);
   filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
 }
@@ -3412,7 +3416,8 @@ body,
   font-weight: 700;
   opacity: 0.72;
 }
-.wares-refill-btn:hover:not(:disabled) {
+.wares-refill-btn:hover:not(:disabled),
+.wares-refill-btn.gp-focus:not(:disabled) {
   background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
   transform: scale(1.05);
   filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
@@ -3636,18 +3641,24 @@ body,
 }
 
 /* Hover = the button lights up with the gold stamp art (ui_btn_stamp_gold).
-   Dormant buttons rest on the neutral stamp (ui_btn_stamp_neutral). */
-.ui-plate-btn:hover:not(:disabled) {
+   Dormant buttons rest on the neutral stamp (ui_btn_stamp_neutral).
+   Controller/keyboard focus (.gp-focus) mirrors hover exactly — this game is
+   played with a controller and the focus ring was removed, so the stamp
+   light-up IS the selection feedback. */
+.ui-plate-btn:hover:not(:disabled),
+.ui-plate-btn.gp-focus:not(:disabled) {
   background-image: var(--ui-stamp-gold, none);
   transform: scale(1.045);
 }
 
-.ui-plate-gold:hover:not(:disabled) {
+.ui-plate-gold:hover:not(:disabled),
+.ui-plate-gold.gp-focus:not(:disabled) {
   /* Already the gold stamp — just grow + warm glow. */
   filter: brightness(1.05) drop-shadow(0 0 8px rgba(242, 201, 76, 0.5));
 }
 
-.ui-plate-danger:hover:not(:disabled) {
+.ui-plate-danger:hover:not(:disabled),
+.ui-plate-danger.gp-focus:not(:disabled) {
   /* Destructive actions keep their danger stamp on hover. */
   background-image: var(--ui-stamp-danger, none);
   transform: scale(1.045);
@@ -3751,7 +3762,8 @@ body,
   padding: 0 2px;
 }
 
-.ui-medallion-btn:hover:not(:disabled) {
+.ui-medallion-btn:hover:not(:disabled),
+.ui-medallion-btn.gp-focus:not(:disabled) {
   transform: scale(1.07);
   filter: brightness(1.06);
 }
@@ -3792,7 +3804,8 @@ body,
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
 }
 
-.ui-toggle-btn:hover {
+.ui-toggle-btn:hover,
+.ui-toggle-btn.gp-focus {
   filter: brightness(1.08);
   transform: scale(1.05);
 }
@@ -3844,7 +3857,8 @@ body,
   pointer-events: none;
 }
 
-.ui-keycap-btn:hover {
+.ui-keycap-btn:hover,
+.ui-keycap-btn.gp-focus {
   filter: brightness(1.08);
   transform: scale(1.06);
 }
@@ -3889,7 +3903,8 @@ body,
   transition: transform 0.1s ease, filter 0.12s ease;
 }
 
-.tab-btn:hover:not(:disabled) {
+.tab-btn:hover:not(:disabled),
+.tab-btn.gp-focus:not(:disabled) {
   filter: brightness(1.06);
   transform: translateY(-1px);
 }
@@ -3925,7 +3940,8 @@ body,
 
 /* Hover lights any dormant sub-tab — and the selected one too (its pressed
    brass ring stays, so selection is never ambiguous). */
-.tab-btn.tab-btn--sm:hover:not(:disabled) {
+.tab-btn.tab-btn--sm:hover:not(:disabled),
+.tab-btn.tab-btn--sm.gp-focus:not(:disabled) {
   background-image: var(--ui-stamp-gold, none);
 }
 
@@ -4330,8 +4346,9 @@ body,
   filter: brightness(0.95) saturate(1.12);
 }
 
-.relic-lab-mark.ui-plate-btn:hover {
-  /* Neutral stamp dormant, gold stamp on hover — same as other plates. */
+.relic-lab-mark.ui-plate-btn:hover,
+.relic-lab-mark.ui-plate-btn.gp-focus {
+  /* Neutral stamp dormant, gold stamp on hover/focus — same as other plates. */
   background-image: var(--ui-stamp-gold, none);
   transform: scale(1.045);
 }
@@ -4346,12 +4363,18 @@ body,
    No highlight box on hover. Stamp buttons light up with the gold stamp
    art (see .ui-plate-btn / .wares-refill-btn rules); every other button
    keeps its own art and just grows with a soft gold glow. Placed last so
-   it wins over the individual hover rules above. */
+   it wins over the individual hover rules above. Controller focus
+   (.gp-focus) mirrors every rule here so selection is always visible. */
 .ui-medallion-btn:hover:not(:disabled),
+.ui-medallion-btn.gp-focus:not(:disabled),
 .ui-keycap-btn:hover:not(:disabled),
+.ui-keycap-btn.gp-focus:not(:disabled),
 .ui-toggle-btn:hover:not(:disabled),
+.ui-toggle-btn.gp-focus:not(:disabled),
 .tab-btn:hover:not(:disabled),
+.tab-btn.gp-focus:not(:disabled),
 .icon-btn:hover,
+.icon-btn.gp-focus,
 .scroll-btn:hover {
   filter: drop-shadow(0 0 9px rgba(242, 201, 76, 0.5));
   transform: scale(1.05);
@@ -4360,15 +4383,21 @@ body,
 /* Large card-shaped buttons get a gentler grow so grid neighbours don't
    overlap, with the same soft gold glow. */
 .wares-card[data-focusable="true"]:hover,
+.wares-card[data-focusable="true"].gp-focus,
 .ui-relic-row[data-focusable="true"]:hover,
+.ui-relic-row[data-focusable="true"].gp-focus,
 .inv-gear-btn.loadout-card[data-focusable="true"]:hover,
-.relic-lab-row[data-focusable="true"]:hover {
+.inv-gear-btn.loadout-card[data-focusable="true"].gp-focus,
+.relic-lab-row[data-focusable="true"]:hover,
+.relic-lab-row[data-focusable="true"].gp-focus {
   filter: drop-shadow(0 0 9px rgba(242, 201, 76, 0.45));
   transform: scale(1.02);
 }
 
 .relic-lab-mark:hover,
-.relic-lab-tab:hover {
+.relic-lab-mark.gp-focus,
+.relic-lab-tab:hover,
+.relic-lab-tab.gp-focus {
   filter: drop-shadow(0 0 8px rgba(242, 201, 76, 0.45));
 }
 
