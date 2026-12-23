@@ -205,41 +205,6 @@
       ]
     },
     {
-      "id": "shell_loops",
-      "name": "Shell Loops",
-      "slot": "weapon",
-      "tiers": [
-        {
-          "tier": 1,
-          "name": "Brass Shell Loops",
-          "cost": 200,
-          "effect": { "shellBonus": 1 },
-          "description": "Expands the shotgun clip to 3 shells"
-        },
-        {
-          "tier": 2,
-          "name": "Scarab Shell Bandolier",
-          "cost": 460,
-          "effect": { "shellBonus": 2 },
-          "description": "Expands the shotgun clip to 4 shells"
-        },
-        {
-          "tier": 3,
-          "name": "Gilded Bandolier Rig",
-          "cost": 980,
-          "effect": { "shellBonus": 3 },
-          "description": "Expands the shotgun clip to 5 shells"
-        },
-        {
-          "tier": 4,
-          "name": "Bandolier of the Endless Magazine",
-          "cost": 2100,
-          "effect": { "shellBonus": 4 },
-          "description": "Expands the shotgun clip to 6 shells"
-        }
-      ]
-    },
-    {
       "id": "pistol",
       "name": "9mm Pistol",
       "slot": "weapon",
@@ -382,6 +347,41 @@
           "cost": 1600,
           "effect": { "grappleRangePct": 0.5 },
           "description": "+50% grapple range"
+        }
+      ]
+    },
+    {
+      "id": "shell_loops",
+      "name": "Shell Loops",
+      "slot": "weapon",
+      "tiers": [
+        {
+          "tier": 1,
+          "name": "Brass Shell Loops",
+          "cost": 200,
+          "effect": { "shellBonus": 1 },
+          "description": "Expands the shotgun clip to 3 shells"
+        },
+        {
+          "tier": 2,
+          "name": "Scarab Shell Bandolier",
+          "cost": 460,
+          "effect": { "shellBonus": 2 },
+          "description": "Expands the shotgun clip to 4 shells"
+        },
+        {
+          "tier": 3,
+          "name": "Gilded Bandolier Rig",
+          "cost": 980,
+          "effect": { "shellBonus": 3 },
+          "description": "Expands the shotgun clip to 5 shells"
+        },
+        {
+          "tier": 4,
+          "name": "Bandolier of the Endless Magazine",
+          "cost": 2100,
+          "effect": { "shellBonus": 4 },
+          "description": "Expands the shotgun clip to 6 shells"
         }
       ]
     }
