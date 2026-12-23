@@ -3366,20 +3366,18 @@ export class TombGenerator {
         });
       }
 
-      // Gatekeeper sweeps — guard EVERY descent entrance. Each shaft is a
-      // doorway to the next floor, so it always gets 1-3 emitters (60/30/10
-      // weighted); their beams sweep across the opening at leg/body height,
-      // so the player must time the gap or jump the beam to continue down.
-      // Every emitter is wall-mounted flush — its backplate sits on a wall
-      // face, never floating in mid-air. When the terrain already offers a
-      // cheek wall within 6 tiles of the mouth (room edges, stepped floors),
-      // the emitter snaps to that wall's face. Open-corridor / great-hall
-      // shafts have no nearby wall, so a pair of floor-standing frame posts
-      // is carved at the mouth's edge columns instead — two tiles tall (top
-      // at floorY-64, an easy hop over the ~100px jump apex) — and every
-      // beam mounts on a post face. Beams alternate sides with random
-      // phases: one timing puzzle, not a wall. This pass ignores
-      // maxLaserSweeps (that caps the ambient sweeps only).
+      // Gatekeeper sweeps — every descent shaft is a doorway corridor, and
+      // its laser lives INSIDE the passage. Emitters bolt flush onto the
+      // passage's own side walls (the shaft's edge columns below the floor —
+      // solid rock on the first depth row of every shaft) and each beam
+      // spans the passage exactly, wall face to wall face (every shaft is 4
+      // tiles wide → one standard 128px beam), never piercing a wall.
+      // Nothing sits above the floor: the mouth stays clean and the hazard
+      // is the descent itself — time your drop between sweeps. Beam 0 is
+      // always at the passage's first depth row; deeper shafts stack extras
+      // at the next rows while both passage walls hold. Sides alternate with
+      // random phases/speeds. This pass ignores maxLaserSweeps (that caps
+      // the ambient sweeps only).
       for (const s of shafts) {
         // Only guard mouths that sit in a walkable floor (solid floor tile
         // beside the opening); skip anything else.
@@ -3390,72 +3388,44 @@ export class TombGenerator {
           continue;
         }
         const roll = rng();
-        const count = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
+        const want = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
         const floorY = s.y * TILE;
-        const firstSide = rng() < 0.5 ? 1 : -1;
+        let firstSide = rng() < 0.5 ? 1 : -1;
 
-        // Beam heights: the first sits ~26px above the source floor
-        // (jumpable); extras stack to catch the jump itself, staying inside
-        // the two tile rows the frame posts cover.
-        const beamOffsets = [26, 42, 50];
-        const beamRow = (i) => Math.floor((floorY - beamOffsets[i]) / TILE);
-        // Nearest wall on one side of the mouth at a tile row. side=+1 scans
-        // right of the mouth (mount faces left, dir=-1); side=-1 scans left
-        // (dir=+1). Returns the wall's face x — the beam origin — or null.
-        const findWall = (row, side) => {
-          for (let d = 1; d <= 6; d++) {
-            if (side > 0) {
-              if (tileMap.isSolid(s.x + s.w - 1 + d, row)) {
-                return { x: (s.x + s.w - 1 + d) * TILE, dir: -1 };
-              }
-            } else if (tileMap.isSolid(s.x - d, row)) {
-              return { x: (s.x - d + 1) * TILE, dir: 1 };
-            }
-          }
-          return null;
-        };
-
-        // Snap every beam to a natural cheek wall when possible; if any beam
-        // row lacks a wall on both sides, carve the symmetric frame instead.
-        const mounts = [];
-        for (let i = 0; i < count; i++) {
-          const side = i % 2 === 0 ? firstSide : -firstSide;
-          mounts.push(findWall(beamRow(i), side));
-        }
-        const builtFrame = mounts.some((m) => m === null);
-        if (builtFrame) {
-          // Floor-standing frame posts hug both mouth-edge columns. Only
-          // EMPTY tiles become solid, so posts fuse with existing cheeks.
-          for (let ty = s.y - 2; ty <= s.y - 1; ty++) {
-            if (tileMap.get(s.x - 1, ty) === TILES.EMPTY) {
-              tileMap.set(s.x - 1, ty, TILES.SOLID);
-            }
-            if (tileMap.get(s.x + s.w, ty) === TILES.EMPTY) {
-              tileMap.set(s.x + s.w, ty, TILES.SOLID);
-            }
+        // Passage depth rows with solid walls on BOTH sides — a beam may
+        // only span wall-to-wall. Row s.y+1 qualifies on every shaft; the
+        // shaft must also be deep enough for extras.
+        const rows = [];
+        for (let ty = s.y + 1; ty <= s.y + 3 && rows.length < want; ty++) {
+          if (
+            tileMap.isSolid(s.x - 1, ty) &&
+            tileMap.isSolid(s.x + s.w, ty)
+          ) {
+            rows.push(ty);
           }
         }
+        if (!rows.length) continue;
 
-        for (let i = 0; i < count; i++) {
-          const side = i % 2 === 0 ? firstSide : -firstSide;
-          // Frame-post faces sit exactly at the mouth edges: the left post's
-          // inner face is s.x*TILE (fires right), the right post's is
-          // (s.x + s.w)*TILE (fires left).
-          const ex = builtFrame
-            ? side > 0
-              ? (s.x + s.w) * TILE
-              : s.x * TILE
-            : mounts[i].x;
-          const dir = builtFrame ? (side > 0 ? -1 : 1) : mounts[i].dir;
-          // The span always reaches past the far edge of the opening.
-          const farEdge = dir > 0 ? (s.x + s.w) * TILE : s.x * TILE;
-          const span = Math.abs(farEdge - ex) + TILE * 1.5;
+        // Doorway width: passage wall face to wall face. Computed, not
+        // hard-coded — standard 128px on every current shaft.
+        const doorway = s.w * TILE;
+
+        for (let i = 0; i < rows.length; i++) {
+          const ty = rows[i];
+          // Alternate sides, but never mount where the passage wall is gone.
+          let side = i % 2 === 0 ? firstSide : -firstSide;
+          if (side > 0 && !tileMap.isSolid(s.x + s.w, ty)) side = -1;
+          if (side < 0 && !tileMap.isSolid(s.x - 1, ty)) side = 1;
+          // Passage wall faces: left wall's inner face is s.x*TILE (fires
+          // right), right wall's is (s.x+s.w)*TILE (fires left).
+          const ex = side > 0 ? (s.x + s.w) * TILE : s.x * TILE;
+          const dir = side > 0 ? -1 : 1;
           laserSweeps.push({
             id: `laser_${laserSweeps.length}`,
             x: ex,
-            y: floorY - beamOffsets[i],
+            y: (ty + 0.5) * TILE,
             dir,
-            span,
+            span: doorway,
             sweepSpeed: 1.2 + rng() * 0.9,
             phase: rng() * Math.PI * 2,
             beamX: ex,

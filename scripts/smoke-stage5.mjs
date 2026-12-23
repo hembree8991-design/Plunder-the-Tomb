@@ -147,9 +147,8 @@ for (let i = 0; i < 12; i++) {
     const onWalkableFloor = map.isSolid(s.x - 1, s.y) || map.isSolid(s.x + s.w, s.y);
     if (!onWalkableFloor) continue;
     guardedShafts++;
-    // Emitters wall-snap to a cheek within 6 tiles of the mouth edge, or sit
-    // flush on a frame post exactly at the edge — so measure from the nearest
-    // edge, not the centre.
+    // Emitters mount inside the passage: at a mouth-edge wall face, one of
+    // the passage depth rows below the floor, beam spanning the doorway.
     const covered = gatekeepers.some(
       (l) =>
         l.floorY === s.y * TILE &&
@@ -157,7 +156,8 @@ for (let i = 0; i < 12; i++) {
           Math.abs(l.x - s.x * TILE),
           Math.abs(l.x - (s.x + s.w) * TILE),
         ) < TILE * 7 &&
-        Math.abs(l.y - (s.y * TILE - 26)) < TILE * 3,
+        l.y > s.y * TILE &&
+        l.y < s.y * TILE + TILE * 4,
     );
     if (!covered) {
       failures++;
@@ -167,6 +167,34 @@ for (let i = 0; i < 12; i++) {
   if (gatekeepers.length < guardedShafts) {
     failures++;
     console.error(`  !! ${gatekeepers.length} gatekeepers for ${guardedShafts} walkable shafts`);
+  }
+
+  // Doorway invariants: every gatekeeper emitter must be bolted flush INSIDE
+  // a doorway — a solid wall tile directly behind it at the beam row, mounted
+  // exactly at a mouth edge, beam spanning the doorway exactly (never
+  // piercing the far wall, never floating in open air).
+  for (const l of gatekeepers) {
+    const row = Math.floor(l.y / TILE);
+    const col = l.dir > 0 ? Math.floor(l.x / TILE) - 1 : Math.floor(l.x / TILE);
+    if (!map.isSolid(col, row)) {
+      failures++;
+      console.error(`  !! gatekeeper ${l.id} at (${l.x},${l.y}) has no wall behind it`);
+    }
+    const host = tomb.shafts.find(
+      (s) =>
+        l.floorY === s.y * TILE &&
+        (Math.abs(l.x - s.x * TILE) < 1 ||
+          Math.abs(l.x - (s.x + s.w) * TILE) < 1),
+    );
+    if (!host) {
+      failures++;
+      console.error(`  !! gatekeeper ${l.id} at (${l.x},${l.y}) is not at a mouth edge`);
+    } else if (Math.abs(l.span - host.w * TILE) > 0.5) {
+      failures++;
+      console.error(
+        `  !! gatekeeper ${l.id} span ${l.span} != doorway width ${host.w * TILE}`,
+      );
+    }
   }
 }
 
