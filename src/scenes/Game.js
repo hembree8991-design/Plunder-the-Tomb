@@ -123,7 +123,10 @@ export class Game {
     // The icon-sheet roster is the whole game now: register the defs so both
     // the HTML and canvas icon paths can resolve sheet cells, and warm the
     // sheet cache while the title screen is up.
-    registerRelicDefs(this.inventory.relicsData.relics);
+    registerRelicDefs([
+      ...this.inventory.relicsData.relics,
+      ...this.inventory.getTreasurePool(),
+    ]);
     relicSheetLibrary.preloadIconSheets();
     this.playerStats = new PlayerStats(gearData);
     this.diveTimer = new DiveTimer();
@@ -1652,13 +1655,15 @@ export class Game {
     const tag =
       item.relic.cursed
         ? "+CURSED Relic!"
-        : item.relic.rarity === "mythic"
-          ? "+Mythic Relic!"
-          : item.relic.rarity === "royal"
-            ? "+Royal Relic!"
-            : item.relic.rarity === "gilded"
-              ? "+Gilded Relic!"
-              : "+Relic";
+        : item.relic.treasure
+          ? "+TREASURE!"
+          : item.relic.rarity === "mythic"
+            ? "+Mythic Relic!"
+            : item.relic.rarity === "royal"
+              ? "+Royal Relic!"
+              : item.relic.rarity === "gilded"
+                ? "+Gilded Relic!"
+                : "+Relic";
     this.particles.burst(item.x, item.y - 12, color, 10, 130, 0.4, 3.5);
     this.particles.floatText(item.x, item.y - 26, tag, color);
     this._onRelicPickedUp(item.relic, stats);
@@ -5055,7 +5060,9 @@ export class Game {
           );
           this.particles.burst(this.player.cx, this.player.y - 14, "#48dbfb", 14, 160, 0.5, 4);
           this.hud.toast(
-            `Tide escaped! A clean ${tideReward.name} surfaces with you!`,
+            tideReward.treasure
+              ? "Tide escaped! Pure treasure surfaces with you — clean it to sell!"
+              : `Tide escaped! ${tideReward.name} surfaces with you — haul it to the Cleaning Shop!`,
             "good",
             3200,
           );
@@ -5195,7 +5202,9 @@ export class Game {
             new LootPickup(this.player.cx, this.player.y - 6, gauntletReward),
           );
           this.hud.toast(
-            `Gauntlet survived! A clean ${gauntletReward.name} drops at your feet!`,
+            gauntletReward.treasure
+              ? "Gauntlet survived! Pure treasure drops at your feet — clean it to sell!"
+              : `Gauntlet survived! ${gauntletReward.name} drops at your feet — unclean, the Cleaning Shop awaits!`,
             "good",
             3200,
           );

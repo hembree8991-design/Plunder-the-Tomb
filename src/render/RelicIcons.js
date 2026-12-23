@@ -1,7 +1,9 @@
 import { relicSheetLibrary } from "./RelicSheetLibrary.js";
 
 // defId -> relic def registry, populated once at game start so icon lookups
-// (sheet icon cells) work from both HTML and canvas render paths.
+// (sheet icon cells) work from both HTML and canvas render paths. Treasure
+// (jewelry) defs are registered here too — they have no sheet art and use
+// the generic per-tier treasure silhouettes below.
 const relicDefRegistry = new Map();
 
 export function registerRelicDefs(defs) {
@@ -188,6 +190,58 @@ const DIRTY_SVG = `
   <circle cx="39" cy="35" r="2.5" fill="#5a4832"/>
 `;
 
+// ==================== Treasure (Jewelry) Silhouettes ====================
+// Jewelry defs carry no icon sheet — they render one of three generic
+// silhouettes (ring / pendant / bead collar), tinted by the rarity ladder
+// so tier reads at a glance. Shape choice is a stable hash of the def id.
+const TREASURE_TINTS = {
+  common: "#a9c5c0",
+  gilded: "#f2c94c",
+  royal: "#c39bd3",
+  mythic: "#7ef9ff",
+};
+
+function treasureTint(rarity) {
+  return TREASURE_TINTS[rarity] || TREASURE_TINTS.common;
+}
+
+function treasureBody(defId, rarity) {
+  let h = 0;
+  for (let i = 0; i < defId.length; i++) h = (h * 31 + defId.charCodeAt(i)) >>> 0;
+  const g = treasureTint(rarity);
+  const shape = h % 3;
+  if (shape === 0) {
+    // Ring with a set gem.
+    return `
+      <circle cx="32" cy="38" r="15" fill="none" stroke="${g}" stroke-width="7"/>
+      <circle cx="32" cy="38" r="15" fill="none" stroke="#1e1610" stroke-width="2"/>
+      <circle cx="32" cy="38" r="18.5" fill="none" stroke="#1e1610" stroke-width="1.6"/>
+      <polygon points="32,12 40,22 32,30 24,22" fill="${g}" stroke="#1e1610" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="32,15 36,21 32,26 28,21" fill="#ffffff" opacity="0.35"/>
+    `;
+  }
+  if (shape === 1) {
+    // Pendant on a chain.
+    return `
+      <path d="M16 10 Q32 30 48 10" fill="none" stroke="#d9a441" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="32" cy="27" r="4" fill="none" stroke="#d9a441" stroke-width="2.4"/>
+      <line x1="32" y1="31" x2="32" y2="35" stroke="#d9a441" stroke-width="2.4"/>
+      <path d="M32 35 L45 46 L32 58 L19 46 Z" fill="${g}" stroke="#1e1610" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M32 39 L41 46 L32 54 L23 46 Z" fill="#ffffff" opacity="0.28"/>
+    `;
+  }
+  // Bead collar / strand.
+  return `
+    <path d="M12 20 Q32 52 52 20" fill="none" stroke="#1e1610" stroke-width="8" stroke-linecap="round"/>
+    <path d="M12 20 Q32 52 52 20" fill="none" stroke="${g}" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="18" cy="26" r="4.5" fill="${g}" stroke="#1e1610" stroke-width="1.8"/>
+    <circle cx="26" cy="36" r="4.5" fill="${g}" stroke="#1e1610" stroke-width="1.8"/>
+    <circle cx="38" cy="36" r="4.5" fill="${g}" stroke="#1e1610" stroke-width="1.8"/>
+    <circle cx="46" cy="26" r="4.5" fill="${g}" stroke="#1e1610" stroke-width="1.8"/>
+    <polygon points="32,44 38,51 32,58 26,51" fill="${g}" stroke="#1e1610" stroke-width="2" stroke-linejoin="round"/>
+  `;
+}
+
 const UNKNOWN_SVG = `
   <rect x="15" y="13" width="34" height="38" rx="5" fill="#e6cfa8" stroke="#1e1610" stroke-width="2.5"/>
   <path d="M15 24 L32 34 L49 24" fill="none" stroke="#8c1d2c" stroke-width="2.4"/>
@@ -208,7 +262,12 @@ export function getRelicIconSvg(defId, { state = "revealed", size = 48 } = {}) {
       }
     }
   }
-  let body = ICON_BODIES[defId] || ICON_BODIES.terracotta_shard;
+  let body;
+  if (def?.treasure) {
+    body = treasureBody(defId, def.rarity);
+  } else {
+    body = ICON_BODIES[defId] || ICON_BODIES.terracotta_shard;
+  }
   if (state === "dirty") body = DIRTY_SVG;
   else if (state === "unknown") body = UNKNOWN_SVG;
 
@@ -289,6 +348,25 @@ export function drawRelicMiniOnCanvas(ctx, defId, x, y, scale = 1) {
     ctx.beginPath();
     ctx.arc(-2, -6, 2, 0, Math.PI * 2);
     ctx.fill();
+  } else if (def?.treasure) {
+    // Jewelry: small rarity-tinted gem.
+    const gem =
+      def.rarity === "mythic"
+        ? "#7ef9ff"
+        : def.rarity === "royal"
+          ? "#c39bd3"
+          : def.rarity === "gilded"
+            ? "#f2c94c"
+            : "#a9c5c0";
+    ctx.fillStyle = gem;
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(9, 0);
+    ctx.lineTo(0, 12);
+    ctx.lineTo(-9, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Painted Linen Mask Fragment or fallback
     ctx.fillStyle = "#2d4c70";

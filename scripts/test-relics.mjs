@@ -67,9 +67,10 @@ import {
 } from "../src/systems/PlayerStats.js";
 import relicsBatch1Defs from "../src/data/relics_batch1.json" with { type: "json" };
 import relicsBatch2Defs from "../src/data/relics_batch2.json" with { type: "json" };
+import relicsTreasureDefs from "../src/data/relics_treasure.json" with { type: "json" };
 import gearData from "../src/data/gear.json" with { type: "json" };
 import levelsData from "../src/data/levels.json" with { type: "json" };
-import { Inventory } from "../src/systems/Inventory.js";
+import { Inventory, TREASURE_DROP_CHANCE } from "../src/systems/Inventory.js";
 
 // Deterministic LCG so drop-pool regression tests never flake.
 function makeLcg(seed = 123456789) {
@@ -779,6 +780,169 @@ test("Batch-2 shop economy: haggle counter, discount math, shopBought flag", () 
   const res = inv.buyShopRelic(inv.shopStock[0].id, richEco, 0.1);
   assert.ok(res.ok, "discounted purchase succeeds");
   assert.equal(res.relic.shopBought, true, "shop-bought relics skip the cleaning station");
+});
+
+// ==================== Treasure (jewelry) rework tests (2026-12-22) ====================
+// Jewelry drops: flat 40% of every roll, unclean by default (the extraction
+// speed-bracket bonus is the ONLY clean-&-revealed source), auto-reveal on
+// cleaning completion, never socketable, never shop-stocked, sell-only.
+
+test("treasure roster is structurally valid (23 jewelry defs, no effect/slots/binding)", () => {
+  const treasures = relicsTreasureDefs.relics || [];
+  assert.equal(treasures.length, 23);
+  const rarities = new Set(["common", "gilded", "royal", "mythic"]);
+  const effectIds = new Set([
+    ...relicsBatch1Defs.relics.map((r) => r.id),
+    ...relicsBatch2Defs.relics.map((r) => r.id),
+  ]);
+  const seen = new Set();
+  for (const r of treasures) {
+    assert.ok(!seen.has(r.id), `${r.id} duplicated within treasure roster`);
+    seen.add(r.id);
+    assert.ok(!effectIds.has(r.id), `${r.id} clashes with an effect roster id`);
+    assert.equal(r.treasure, true, `${r.id}: missing treasure flag`);
+    assert.equal(r.effect, undefined, `${r.id}: treasure must not carry an effect`);
+    assert.equal(r.boundItem, undefined, `${r.id}: treasure must not bind`);
+    assert.equal(r.slots, undefined, `${r.id}: treasure must not define slots`);
+    assert.equal(r.cleanTime, "quick", `${r.id}: treasure cleans fast`);
+    assert.ok(rarities.has(r.rarity), `${r.id}: bad rarity ${r.rarity}`);
+    assert.ok(r.baseGold > 0, `${r.id}: baseGold must be positive`);
+    assert.equal(r.icon, undefined, `${r.id}: treasure uses generic silhouettes (no sheet)`);
+  }
+});
+
+test("flat 40% treasure chance applies across drop stages", () => {
+  assert.equal(TREASURE_DROP_CHANCE, 0.4);
+  const inv = makeTestInventory();
+  const treasureIds = new Set(relicsTreasureDefs.relics.map((r) => r.id));
+  for (const [name, roll] of [
+    ["rollRandomLoot (floor pickups)", (rng) => inv.rollRandomLoot("outer_sand", { rng })],
+    ["rollBatch1Loot (event rooms)", (rng) => inv.rollBatch1Loot("outer_sand", { rng })],
+  ]) {
+    const rng = makeLcg(0x7ea5e0);
+    let treasureCount = 0;
+    const rolls = 2000;
+    for (let i = 0; i < rolls; i++) {
+      if (treasureIds.has(roll(rng).defId)) treasureCount++;
+    }
+    const share = treasureCount / rolls;
+    assert.ok(
+      Math.abs(share - TREASURE_DROP_CHANCE) < 0.04,
+      `${name}: treasure share ${share.toFixed(3)} should sit near ${TREASURE_DROP_CHANCE}`,
+    );
+  }
+});
+
+test("treasure never rolls from a forced-cursed plinth", () => {
+  const inv = makeTestInventory();
+  const treasureIds = new Set(relicsTreasureDefs.relics.map((r) => r.id));
+  const rng = makeLcg(0xc15eed);
+  for (let i = 0; i < 100; i++) {
+    const relic = inv.rollRandomLoot("outer_sand", { forceCursed: true, rng });
+    assert.equal(relic.rarity, "cursed");
+    assert.ok(!treasureIds.has(relic.defId), `${relic.defId} must not be treasure`);
+    assert.equal(relic.treasure, false);
+  }
+});
+
+test("all non-bracket drops arrive unclean (dirty), bracket bonus stays clean", () => {
+  const inv = makeTestInventory();
+  const rng = makeLcg(97531);
+  const floor = inv.rollRandomLoot("outer_sand", { rng });
+  assert.equal(floor.state, "dirty");
+  assert.equal(floor.treasure !== undefined, true, "instances must stamp the treasure flag");
+
+  const event = inv.rollBatch1Loot("outer_sand", { rng });
+  assert.equal(event.state, "dirty");
+
+  // The fast extraction bonus is still the ONE clean & revealed source.
+  const fast = inv.rollSpeedBracketBonus("outer_sand", 90, makeLcg(0x9a8b7c));
+  assert.equal(fast.bracket, "fast");
+  assert.equal(fast.relic.state, "revealed");
+  assert.equal(fast.relic.source, "batch1");
+});
+
+test("cleaning auto-reveals treasure straight into the revealed vault", () => {
+  const inv = makeTestInventory();
+  const treasureDef = relicsTreasureDefs.relics[0];
+  const relic = inv.createRelicInstance(treasureDef, inv.getLevelDef("outer_sand"));
+  assert.equal(relic.state, "dirty");
+  assert.equal(relic.treasure, true);
+  assert.equal(relic.cleanSeconds, 6, "quick clean duration (new in the treasure rework)");
+
+  inv.dirtyVault.push(relic);
+  inv.startCleaningBatch();
+  const res = inv.advanceCleaningBatch(10); // long past the 6s quick clean
+  assert.equal(res.completed, true);
+  assert.equal(res.relic.state, "revealed");
+  assert.equal(res.relic.cleanProgress, 1);
+  assert.ok(inv.revealedVault.includes(res.relic), "jewelry banks straight to the revealed vault");
+  assert.equal(inv.cleanedReady.length, 0, "treasure skips the Identifier Desk");
+  assert.ok(inv.discoveredRelics.has(treasureDef.id));
+
+  // Non-treasure cleaning is unchanged: cleaned -> unknown -> Identifier Desk.
+  const plainDef = relicsBatch1Defs.relics[0];
+  const plain = inv.createRelicInstance(plainDef, inv.getLevelDef("outer_sand"));
+  inv.dirtyVault.push(plain);
+  inv.startCleaningBatch();
+  const res2 = inv.advanceCleaningBatch(20); // past the 14s "fast" clean
+  assert.equal(res2.completed, true);
+  assert.equal(res2.relic.state, "unknown");
+  assert.ok(inv.cleanedReady.includes(res2.relic));
+  assert.ok(!inv.revealedVault.includes(plain));
+});
+
+test("treasure is sell-only: isGoldOnlyRelic true, socketEnchantment rejects it", () => {
+  const inv = makeTestInventory();
+  const relic = inv.createRelicInstance(relicsTreasureDefs.relics[0], inv.getLevelDef("outer_sand"));
+  assert.equal(inv.isGoldOnlyRelic(relic), true);
+
+  relic.state = "revealed";
+  inv.revealedVault.push(relic);
+  const res = inv.socketEnchantment("scepter", relic.uid);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "treasure");
+  assert.ok(inv.revealedVault.includes(relic), "rejected treasure stays in the vault");
+  assert.equal(inv.getSocketedCount(), 0);
+});
+
+test("shop never stocks treasure; getRelicDef still resolves treasure ids", () => {
+  const inv = makeTestInventory();
+  const treasureIds = new Set(relicsTreasureDefs.relics.map((r) => r.id));
+  const shopDefs = inv.getShopRelicDefs();
+  assert.equal(
+    shopDefs.some((r) => treasureIds.has(r.id)),
+    false,
+    "Antiquities Buyer catalog must exclude jewelry",
+  );
+  // Shelf restock loop: jewelry must never land on the shelf.
+  for (let i = 0; i < 60; i++) {
+    inv.restockShop();
+    for (const r of inv.shopStock) {
+      assert.ok(!treasureIds.has(r.id), `shelf stocked treasure ${r.id}`);
+    }
+  }
+  // Def lookup still works for both rosters (cleaning/UI rely on it).
+  const tDef = relicsTreasureDefs.relics[0];
+  assert.equal(inv.getRelicDef(tDef.id)?.treasure, true);
+  assert.ok(inv.getRelicDef(relicsBatch1Defs.relics[0].id));
+  assert.ok(inv.getTreasurePool().length === 23);
+});
+
+test("treasure sells for more gold than same-tier effect relics (base value)", () => {
+  // The design contract: jewelry is priced ~1.3-1.5x its tier so selling
+  // treasure beats hoarding it. Check every treasure def out-values the
+  // median same-rarity effect def at pristine condition (x1 mult).
+  const effect = [...relicsBatch1Defs.relics, ...relicsBatch2Defs.relics];
+  for (const t of relicsTreasureDefs.relics) {
+    const sameTier = effect.filter((r) => r.rarity === t.rarity && !r.builtInCurse);
+    assert.ok(sameTier.length > 0, `no effect relics in tier ${t.rarity}`);
+    const avg = sameTier.reduce((s, r) => s + r.baseGold, 0) / sameTier.length;
+    assert.ok(
+      t.baseGold > avg,
+      `${t.id} (${t.baseGold}g) must out-value its tier average (${Math.round(avg)}g)`,
+    );
+  }
 });
 
 console.log(`relic tests: ${passed} passed, ${failed} failed`);

@@ -2,6 +2,7 @@ import "./style.css";
 import { Game } from "./scenes/Game.js";
 import relicsBatch1 from "./data/relics_batch1.json";
 import relicsBatch2 from "./data/relics_batch2.json";
+import relicsTreasure from "./data/relics_treasure.json";
 
 const game = new Game({
   canvas: document.getElementById("game-canvas"),
@@ -13,14 +14,19 @@ const game = new Game({
 
 // Dev relic test bench (open with ?dev=1):
 //   __pttDev.grantRelic("sun_lance_focusing_crystal")  socket one relic
-//   __pttDev.grantAll()                                socket all 96
+//   __pttDev.grantAll()                                socket all effect relics
 //   __pttDev.grantWeapon("scepter")                    unlock + select a weapon
 //   __pttDev.clearRelics()                             unsocket everything
+//   __pttDev.dropTreasure()                            force a treasure satchel drop
 if (new URLSearchParams(window.location.search).has("dev")) {
   const defsById = new Map(
     (game.inventory.getEventRelicPool?.() || []).map((d) => [d.id, d]),
   );
-  const catalog = [...(relicsBatch1.relics || []), ...(relicsBatch2.relics || [])];
+  const catalog = [
+    ...(relicsBatch1.relics || []),
+    ...(relicsBatch2.relics || []),
+    ...(relicsTreasure.relics || []),
+  ];
   for (const d of catalog) if (!defsById.has(d.id)) defsById.set(d.id, d);
   window.__ptt = game;
   window.__pttDev = {
@@ -35,7 +41,10 @@ if (new URLSearchParams(window.location.search).has("dev")) {
     },
     grantAll() {
       const out = [];
-      for (const id of defsById.keys()) out.push(this.grantRelic(id));
+      for (const [id, def] of defsById) {
+        if (def.treasure) continue; // jewelry is sell-only, never sockets
+        out.push(this.grantRelic(id));
+      }
       return out.length;
     },
     clearRelics() {
@@ -51,9 +60,21 @@ if (new URLSearchParams(window.location.search).has("dev")) {
     startDive() {
       if (game.mode !== "TOMB") game._enterTomb();
     },
+    dropTreasure() {
+      // Force one treasure drop straight into the satchel (dirty, like a
+      // real floor find) so the clean -> auto-reveal -> sell flow can be
+      // checked without waiting on drop odds.
+      const pool = game.inventory.getTreasurePool();
+      const def = pool[Math.floor(Math.random() * pool.length)];
+      if (!def) return { ok: false, reason: "no treasure pool" };
+      const relic = game.inventory.createRelicInstance(def, null);
+      game.inventory.addToSatchel(relic);
+      return { ok: true, relic };
+    },
   };
   console.info("[dev] relic bench ready: window.__pttDev", [
-    "grantRelic(id)", "grantAll()", "grantWeapon(name)", "clearRelics()", "startDive()",
+    "grantRelic(id)", "grantAll()", "grantWeapon(name)", "clearRelics()",
+    "startDive()", "dropTreasure()",
   ]);
 }
 

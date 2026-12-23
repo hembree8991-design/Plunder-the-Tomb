@@ -8,6 +8,7 @@
   ],
   "cleanDurations": {
     "fast": 14,
+    "quick": 6,
     "medium": 22,
     "slow": 32,
     "very_slow": 44

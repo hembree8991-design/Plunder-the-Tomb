@@ -163,15 +163,45 @@ for (const r of b2Audit.rows) {
   }
 }
 
+// ============ Treasure (jewelry) roster validation ============
+// Treasure defs are pure-jewelry sell-only drops: treasure flag on, NO
+// effect, NO boundItem/slots (never socketable), quick clean time, sane
+// rarity/gold, and unique ids across all three rosters.
+const treasure = { total: 0, errors: [] };
+const tdata = JSON.parse(read("src/data/relics_treasure.json"));
+const treasures = tdata.relics || [];
+treasure.total = treasures.length;
+for (const relic of treasures) {
+  const id = relic.id;
+  const fail = (msg) => treasure.errors.push(`${id}: ${msg}`);
+  if (seenIds.has(id)) fail(`duplicate id (also in an effect roster)`);
+  seenIds.add(id);
+  if (relic.treasure !== true) fail("missing treasure: true flag");
+  if (relic.effect) fail("treasure must not carry an effect payload");
+  if (relic.boundItem) fail("treasure must not bind to a gear piece");
+  if (relic.slots !== undefined) fail("treasure must not define slots");
+  if (relic.cleanTime !== "quick") fail(`cleanTime "${relic.cleanTime}" — treasure cleans fast (quick)`);
+  if (!VALID_RARITIES.has(relic.rarity) || relic.rarity === "cursed")
+    fail(`bad rarity "${relic.rarity}"`);
+  if (!(relic.baseGold > 0)) fail("baseGold must be a positive number");
+  if (![1, 2, 3].includes(relic.level)) fail(`bad level "${relic.level}"`);
+}
+
 if (process.argv.includes("--json")) {
   console.log(
     JSON.stringify(
-      { total: relics.length, wired: rows.filter((r) => r.wired).length, rows, batch2 },
+      {
+        total: relics.length,
+        wired: rows.filter((r) => r.wired).length,
+        rows,
+        batch2,
+        treasure,
+      },
       null,
       2,
     ),
   );
-  process.exit(errors || batch2.errors.length ? 1 : 0);
+  process.exit(errors || batch2.errors.length || treasure.errors.length ? 1 : 0);
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -198,4 +228,12 @@ console.log(
 );
 for (const e of batch2.errors) console.log(`  !! ${e}`);
 
-process.exit(errors || batch2.errors.length ? 1 : 0);
+console.log(
+  `\nTreasure (jewelry) audit — ${treasure.total - treasure.errors.length}/${treasure.total} checks passed ` +
+    `(no effect/binding/slots, quick clean, unique ids)`,
+);
+for (const e of treasure.errors) console.log(`  !! ${e}`);
+
+process.exit(
+  errors || batch2.errors.length || treasure.errors.length ? 1 : 0,
+);

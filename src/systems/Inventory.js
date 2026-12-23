@@ -1,9 +1,20 @@
 import relicsBatch1 from "../data/relics_batch1.json" with { type: "json" };
 import relicsBatch2 from "../data/relics_batch2.json" with { type: "json" };
+import relicsTreasure from "../data/relics_treasure.json" with { type: "json" };
 import { IMPLEMENTED_EFFECT_KEYS } from "./PlayerStats.js";
 
 const DEFAULT_PASSIVE_RELIC_CHANCE = 1 / 7;
 const RARITY_RANK = { common: 0, gilded: 1, royal: 2, mythic: 3, cursed: 4 };
+
+// ==================== Treasure (Jewelry) Drops ====================
+// Flat probability applied to EVERY relic drop roll at every stage: floor
+// pickups, elite bonuses, event rooms and hard events all draw jewelry-vs-
+// effect first. When treasure wins, the item is a piece of jewelry from
+// relics_treasure.json — no effect, never socketable, sells for gold. The
+// cursed plinth (forceCursed) never rolls treasure. The one exception to
+// "everything drops dirty" is the speed-bracket extraction bonus, which
+// still arrives clean & revealed.
+export const TREASURE_DROP_CHANCE = 0.4;
 
 // ==================== Stage-Gated Rarity Profiles ====================
 // Every normal relic drop scales with the delve stage: Stage 1 is almost
@@ -120,6 +131,10 @@ export class Inventory {
     this.gearData = gearData;
     this.levelsData = levelsData;
     this.batch1Data = relicsBatch1;
+    // Treasure roster lives OUTSIDE relicsData.relics: the shop shelf,
+    // compendium and effect wiring never see it; only drop rolls and the
+    // Sell All Treasure group do (see getTreasurePool).
+    this.treasureData = relicsTreasure;
 
     // relics_batch1.json + relics_batch2.json are the ONLY relic rosters in
     // the game — the legacy 75-relic relics.json was deleted (2026-12-21).
@@ -259,14 +274,40 @@ export class Inventory {
   }
 
   getRelicDef(defId) {
-    return this.relicsData.relics.find((r) => r.id === defId) || null;
+    return (
+      this.relicsData.relics.find((r) => r.id === defId) ||
+      this.getTreasurePool().find((r) => r.id === defId) ||
+      null
+    );
+  }
+
+  /** Pure-jewelry roster (relics_treasure.json) — never socketable, gold only. */
+  getTreasurePool() {
+    return this.treasureData?.relics || [];
+  }
+
+  // Roll one treasure def for a drop. Respects the stage level gate and (for
+  // hard-event / floor-guaranteed rolls) the minimum rarity; falls back to
+  // the base jewelry set when the tier has nothing in that bracket.
+  _rollTreasureDrop(levelDef, { minRarity = null, rng = Math.random } = {}) {
+    const all = this.getTreasurePool();
+    if (!all.length) return null;
+    let pool = all.filter((r) => r.level <= (levelDef?.index ?? 1));
+    if (pool.length === 0) pool = all.filter((r) => r.level === 1);
+    if (minRarity && RARITY_RANK[minRarity] !== undefined) {
+      const minRank = RARITY_RANK[minRarity];
+      const higher = pool.filter((r) => (RARITY_RANK[r.rarity] ?? 0) >= minRank);
+      if (higher.length > 0) pool = higher;
+    }
+    return pool[Math.floor(rng() * pool.length)] || null;
   }
 
   // ==================== Antiquities Buyer — Relic Shop ====================
 
-  /** Full catalog the Antiquities Buyer has on hand (Forbidden relics are not for sale). */
+  /** Full catalog the Antiquities Buyer has on hand (Forbidden relics are not
+   *  for sale; treasure/jewelry is sell-only and never stocked). */
   getShopRelicDefs() {
-    return this.relicsData.relics.filter((r) => r.rarity !== "cursed");
+    return this.relicsData.relics.filter((r) => r.rarity !== "cursed" && !r.treasure);
   }
 
   // ==================== Antiquities Buyer — Limited Stock ====================
@@ -286,7 +327,9 @@ export class Inventory {
     ];
     const byGear = new Map();
     for (const r of this.relicsData.relics) {
-      if (r.rarity === "cursed") continue;
+      // Cursed relics and treasure/jewelry never stock the shelf — the
+      // Antiquities Buyer sells effect relics only.
+      if (r.rarity === "cursed" || r.treasure) continue;
       const gear = r.boundItem || "universal";
       if (!byGear.has(gear)) byGear.set(gear, []);
       byGear.get(gear).push(r);
@@ -379,6 +422,7 @@ export class Inventory {
       boostLabel: relicDef.boostLabel,
       boundItem: relicDef.boundItem || "universal",
       effect: relicDef.effect || null,
+      treasure: Boolean(relicDef.treasure),
       curseEffect: relicDef.curseEffect || null,
       builtInCurse: Boolean(relicDef.builtInCurse),
       setTag: relicDef.setTag,
@@ -411,6 +455,13 @@ export class Inventory {
         const def = forbiddenPool[Math.floor(rng() * forbiddenPool.length)];
         return this.createRelicInstance(def, levelDef, rng);
       }
+    }
+
+    // Jewelry-vs-effect draw (flat TREASURE_DROP_CHANCE). Cursed plinths
+    // never roll treasure — forceCursed returns above.
+    if (rng() < TREASURE_DROP_CHANCE) {
+      const tDef = this._rollTreasureDrop(levelDef, { minRarity, rng });
+      if (tDef) return this.createRelicInstance(tDef, levelDef, rng);
     }
 
     let pool = this.relicsData.relics.filter(
@@ -478,19 +529,21 @@ export class Inventory {
    * The pool event-room rewards, hard-event loot, and speed-bracket bonuses
    * draw from: the FULL merged sheet-art roster (Batch 1 + Batch 2, 96 defs).
    * Historically named `getBatch1Pool` and Batch-1-only — Batch-2 relics were
-   * unrollable from every event path until this was merged (fixed 2026-12-22;
-   * both batches share the "drop from event rooms fully revealed" contract).
+   * unrollable from every event path until this was merged (fixed 2026-12-22).
+   * Treasure defs live in a separate roster and are NOT in this pool.
    */
   getEventRelicPool() {
     return this.relicsData.relics;
   }
 
   /**
-   * Event-drop relics drop from event rooms fully revealed: clean, known
-   * effect, no Cleaning Station / Identifier Desk visit. The
-   * `source: "batch1"` marker (historical name — it means "clean event-drop
-   * instance", covering BOTH batches) routes extraction banking and
-   * speed-bracket bonuses through the revealed-vault path.
+   * Clean, fully-revealed instance creator. Since the treasure-rework
+   * (2026-12-22) event drops fall DIRTY like every other drop; the only
+   * in-dive source that produces revealed instances is the speed-bracket
+   * extraction bonus. `createBatch1Instance` (historical name — it means
+   * "clean revealed instance") now serves that bonus plus shop-bought
+   * relics. The `source: "batch1"` marker routes extraction banking and
+   * keepBestOnDeath through the revealed-vault path.
    */
   createBatch1Instance(relicDef, levelDef, rng = Math.random) {
     const condition = this._rollCondition(rng);
@@ -519,6 +572,7 @@ export class Inventory {
       cooldown: relicDef.cooldown || null,
       boundItem: relicDef.boundItem || "universal",
       comboTags: relicDef.comboTags || [],
+      treasure: Boolean(relicDef.treasure),
       curseEffect: relicDef.curseEffect || null,
       builtInCurse: Boolean(relicDef.builtInCurse),
       setTag: relicDef.setTag,
@@ -535,11 +589,22 @@ export class Inventory {
 
   rollBatch1Loot(
     levelId = "outer_sand",
-    { minRarity = null, rng = Math.random } = {},
+    { minRarity = null, rng = Math.random, clean = false } = {},
   ) {
     const levelDef = this.getLevelDef(levelId);
     const all = this.getEventRelicPool();
     if (all.length === 0) return this.rollRandomLoot(levelId, { rng });
+
+    // Jewelry-vs-effect draw (flat TREASURE_DROP_CHANCE): when treasure
+    // wins, an event room drops jewelry instead of an effect relic.
+    if (rng() < TREASURE_DROP_CHANCE) {
+      const tDef = this._rollTreasureDrop(levelDef, { minRarity, rng });
+      if (tDef) {
+        return clean
+          ? this.createBatch1Instance(tDef, levelDef, rng)
+          : this.createRelicInstance(tDef, levelDef, rng);
+      }
+    }
 
     // Stage-gated event-room weights (see STAGE_DROP_PROFILES): Stage 1 is
     // Common/Gilded only; Mythic first appears at Stage 3.
@@ -580,7 +645,11 @@ export class Inventory {
       }
     }
     const def = tierPool[Math.floor(rng() * tierPool.length)];
-    return this.createBatch1Instance(def, levelDef, rng);
+    // Event drops fall DIRTY (cleanTime still applies); the speed-bracket
+    // bonus passes `clean` to keep its clean-&-revealed contract.
+    return clean
+      ? this.createBatch1Instance(def, levelDef, rng)
+      : this.createRelicInstance(def, levelDef, rng);
   }
 
   getSatchelUsedSlots() {
@@ -632,10 +701,29 @@ export class Inventory {
 
     const levelDef = this.getLevelDef(levelId);
     if (bracket === "fast") {
-      return { bracket, relic: this.rollBatch1Loot(levelId, { rng }), elapsedSec };
+      return {
+        bracket,
+        relic: this.rollBatch1Loot(levelId, { rng, clean: true }),
+        elapsedSec,
+      };
     }
 
     // Swift: boosted tier table, min Gilded, ignores the stage Mythic ceiling.
+    // The extraction bonus is the ONE clean-&-revealed drop source — jewelry
+    // rolled here arrives pre-cleaned too.
+    if (rng() < TREASURE_DROP_CHANCE) {
+      const tDef = this._rollTreasureDrop(levelDef, {
+        minRarity: "gilded",
+        rng,
+      });
+      if (tDef) {
+        return {
+          bracket,
+          relic: this.createBatch1Instance(tDef, levelDef, rng),
+          elapsedSec,
+        };
+      }
+    }
     const profile = getStageDropProfile(levelDef?.index ?? 1);
     const tier = pickWeightedTier(profile.swift, rng);
     const all = this.getEventRelicPool();
@@ -746,8 +834,17 @@ export class Inventory {
     if (this.cleaningJob.elapsedSeconds >= total) {
       const finishedItem = this.cleaningJob.item;
       finishedItem.cleanProgress = 1;
-      finishedItem.state = "unknown";
-      this.cleanedReady.push(finishedItem);
+      if (finishedItem.treasure) {
+        // Jewelry auto-reveals the moment cleaning finishes — the
+        // Identifier Desk is skipped entirely and it banks straight into
+        // the revealed vault as sell-only treasure.
+        finishedItem.state = "revealed";
+        this.revealedVault.push(finishedItem);
+        this.discoveredRelics.add(finishedItem.defId);
+      } else {
+        finishedItem.state = "unknown";
+        this.cleanedReady.push(finishedItem);
+      }
       this.cleaningJob = null;
 
       if (this.cleaningBatch.length > 0) {
@@ -780,7 +877,13 @@ export class Inventory {
   collectCleanedRelics() {
     if (this.cleanedReady.length === 0) return [];
     const collected = this.cleanedReady.splice(0, this.cleanedReady.length);
-    this.unknownChest.push(...collected);
+    // Treasure never reaches cleanedReady (advanceCleaningBatch banks it
+    // straight into the revealed vault), but route defensively anyway.
+    const treasure = collected.filter((r) => r.treasure);
+    const unknown = collected.filter((r) => !r.treasure);
+    for (const r of treasure) r.state = "revealed";
+    this.revealedVault.push(...treasure);
+    this.unknownChest.push(...unknown);
     return collected;
   }
 
@@ -910,12 +1013,14 @@ export class Inventory {
     return removed;
   }
 
-  // A relic is "gold only" (treasure) when it has no effect payload or none
-  // of its effect keys are wired into gameplay yet. The Antiquities Buyer
+  // A relic is "gold only" (treasure) when it's jewelry from the treasure
+  // roster (treasure flag) or when it has no effect payload / none of its
+  // effect keys are wired into gameplay yet. The Antiquities Buyer
   // bulk-sells treasure in one click; relics with real effects are sold
   // individually. As combat hooks get implemented (IMPLEMENTED_EFFECT_KEYS),
   // those relics automatically leave the treasure group.
   isGoldOnlyRelic(relic) {
+    if (relic?.treasure) return true;
     const effect = relic?.effect;
     if (!effect || typeof effect !== "object") return true;
     return !Object.keys(effect).some((key) => IMPLEMENTED_EFFECT_KEYS.has(key));
@@ -1103,6 +1208,8 @@ export class Inventory {
     const idx = this.revealedVault.findIndex((r) => r.uid === uid);
     if (idx === -1) return { ok: false, reason: "missing" };
     const relic = this.revealedVault[idx];
+    // Jewelry is sell-only — it can never take a socket.
+    if (relic.treasure) return { ok: false, reason: "treasure" };
     if (!this.relicFitsItem(relic, def)) return { ok: false, reason: "fit" };
     this.revealedVault.splice(idx, 1);
     sockets.push(relic);

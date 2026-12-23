@@ -644,7 +644,6 @@ export class Modals {
 
     this._marketTab = "sell";
     this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
-    this._sellSubTab = "identified";
     this._waresResizeHandler = null;
     this._compTab = "bestiary";
     this._compReturnTo = "title";
@@ -1968,7 +1967,10 @@ export class Modals {
     // Discovery progress per tab — undiscovered entries render as "???" in
     // the tab bodies, so the counts make the collection gap visible.
     const inv = this.inventory;
-    const relicDefs = inv.relicsData?.relics || [];
+    const relicDefs = [
+      ...(inv.relicsData?.relics || []),
+      ...(inv.getTreasurePool?.() || []),
+    ];
     const tombLevels = inv.levelsData?.levels || [];
     const bestiaryKinds = COMPENDIUM_BESTIARY_GROUPS.flatMap((g) => g.kinds).concat("stalker");
     const compCounts = {
@@ -2140,7 +2142,12 @@ export class Modals {
 
   _compendiumRelicsHtml() {
     const data = this.inventory.relicsData || {};
-    const relics = data.relics || [];
+    // Effect relics + the treasure (jewelry) roster — jewelry is catalogue-
+    // worthy even though it never sockets and sells for gold only.
+    const relics = [
+      ...(data.relics || []),
+      ...(this.inventory.getTreasurePool?.() || []),
+    ];
     const conditions = (data.conditions || [])
       .map((c) => `${c.label} ×${c.mult}`)
       .join(" • ");
@@ -2558,7 +2565,11 @@ export class Modals {
             .join("")}</div>`;
 
     const vault = inv.revealedVault;
-    const fitting = selDef ? vault.filter((r) => inv.relicFitsItem(r, selDef)) : [];
+    // Jewelry is sell-only — it never appears as a socket candidate.
+    const socketable = vault.filter((r) => !r.treasure);
+    const fitting = selDef
+      ? socketable.filter((r) => inv.relicFitsItem(r, selDef))
+      : [];
     const fittingFull = selDef ? slotsUsed >= slotsCap : true;
     const vaultHtml =
       fitting.length === 0
@@ -2891,11 +2902,6 @@ export class Modals {
     this._marketVendor = vendor || (initialTab === "sell" ? "buyer" : "outfitter");
     const allowedTabs = this._marketTabsForVendor();
     this._marketTab = allowedTabs.includes(initialTab) ? initialTab : allowedTabs[0];
-    if (this.inventory.revealedVault.length === 0 && this.inventory.unknownChest.length > 0) {
-      this._sellSubTab = "unidentified";
-    } else {
-      this._sellSubTab = "identified";
-    }
     this.onStateChange?.();
     this._renderMarket();
   }
@@ -2992,8 +2998,11 @@ export class Modals {
     if (this._marketTab === "sell") {
       const items = this.inventory.revealedVault;
       const unidItems = this.inventory.unknownChest;
-      // Treasure = relics with no wired combat effect (pure gold value at any
-      // rarity) -> one bulk-sell button. Effect relics are sold one at a time.
+      // One merged sell list (2026-12-22 treasure rework): revealed relics
+      // (treasure + effect) and cleaned-unidentified quick-sales on a single
+      // screen. Treasure = jewelry & relics with no wired combat effect
+      // (pure gold value at any rarity) -> bulk-sell button; effect relics
+      // sell one at a time; unidentified quick-sells at 40%.
       const treasure = items.filter((r) => this.inventory.isGoldOnlyRelic(r));
       const effectRelics = items.filter((r) => !this.inventory.isGoldOnlyRelic(r));
       const treasureTotal = treasure.reduce((sum, r) => sum + calcSellPrice(r), 0);
@@ -3002,120 +3011,110 @@ export class Modals {
         0,
       );
 
-      if (this._sellSubTab === "unidentified" && unidItems.length === 0 && items.length > 0) {
-        this._sellSubTab = "identified";
-      } else if (this._sellSubTab === "identified" && items.length === 0 && unidItems.length > 0) {
-        this._sellSubTab = "unidentified";
-      }
+      const bulkBtns =
+        (treasure.length > 0
+          ? plateBtnHtml({
+              id: "sell-all-treasure",
+              variant: "neutral",
+              label: `Sell All Treasure (${treasure.length} • +${treasureTotal}g)`,
+              extraClass: "ui-plate-sm",
+            })
+          : "") +
+        (unidItems.length > 0
+          ? plateBtnHtml({
+              id: "sell-all-unid",
+              variant: "neutral",
+              label: `Quick-Sell All Unidentified (+${unidTotal}g)`,
+              extraClass: "ui-plate-sm",
+            })
+          : "");
 
-      const bulkBtn =
-        this._sellSubTab === "unidentified"
-          ? unidItems.length > 0
-            ? plateBtnHtml({
-                id: "sell-all-unid",
-                variant: "neutral",
-                label: `Sell All (+${unidTotal}g)`,
-                extraClass: "ui-plate-sm",
-              })
-            : ""
-          : treasure.length > 0
-            ? plateBtnHtml({
-                id: "sell-all-treasure",
-                variant: "neutral",
-                label: `Sell All Treasure (${treasure.length} • +${treasureTotal}g)`,
-                extraClass: "ui-plate-sm",
-              })
-            : "";
-
-      const subBar = `
+      const bulkBar = bulkBtns
+        ? `
         <div class="sub-filter-bar">
           <div class="modal-footer-row ui-subtab-row">
-            <button class="tab-btn tab-btn--sm ${this._sellSubTab === "identified" ? "active" : ""}" data-sell-subtab="identified" type="button">
-              Identified (${items.length})
-            </button>
-            <button class="tab-btn tab-btn--sm ${this._sellSubTab === "unidentified" ? "active" : ""}" data-sell-subtab="unidentified" type="button">
-              Unidentified (${unidItems.length})
-            </button>
-            ${bulkBtn}
+            ${bulkBtns}
           </div>
         </div>
-      `;
+      `
+        : "";
 
-      let gridHtml = "";
-      if (this._sellSubTab === "unidentified") {
-        if (unidItems.length === 0) {
-          gridHtml = `<div class="empty-state"><p>No cleaned unidentified relics waiting.</p><p class="muted">Clean your plunder at the Cleaning Shop first — quick-sell unidentified finds (40%) or identify for full value.</p></div>`;
-        } else {
-          gridHtml = `<div class="ui-relic-grid">${unidItems
-            .map((r) => {
-              const val = this.inventory.getUnidentifiedSellValue(r);
-              return relicCardHtml({
-                defId: r.defId,
-                state: "unknown",
-                rarity: "common",
-                titleHtml: `<b>Unidentified Relic</b> <span class="badge">Cleaned • 40%</span>`,
-                subHtml: "Quick-sale price — identify later for full value",
-                actionHtml: medallionBtnHtml({
-                  kind: "bronze",
-                  labelHtml: `<b>+${val}g</b>`,
-                  title: `Quick-sell unidentified relic for ${val}g`,
-                  ariaLabel: `Quick-sell unidentified relic for ${val}g`,
-                }).replace("<button ", `<button data-sell-unid="${r.uid}" `),
-              });
-            })
-            .join("")}</div>`;
-        }
-      } else if (items.length === 0) {
-        gridHtml = `<div class="empty-state"><p>No identified relics ready to sell.</p><p class="muted">Clean your plunder at the Cleaning Shop first — quick-sell unidentified finds (40%) or identify for full value.</p></div>`;
-      } else {
-        const treasureHtml =
-          treasure.length === 0
-            ? ""
-            : `
-          <h4 class="section-sub" style="margin:6px 0 4px;">Treasure — gold value only, no combat effect (bulk-sell)</h4>
-          <div class="ui-relic-grid">${treasure
-            .map((r) =>
-              relicCardHtml({
-                defId: r.defId,
-                state: "revealed",
-                rarity: r.rarity,
-                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
-                subHtml: "No combat effect — sells for gold only",
-                actionHtml: `<span class="ui-price-tag">${calcSellPrice(r)}g</span>`,
-              }),
-            )
-            .join("")}</div>`;
+      const treasureHtml =
+        treasure.length === 0
+          ? ""
+          : `
+        <h4 class="section-sub" style="margin:6px 0 4px;">Treasure — jewelry &amp; gold-value relics, no combat effect (bulk-sell)</h4>
+        <div class="ui-relic-grid">${treasure
+          .map((r) =>
+            relicCardHtml({
+              defId: r.defId,
+              state: "revealed",
+              rarity: r.rarity,
+              titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
+              subHtml: r.treasure
+                ? "Pure treasure — sells for gold only, can't be socketed"
+                : "No combat effect — sells for gold only",
+              actionHtml: `<span class="ui-price-tag">${calcSellPrice(r)}g</span>`,
+            }),
+          )
+          .join("")}</div>`;
 
-        const effectHtml =
-          effectRelics.length === 0
-            ? ""
-            : `
-          <h4 class="section-sub" style="margin:10px 0 4px;">Effect Relics — sell one at a time</h4>
-          <div class="ui-relic-grid">${effectRelics
-            .map((r) => {
-              const curseTag = r.cursed ? `<div class="badge-curse">☠ ${r.curseName}</div>` : "";
-              const sellVal = calcSellPrice(r);
-              return relicCardHtml({
-                defId: r.defId,
-                state: "revealed",
-                rarity: r.rarity,
-                titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
-                subHtml: `<span class="${r.boostLabel ? "warn-keep" : "muted"}">${r.boostLabel || r.setTag || ""}</span>`,
-                extraHtml: curseTag,
-                actionHtml: medallionBtnHtml({
-                  kind: "bronze",
-                  labelHtml: `<b>+${sellVal}g</b>`,
-                  title: `Sell ${r.name} for ${sellVal}g`,
-                  ariaLabel: `Sell ${r.name} for ${sellVal}g`,
-                }).replace("<button ", `<button data-sell-uid="${r.uid}" `),
-              });
-            })
-            .join("")}</div>`;
+      const effectHtml =
+        effectRelics.length === 0
+          ? ""
+          : `
+        <h4 class="section-sub" style="margin:10px 0 4px;">Effect Relics — sell one at a time</h4>
+        <div class="ui-relic-grid">${effectRelics
+          .map((r) => {
+            const curseTag = r.cursed ? `<div class="badge-curse">☠ ${r.curseName}</div>` : "";
+            const sellVal = calcSellPrice(r);
+            return relicCardHtml({
+              defId: r.defId,
+              state: "revealed",
+              rarity: r.rarity,
+              titleHtml: `<b>${r.name}</b> <span class="badge">${rarityLabel(r.rarity)} • ${r.conditionLabel}</span>`,
+              subHtml: `<span class="${r.boostLabel ? "warn-keep" : "muted"}">${r.boostLabel || r.setTag || ""}</span>`,
+              extraHtml: curseTag,
+              actionHtml: medallionBtnHtml({
+                kind: "bronze",
+                labelHtml: `<b>+${sellVal}g</b>`,
+                title: `Sell ${r.name} for ${sellVal}g`,
+                ariaLabel: `Sell ${r.name} for ${sellVal}g`,
+              }).replace("<button ", `<button data-sell-uid="${r.uid}" `),
+            });
+          })
+          .join("")}</div>`;
 
-        gridHtml = `${treasureHtml}${effectHtml}`;
-      }
+      const unidHtml =
+        unidItems.length === 0
+          ? ""
+          : `
+        <h4 class="section-sub" style="margin:10px 0 4px;">Unidentified — cleaned finds, quick-sell at 40% (identify for full value)</h4>
+        <div class="ui-relic-grid">${unidItems
+          .map((r) => {
+            const val = this.inventory.getUnidentifiedSellValue(r);
+            return relicCardHtml({
+              defId: r.defId,
+              state: "unknown",
+              rarity: "common",
+              titleHtml: `<b>Unidentified Relic</b> <span class="badge">Cleaned • 40%</span>`,
+              subHtml: "Quick-sale price — identify later for full value",
+              actionHtml: medallionBtnHtml({
+                kind: "bronze",
+                labelHtml: `<b>+${val}g</b>`,
+                title: `Quick-sell unidentified relic for ${val}g`,
+                ariaLabel: `Quick-sell unidentified relic for ${val}g`,
+              }).replace("<button ", `<button data-sell-unid="${r.uid}" `),
+            });
+          })
+          .join("")}</div>`;
 
-      tabBody = `${subBar}${gridHtml}`;
+      const gridHtml =
+        items.length === 0 && unidItems.length === 0
+          ? `<div class="empty-state"><p>Nothing to sell yet.</p><p class="muted">Clean your plunder at the Cleaning Shop, identify it, then sell here — treasure in bulk, effect relics one at a time, unidentified at 40%.</p></div>`
+          : `${treasureHtml}${effectHtml}${unidHtml}`;
+
+      tabBody = `${bulkBar}${gridHtml}`;
     } else if (this._marketTab === "relics") {
       // One relic per gear piece: the dealer always shelves a Shotgun relic,
       // a Pistol relic, a Boots relic, etc. Each slot rolls its rarity (Common
@@ -3263,7 +3262,7 @@ export class Modals {
     const frameSubtitle = isBuyer
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
-        : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse one relic per gear piece from the dealer's shelf."
+        : "Cairo Town Market — one merged sell list: treasure in bulk, effect relics one at a time, cleaned unidentified quick-sales at 40% — or browse one relic per gear piece from the dealer's shelf."
       : "Click a card to buy or upgrade — gold seals show cost only. Refill flares &amp; grapples at the top right.";
     this._showFrame(
       frameTitle,
@@ -3277,14 +3276,6 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.setMarketTab(btn.getAttribute("data-tab"));
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-sell-subtab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._sellSubTab = btn.getAttribute("data-sell-subtab");
-        this._focusedEl = null;
-        this._focusIndex = 0;
-        this._renderMarket();
       });
     });
     this.modalLayer.querySelectorAll("[data-buy-relic]").forEach((btn) => {
@@ -3510,8 +3501,9 @@ export class Modals {
                 : r.rarity === "gilded"
                   ? "chip-gilded"
                   : "";
-          const label =
-            r.rarity === "mythic"
+          const label = r.treasure
+            ? "Treasure"
+            : r.rarity === "mythic"
               ? "Mythic Find"
               : r.rarity === "royal"
                 ? "Royal Find"
@@ -3523,7 +3515,10 @@ export class Modals {
             : "";
           return `
             <div class="summary-chip ${chipCls} ${r.upgradedFrom ? "chip-upgraded" : ""}">
-              ${getRelicIconSvg(r.defId, { state: "dirty", size: 32 })}
+              ${getRelicIconSvg(r.defId, {
+                state: r.treasure && r.source === "batch1" ? "revealed" : "dirty",
+                size: 32,
+              })}
               <span>${label}${upTag}</span>
             </div>
           `;
