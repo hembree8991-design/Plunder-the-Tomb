@@ -1773,6 +1773,25 @@ body,
   filter: brightness(1.06);
 }
 
+/* Gold stamp overlay art: hidden at rest, fades in on hover / keyboard focus
+   so dormant scroll buttons light up with the gold stamp like plate buttons. */
+.scroll-btn-hover-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+  transition: opacity 0.12s ease;
+}
+
+.scroll-btn:hover .scroll-btn-hover-art,
+.scroll-btn.gp-focus .scroll-btn-hover-art {
+  opacity: 1;
+}
+
 .scroll-btn-label {
   position: absolute;
   inset: 0;
@@ -3889,7 +3908,9 @@ body,
   cursor: not-allowed;
 }
 
-/* Sub-tabs & item chips (inv_tab_small sheet; active shows the active banner). */
+/* Sub-tabs & item chips (inv_tab_small sheet). Selection is a pressed
+   parchment look with a brass ring — no static gold anywhere; dormant tabs
+   light up with the gold stamp on hover, same as plate buttons. */
 .tab-btn.tab-btn--sm {
   background: transparent var(--ui-tab-small, none) center / 100% 100% no-repeat;
   color: #3a2a16;
@@ -3902,11 +3923,19 @@ body,
   border-radius: 6px;
 }
 
+.tab-btn.tab-btn--sm:not(.active):hover:not(:disabled) {
+  background-image: var(--ui-stamp-gold, none);
+}
+
 .tab-btn.tab-btn--sm.active {
-  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
-  color: #33230f;
+  background: transparent var(--ui-tab-small, none) center / 100% 100% no-repeat;
+  color: #2b1c0e;
   padding: 7px 20px;
   min-height: 32px;
+  box-shadow:
+    inset 0 0 0 2px rgba(140, 103, 54, 0.9),
+    inset 0 3px 7px rgba(60, 38, 12, 0.4);
+  filter: brightness(0.95) saturate(1.12);
 }
 
 .tab-btn.tab-btn--main.active {
@@ -4249,12 +4278,8 @@ body,
   color: #6b5233;
 }
 
-.relic-lab-tab.tab-btn--sm.active,
-.relic-lab-tab.is-active {
-  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
-  color: #33230f;
-  border: none;
-}
+/* Relic-lab filter tabs are .tab-btn--sm — the shared pressed/hover rules
+   above cover them (no separate gold active state). */
 
 .relic-lab-mark.ui-plate-btn {
   border: none;
@@ -4267,11 +4292,16 @@ body,
   transform: none;
 }
 
-.relic-lab-mark.ui-plate-btn.ui-plate-gold,
-.relic-lab-mark.is-active {
-  background: transparent var(--ui-stamp-gold, none) center / 100% 100% no-repeat;
-  color: #33230f;
+/* Selected mark = pressed parchment + brass ring (the ✓ in the label marks
+   selection); no static gold. Hover lights any mark with the gold stamp. */
+.relic-lab-mark.ui-plate-btn.is-active {
+  background: transparent var(--ui-stamp-neutral, none) center / 100% 100% no-repeat;
+  color: #2b1c0e;
   border: none;
+  box-shadow:
+    inset 0 0 0 2px rgba(140, 103, 54, 0.9),
+    inset 0 3px 7px rgba(60, 38, 12, 0.4);
+  filter: brightness(0.95) saturate(1.12);
 }
 
 .relic-lab-mark.ui-plate-btn:hover {

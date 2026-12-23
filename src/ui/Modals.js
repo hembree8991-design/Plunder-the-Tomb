@@ -387,20 +387,25 @@ function escapeAttr(str) {
     .replaceAll(">", "&gt;");
 }
 
-function scrollBtnHtml({ id, img, label = null, focusKey = null, extraClass = "" }) {
+function scrollBtnHtml({ id, img, hoverImg = null, label = null, focusKey = null, extraClass = "" }) {
   const fk = focusKey ? `data-focus-key="${escapeAttr(focusKey)}"` : "";
   const labelHtml = label ? `<span class="scroll-btn-label">${label}</span>` : "";
   const aria = escapeAttr(label || id || "button");
-  // Field-Journal stamp kit: gold = primary action, danger = destructive,
-  // everything else uses the parchment plate button.
+  // Field-Journal stamp kit: dormant buttons rest on the neutral stamp and
+  // light up with the gold stamp on hover (hoverImg overlay); danger keeps
+  // its own art; anything else uses the parchment plate button.
   const variant = img.includes("stamp_gold")
     ? "btn-variant-gold"
     : img.includes("stamp_danger")
       ? "btn-variant-danger"
       : "btn-variant-plate";
+  const hoverHtml = hoverImg
+    ? `<img class="scroll-btn-hover-art" src="${uiUrl(hoverImg)}" alt="" draggable="false" />`
+    : "";
   return `
     <button class="scroll-btn ${variant} ${extraClass}" ${id ? `id="${id}"` : ""} ${fk} type="button" aria-label="${aria}">
       <img src="${uiUrl(img)}" alt="" draggable="false" />
+      ${hoverHtml}
       ${labelHtml}
     </button>
   `;
@@ -1234,7 +1239,7 @@ export class Modals {
             ${["like", "dislike", "approve"]
               .map((m) =>
                 plateBtnHtml({
-                  variant: mark === m ? "gold" : "neutral",
+                  variant: "neutral",
                   label: `${markGlyph[m]} ${Modals.RELIC_LAB_MARK_LABELS[m]}${mark === m ? " ✓" : ""}`,
                   focusKey: `lab-mark-${m}`,
                   extraClass: "ui-plate-sm relic-lab-mark",
@@ -1545,7 +1550,8 @@ export class Modals {
     const continueBtn = this._titleHasSession
       ? scrollBtnHtml({
           id: "title-continue-btn",
-          img: "ui_btn_stamp_gold.webp",
+          img: "ui_btn_stamp_neutral.webp",
+          hoverImg: "ui_btn_stamp_gold.webp",
           label: "CONTINUE EXPEDITION",
           focusKey: "title-continue",
         })
@@ -1567,7 +1573,8 @@ export class Modals {
             ${continueBtn}
             ${scrollBtnHtml({
               id: "title-start-btn",
-              img: "ui_btn_stamp_gold.webp",
+              img: "ui_btn_stamp_neutral.webp",
+              hoverImg: "ui_btn_stamp_gold.webp",
               label: "NEW EXPEDITION",
               focusKey: "title-start",
             })}
@@ -2341,7 +2348,8 @@ export class Modals {
       <div class="pause-scroll-stack">
         ${scrollBtnHtml({
           id: "menu-resume-btn",
-          img: "ui_btn_stamp_gold.webp",
+          img: "ui_btn_stamp_neutral.webp",
+          hoverImg: "ui_btn_stamp_gold.webp",
           label: "RESUME",
           focusKey: "menu-resume",
         })}
@@ -3000,7 +3008,7 @@ export class Modals {
           ? unidItems.length > 0
             ? plateBtnHtml({
                 id: "sell-all-unid",
-                variant: "gold",
+                variant: "neutral",
                 label: `Sell All (+${unidTotal}g)`,
                 extraClass: "ui-plate-sm",
               })
@@ -3008,7 +3016,7 @@ export class Modals {
           : treasure.length > 0
             ? plateBtnHtml({
                 id: "sell-all-treasure",
-                variant: "gold",
+                variant: "neutral",
                 label: `Sell All Treasure (${treasure.length} • +${treasureTotal}g)`,
                 extraClass: "ui-plate-sm",
               })
@@ -3523,7 +3531,7 @@ export class Modals {
       "Extraction Successful!",
       `Expedition #${divesCompleted} cleared. ${bankedList.length} relic${bankedList.length === 1 ? "" : "s"} banked to your Cleaning Station.`,
       body,
-      plateBtnHtml({ id: "summary-ok-btn", variant: "gold", label: "Return to Surface Hub", extraClass: "ui-plate-lg" }),
+      plateBtnHtml({ id: "summary-ok-btn", variant: "neutral", label: "Return to Surface Hub", extraClass: "ui-plate-lg" }),
     );
 
     this.modalLayer.querySelector("#summary-ok-btn")?.addEventListener("click", () => this.close());
@@ -3563,7 +3571,8 @@ export class Modals {
       body,
       `<div class="modal-footer-row">${scrollBtnHtml({
         id: "lost-ok-btn",
-        img: "ui_btn_stamp_gold.webp",
+        img: "ui_btn_stamp_neutral.webp",
+        hoverImg: "ui_btn_stamp_gold.webp",
         label: "Wake at Surface Hub",
         focusKey: "lost-ok",
       })}</div>`,
@@ -3584,7 +3593,7 @@ export class Modals {
 
     const diveBtnHtml = plateBtnHtml({
       id: "guide-dive-btn",
-      variant: "gold",
+      variant: "neutral",
       label: "Dive Now",
       extraClass: "ui-plate-sm",
     });
@@ -3615,7 +3624,7 @@ export class Modals {
             ${diveBtnHtml}
             ${plateBtnHtml({
               id: "guide-unlock-btn",
-              variant: "gold",
+              variant: "neutral",
               label: `Chart Passage (${cost}g)`,
               disabled: !offer.canAfford,
               extraClass: "ui-plate-sm",
@@ -3813,7 +3822,7 @@ export class Modals {
         : "";
     const footer = backFromTitle
       ? backBtn
-      : `${backBtn}${plateBtnHtml({ id: "modal-close-btn", variant: "gold", label: "Close [Esc / B]" })}`;
+      : `${backBtn}${plateBtnHtml({ id: "modal-close-btn", variant: "neutral", label: "Close [Esc / B]" })}`;
 
     this._showFrame(
       "Antiquarian Field Manual",
