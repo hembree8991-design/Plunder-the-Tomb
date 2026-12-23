@@ -3923,7 +3923,9 @@ body,
   border-radius: 6px;
 }
 
-.tab-btn.tab-btn--sm:not(.active):hover:not(:disabled) {
+/* Hover lights any dormant sub-tab — and the selected one too (its pressed
+   brass ring stays, so selection is never ambiguous). */
+.tab-btn.tab-btn--sm:hover:not(:disabled) {
   background-image: var(--ui-stamp-gold, none);
 }
 
