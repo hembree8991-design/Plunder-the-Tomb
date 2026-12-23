@@ -253,13 +253,11 @@ export function getRelicIconSvg(defId, { state = "revealed", size = 48 } = {}) {
   // Sheet-art relics (the full roster) render their chroma-keyed icon cell
   // as an <img> once the sheet is loaded; SVG bodies are the fallback while
   // sheets load or when art is missing.
-  if (state === "revealed") {
-    const def = relicDefRegistry.get(defId);
-    if (def?.icon) {
-      const url = relicSheetLibrary.iconUrl(def.icon.sheet, def.icon.cell);
-      if (url) {
-        return `<img class="relic-icon-img" src="${url}" width="${size}" height="${size}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;image-rendering:auto;vertical-align:middle;" />`;
-      }
+  const def = relicDefRegistry.get(defId);
+  if (state === "revealed" && def?.icon) {
+    const url = relicSheetLibrary.iconUrl(def.icon.sheet, def.icon.cell);
+    if (url) {
+      return `<img class="relic-icon-img" src="${url}" width="${size}" height="${size}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;image-rendering:auto;vertical-align:middle;" />`;
     }
   }
   let body;
