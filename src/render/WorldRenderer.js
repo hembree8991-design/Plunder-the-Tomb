@@ -1636,11 +1636,12 @@ export class WorldRenderer {
     this._drawFlameGrates(ctx, tomb, rect, time);
     this._drawPendulums(ctx, tomb, rect, time);
 
-    // Stage 5: grav-flux vents (floor), laser sweeps (walls) & hull-deck platforms
+    // Stage 5: grav-flux vents (floor), ceiling hull decor & hull-deck
+    // platforms. Laser sweeps are drawn further down, above the cached
+    // masonry, so their wall-mounted emitters sit flush instead of recessed.
     if (isLevel5) {
       this._drawGravVents(ctx, tomb, rect, time);
       this._drawCeilingSpikes(ctx, tomb, rect);
-      this._drawLaserSweeps(ctx, tomb, rect, time);
       this._drawStage5HullPlatforms(ctx, tomb, rect);
     }
 
@@ -1808,6 +1809,12 @@ export class WorldRenderer {
     // Stage 4 hazards sit above the cached masonry: wall-mounted effigies must
     // not disappear into walls, and floor plates are drawn recessed below.
     this._drawStage4Hazards(ctx, tomb, rect, time);
+
+    // Stage 5 laser sweeps follow the same rule: wall-mounted emitters render
+    // flush on the wall face above the masonry, never recessed into it.
+    if (isLevel5) {
+      this._drawLaserSweeps(ctx, tomb, rect, time);
+    }
 
     // Speed-boost platform inlays (every stage) — recessed floor decor drawn
     // with the same flush-floor trick as the water pits & curse plates.
@@ -2715,9 +2722,12 @@ export class WorldRenderer {
       ctx.fill();
       ctx.restore();
 
-      // Emitter housing on the wall tile.
+      // Emitter housing bolted to the wall face. laser.x is the wall surface,
+      // so the ~16px-wide device straddles it — back half on the plating,
+      // front half in the room — flush & connected, never recessed (this
+      // runs above the cached masonry, so nothing clips it into the wall).
       if (this.atlas?.isSheetReady("laser_sweep")) {
-        // 352×128 cell — draw small (h≈26 ⇒ w≈71) at the mount point.
+        // 352×128 cell — draw small (h=26) at the mount point.
         this.atlas.drawAnim(
           ctx,
           "laser_sweep",

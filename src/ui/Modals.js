@@ -3133,7 +3133,12 @@ export class Modals {
       "Expedition Lost!",
       "You collapsed inside the tomb. 100% of unbanked satchel loot was lost — Gold, gear upgrades, and Compound vaults are safe.",
       body,
-      `<button class="btn btn-gold btn-large" id="lost-ok-btn" type="button">Wake at Surface Hub</button>`,
+      `<div class="modal-footer-row">${scrollBtnHtml({
+        id: "lost-ok-btn",
+        img: "ui_btn_stamp_gold.webp",
+        label: "Wake at Surface Hub",
+        focusKey: "lost-ok",
+      })}</div>`,
     );
 
     this.modalLayer.querySelector("#lost-ok-btn")?.addEventListener("click", () => this.close());

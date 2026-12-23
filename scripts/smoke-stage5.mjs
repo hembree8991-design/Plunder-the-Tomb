@@ -147,11 +147,16 @@ for (let i = 0; i < 12; i++) {
     const onWalkableFloor = map.isSolid(s.x - 1, s.y) || map.isSolid(s.x + s.w, s.y);
     if (!onWalkableFloor) continue;
     guardedShafts++;
-    const mouthCx = (s.x + s.w / 2) * TILE;
+    // Emitters wall-snap to a cheek within 6 tiles of the mouth edge, or sit
+    // flush on a frame post exactly at the edge — so measure from the nearest
+    // edge, not the centre.
     const covered = gatekeepers.some(
       (l) =>
         l.floorY === s.y * TILE &&
-        Math.abs(l.x - mouthCx) < TILE * 7 &&
+        Math.min(
+          Math.abs(l.x - s.x * TILE),
+          Math.abs(l.x - (s.x + s.w) * TILE),
+        ) < TILE * 7 &&
         Math.abs(l.y - (s.y * TILE - 26)) < TILE * 3,
     );
     if (!covered) {

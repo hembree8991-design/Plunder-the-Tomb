@@ -3341,7 +3341,10 @@ export class TombGenerator {
         }
         if (cands.length === 0) continue;
         const c = pickOne(shuffle(cands, rng), rng);
-        const mx = (c.tx + 0.5) * TILE;
+        // Mount the emitter flush on the wall face (not the tile centre) so
+        // its backplate touches the wall; dir=+1 means the wall is on the
+        // left, so the face is the candidate tile's left edge.
+        const mx = c.dir > 0 ? c.tx * TILE : (c.tx + 1) * TILE;
         const my = (c.ty + 0.5) * TILE;
         if (
           laserSweeps.some(
@@ -3365,11 +3368,18 @@ export class TombGenerator {
 
       // Gatekeeper sweeps — guard EVERY descent entrance. Each shaft is a
       // doorway to the next floor, so it always gets 1-3 emitters (60/30/10
-      // weighted) standing beside its mouth; their beams sweep across the
-      // opening at leg/body height, so the player must time the gap or jump
-      // the beam to continue down. Stacked beams alternate sides & sit at
-      // staggered heights with random phases — one timing puzzle, not a wall.
-      // This pass ignores maxLaserSweeps (that caps the ambient sweeps only).
+      // weighted); their beams sweep across the opening at leg/body height,
+      // so the player must time the gap or jump the beam to continue down.
+      // Every emitter is wall-mounted flush — its backplate sits on a wall
+      // face, never floating in mid-air. When the terrain already offers a
+      // cheek wall within 6 tiles of the mouth (room edges, stepped floors),
+      // the emitter snaps to that wall's face. Open-corridor / great-hall
+      // shafts have no nearby wall, so a pair of floor-standing frame posts
+      // is carved at the mouth's edge columns instead — two tiles tall (top
+      // at floorY-64, an easy hop over the ~100px jump apex) — and every
+      // beam mounts on a post face. Beams alternate sides with random
+      // phases: one timing puzzle, not a wall. This pass ignores
+      // maxLaserSweeps (that caps the ambient sweeps only).
       for (const s of shafts) {
         // Only guard mouths that sit in a walkable floor (solid floor tile
         // beside the opening); skip anything else.
@@ -3382,23 +3392,68 @@ export class TombGenerator {
         const roll = rng();
         const count = roll < 0.6 ? 1 : roll < 0.9 ? 2 : 3;
         const floorY = s.y * TILE;
-        const holeCx = (s.x + s.w / 2) * TILE;
         const firstSide = rng() < 0.5 ? 1 : -1;
+
+        // Beam heights: the first sits ~26px above the source floor
+        // (jumpable); extras stack to catch the jump itself, staying inside
+        // the two tile rows the frame posts cover.
+        const beamOffsets = [26, 42, 50];
+        const beamRow = (i) => Math.floor((floorY - beamOffsets[i]) / TILE);
+        // Nearest wall on one side of the mouth at a tile row. side=+1 scans
+        // right of the mouth (mount faces left, dir=-1); side=-1 scans left
+        // (dir=+1). Returns the wall's face x — the beam origin — or null.
+        const findWall = (row, side) => {
+          for (let d = 1; d <= 6; d++) {
+            if (side > 0) {
+              if (tileMap.isSolid(s.x + s.w - 1 + d, row)) {
+                return { x: (s.x + s.w - 1 + d) * TILE, dir: -1 };
+              }
+            } else if (tileMap.isSolid(s.x - d, row)) {
+              return { x: (s.x - d + 1) * TILE, dir: 1 };
+            }
+          }
+          return null;
+        };
+
+        // Snap every beam to a natural cheek wall when possible; if any beam
+        // row lacks a wall on both sides, carve the symmetric frame instead.
+        const mounts = [];
         for (let i = 0; i < count; i++) {
           const side = i % 2 === 0 ? firstSide : -firstSide;
-          // Emitter stands 2.5-4.5 tiles from the mouth centre, firing back
-          // across the opening; the span always reaches past the far edge.
-          const ex = holeCx + side * (2.5 + rng() * 2) * TILE;
-          const dir = -side;
+          mounts.push(findWall(beamRow(i), side));
+        }
+        const builtFrame = mounts.some((m) => m === null);
+        if (builtFrame) {
+          // Floor-standing frame posts hug both mouth-edge columns. Only
+          // EMPTY tiles become solid, so posts fuse with existing cheeks.
+          for (let ty = s.y - 2; ty <= s.y - 1; ty++) {
+            if (tileMap.get(s.x - 1, ty) === TILES.EMPTY) {
+              tileMap.set(s.x - 1, ty, TILES.SOLID);
+            }
+            if (tileMap.get(s.x + s.w, ty) === TILES.EMPTY) {
+              tileMap.set(s.x + s.w, ty, TILES.SOLID);
+            }
+          }
+        }
+
+        for (let i = 0; i < count; i++) {
+          const side = i % 2 === 0 ? firstSide : -firstSide;
+          // Frame-post faces sit exactly at the mouth edges: the left post's
+          // inner face is s.x*TILE (fires right), the right post's is
+          // (s.x + s.w)*TILE (fires left).
+          const ex = builtFrame
+            ? side > 0
+              ? (s.x + s.w) * TILE
+              : s.x * TILE
+            : mounts[i].x;
+          const dir = builtFrame ? (side > 0 ? -1 : 1) : mounts[i].dir;
+          // The span always reaches past the far edge of the opening.
           const farEdge = dir > 0 ? (s.x + s.w) * TILE : s.x * TILE;
           const span = Math.abs(farEdge - ex) + TILE * 1.5;
-          // First beam sits ~26px above the source floor (jumpable); extra
-          // beams stack 16px higher to catch the jump itself.
-          const by = floorY - 26 - i * 16;
           laserSweeps.push({
             id: `laser_${laserSweeps.length}`,
             x: ex,
-            y: by,
+            y: floorY - beamOffsets[i],
             dir,
             span,
             sweepSpeed: 1.2 + rng() * 0.9,
