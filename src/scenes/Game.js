@@ -1716,6 +1716,7 @@ export class Game {
       this.scarabs = this.tomb.scarabSpawns.map((sp) => {
         const sc = new Scarab(sp.x, sp.y, sp.roomId, sp.kind || "scarab");
         sc.plinthRoomId = sp.plinthRoomId || null;
+        this.inventory.discoveredEnemies.add(sp.kind || "scarab");
         return sc;
       });
       this.pickups = this.tomb.lootSpawns.map((lp) => {
@@ -1802,6 +1803,8 @@ export class Game {
     const banked = this.inventory.bankSatchel();
     this.diveKills = 0;
     this.divesCompleted += 1;
+    // Fresh delivery for the Antiquities Buyer between dives.
+    this.inventory.restockShop();
 
     this._fadeTransition(() => {
       this.mode = "SURFACE";
@@ -1841,6 +1844,8 @@ export class Game {
     this.sound.death();
     this.sound.setMusicTrack("town");
     this.diveKills = 0;
+    // The dealer restocks whether you made it out or not.
+    this.inventory.restockShop();
     const stats = this._getCurrentStats();
     let keptRelic = null;
     if (stats.keepBestOnDeath && this.inventory.satchel.length > 0) {
@@ -3114,6 +3119,7 @@ export class Game {
         );
         const sy = Math.max(TILE * 4, this.player.y - 160);
         this.stalkers.push(new CurseStalker(sx, sy));
+        this.inventory.discoveredEnemies.add("stalker");
         this.hud.toast(
           ev === "SPAWN_STALKER"
             ? "A Curse Stalker hunts you! Toss Flares [Q] to stun it and reach the Extraction Rope!"
@@ -5540,6 +5546,7 @@ export class Game {
     this.camera.shake(7, 0.4);
     const st = new CurseStalker(plate.x, plate.floorY - 70);
     this.stalkers.push(st);
+    this.inventory.discoveredEnemies.add("stalker");
     this.particles.burst(
       plate.x,
       plate.floorY - 40,
@@ -5719,6 +5726,7 @@ export class Game {
       guardianKind,
     );
     this.scarabs.push(elite);
+    this.inventory.discoveredEnemies.add(guardianKind);
     // Guardians unleashed by a failed trial award no momentum — max speed is
     // earned by solving the puzzle, not by killing the elite afterwards.
     elite.tombGuardian = true;

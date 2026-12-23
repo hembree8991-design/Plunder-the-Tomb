@@ -83,6 +83,10 @@ function pickWeightedTier(weights, rng) {
 
 export const SHOP_RELIC_MARKUP = 1.5; // Antiquities Buyer sells relics at 1.5x base value
 
+// Per-slot fill chances for the dealer's limited stock (see rollShopStock).
+// Common always arrives; Mythic is a rare haul.
+export const SHOP_STOCK_FILL_CHANCE = { gilded: 0.55, royal: 0.25, mythic: 0.08 };
+
 export const STAFF_DEFS = [
   { id: "cleaner", stationId: "cleaning_station", label: "Cleaner", cost: 100, speedMult: 3.5 },
   { id: "identifier", stationId: "identifier", label: "Identifier", cost: 150, speedMult: 3.5 },
@@ -129,6 +133,10 @@ export class Inventory {
     this.identifyBatch = [];
     this.identifyJob = null;
     this.revealedVault = [];
+    // Antiquities Buyer's limited shelf — randomised restock after each dive
+    // (Game.js calls restockShop()); see rollShopStock for the rarity odds.
+    this.shopStock = [];
+    this.restockShop();
     this.staff = {
       cleaner: false,
       identifier: false,
@@ -155,6 +163,12 @@ export class Inventory {
     this.unlockedStations = new Set(["cleaning_station"]);
     this.unlockedLevel = 1;
     this.selectedLevel = 1;
+    // Compendium discovery tracking (session-only, like the rest of the
+    // expedition state): enemy kinds spotted on floor generation, and relic
+    // defs actually collected or bought. Undiscovered entries render as "???"
+    // in the Compendium.
+    this.discoveredEnemies = new Set();
+    this.discoveredRelics = new Set();
     this._nextUid = 1;
   }
 
@@ -242,6 +256,42 @@ export class Inventory {
     return this.relicsData.relics.filter((r) => r.rarity !== "cursed");
   }
 
+  // ==================== Antiquities Buyer — Limited Stock ====================
+  // The dealer never carries the full catalog. Each restock rolls 4 slots —
+  // one per rarity tier, best tier first — and every slot only fills if the
+  // delivery got lucky. Finding a Royal or Mythic on the shelf is a genuine
+  // treasure hunt. Weights are fill chances (0-1); tune freely.
+  rollShopStock(rng = Math.random) {
+    const slots = [
+      { rarity: "common", fill: 1 },
+      { rarity: "gilded", fill: SHOP_STOCK_FILL_CHANCE.gilded },
+      { rarity: "royal", fill: SHOP_STOCK_FILL_CHANCE.royal },
+      { rarity: "mythic", fill: SHOP_STOCK_FILL_CHANCE.mythic },
+    ];
+    const byRarity = new Map();
+    for (const r of this.relicsData.relics) {
+      if (r.rarity === "cursed") continue;
+      if (!byRarity.has(r.rarity)) byRarity.set(r.rarity, []);
+      byRarity.get(r.rarity).push(r);
+    }
+    const stock = [];
+    const usedIds = new Set();
+    for (const slot of slots) {
+      if (rng() >= slot.fill) continue;
+      const pool = (byRarity.get(slot.rarity) || []).filter((r) => !usedIds.has(r.id));
+      if (!pool.length) continue;
+      const def = pool[Math.floor(rng() * pool.length)];
+      usedIds.add(def.id);
+      stock.push(def);
+    }
+    return stock;
+  }
+
+  /** Fresh delivery for the Antiquities Buyer — called after every dive. */
+  restockShop() {
+    this.shopStock = this.rollShopStock();
+  }
+
   getShopRelicCost(def, discount = 0) {
     // Batch-2: Broker's Slide bargain (haggle progress) and Merchant's Boots
     // price improvement arrive here as one discount ratio, computed in
@@ -251,12 +301,16 @@ export class Inventory {
     return Math.max(5, Math.round(def.baseGold * SHOP_RELIC_MARKUP * mult));
   }
 
-  /** Buy a relic from the Antiquities Buyer — arrives revealed, vault-ready. */
+  /** Buy a relic from the Antiquities Buyer — must be on the current shelf,
+   *  and it leaves the shelf once sold. Arrives revealed, vault-ready. */
   buyShopRelic(defId, economy, discount = 0) {
-    const def = this.relicsData.relics.find((r) => r.id === defId);
-    if (!def) return { ok: false };
+    const stockIdx = this.shopStock.findIndex((r) => r.id === defId);
+    if (stockIdx === -1) return { ok: false };
+    const def = this.shopStock[stockIdx];
     const cost = this.getShopRelicCost(def, discount);
     if (!economy.spend(cost)) return { ok: false, reason: "gold" };
+    this.shopStock.splice(stockIdx, 1);
+    this.discoveredRelics.add(def.id);
     const relic = this.createBatch1Instance(def, null);
     // Batch-2: Alchemist's Finial only boosts relics that went through the
     // cleaning station — shop-bought relics skip it, so they're flagged.
@@ -516,6 +570,8 @@ export class Inventory {
   addToSatchel(relic) {
     if (!this.canAddToSatchel(relic)) return false;
     this.satchel.push(relic);
+    // Collected it, catalogued it — the Compendium remembers.
+    if (relic?.defId) this.discoveredRelics.add(relic.defId);
     return true;
   }
 

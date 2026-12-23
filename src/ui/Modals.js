@@ -35,6 +35,14 @@ function rarityLabel(rarity) {
   return "COMMON";
 }
 
+// Compendium hazard gating: a hazard is only documented once the player has
+// reached a stage its label references. "All Levels"/"Any Level" hazards are
+// always known.
+function hazardStageKnown(h, unlockedLevel) {
+  const nums = (h.stage.match(/\d+/g) || []).map(Number);
+  return nums.length === 0 || nums.every((n) => n <= unlockedLevel);
+}
+
 // ==================== Compendium Data ====================
 
 const ENCHANTER_TABS = [
@@ -398,7 +406,6 @@ export class Modals {
     this._marketTab = "sell";
     this._marketVendor = "buyer"; // "buyer" (Antiquities Buyer) | "outfitter" (Expedition Outfitter)
     this._sellSubTab = "identified";
-    this._relicShopFilter = "all";
     this._suppliesSubTab = "upgrades";
     this._compTab = "bestiary";
     this._compReturnTo = "title";
@@ -1346,12 +1353,6 @@ export class Modals {
               focusKey: "title-compendium",
             })}
             ${scrollBtnHtml({
-              id: "title-relic-lab-btn",
-              img: "ui_btn_normal.webp",
-              label: "RELIC LAB",
-              focusKey: "title-relic-lab",
-            })}
-            ${scrollBtnHtml({
               id: "title-options-btn",
               img: "ui_btn_normal.webp",
               label: "OPTIONS",
@@ -1413,9 +1414,6 @@ export class Modals {
     });
     this.modalLayer.querySelector("#title-compendium-btn")?.addEventListener("click", () => {
       this.openCompendium({ returnTo: "title" });
-    });
-    this.modalLayer.querySelector("#title-relic-lab-btn")?.addEventListener("click", () => {
-      this.openRelicLab({ returnTo: "title" });
     });
     this.modalLayer.querySelector("#title-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "title" });
@@ -1695,13 +1693,38 @@ export class Modals {
     this._openedFromMenu = false;
     this._onFocusChanged = null;
 
+    // Discovery progress per tab — undiscovered entries render as "???" in
+    // the tab bodies, so the counts make the collection gap visible.
+    const inv = this.inventory;
+    const relicDefs = inv.relicsData?.relics || [];
+    const tombLevels = inv.levelsData?.levels || [];
+    const bestiaryKinds = COMPENDIUM_BESTIARY_GROUPS.flatMap((g) => g.kinds).concat("stalker");
+    const compCounts = {
+      bestiary: [
+        bestiaryKinds.filter((k) => inv.discoveredEnemies?.has(k)).length,
+        bestiaryKinds.length,
+      ],
+      hazards: [
+        COMPENDIUM_HAZARDS.filter((h) => hazardStageKnown(h, inv.unlockedLevel || 1)).length,
+        COMPENDIUM_HAZARDS.length,
+      ],
+      relics: [
+        relicDefs.filter((r) => inv.discoveredRelics?.has(r.id)).length,
+        relicDefs.length,
+      ],
+      tombs: [
+        Math.min(inv.unlockedLevel || 1, tombLevels.length),
+        tombLevels.length,
+      ],
+    };
+
     const tabsHtml = `
       <div class="sub-filter-bar">
         <div class="modal-footer-row">
           ${COMPENDIUM_TABS.map(
             (t) => `
               <button class="tab-btn btn-sm ${this._compTab === t.id ? "active" : ""}" data-comp-tab="${t.id}" data-focus-key="comp-tab-${t.id}" type="button">
-                ${t.label}
+                ${t.label}${compCounts[t.id] ? ` (${compCounts[t.id][0]}/${compCounts[t.id][1]})` : ""}
               </button>`,
           ).join("")}
         </div>
@@ -1762,6 +1785,18 @@ export class Modals {
       const info = COMPENDIUM_BESTIARY[kind];
       const def = ENEMY_DEFS[kind];
       if (!info || !def) return "";
+      if (!this.inventory.discoveredEnemies?.has(kind)) {
+        return `
+          <div class="shop-card compact-card">
+            <div class="compendium-beast">
+              <div class="compendium-portrait compendium-portrait-icon">❓</div>
+              <div style="flex:1;min-width:0;">
+                <div class="shop-title"><span>???</span> <span class="badge">${stageLabel}</span></div>
+                <div class="muted" style="font-size:11.5px;line-height:1.35;">Unidentified — face it beneath the sand to fill in this page.</div>
+              </div>
+            </div>
+          </div>`;
+      }
       const traits = [`<span class="badge">❤ ${def.hp} HP</span>`, `<span class="badge">⚔ ${def.damage} dmg</span>`];
       if (def.ranged) traits.push(`<span class="badge">🏹 Ranged</span>`);
       if (def.elite) traits.push(`<span class="badge badge-curse">ELITE</span>`);
@@ -1798,10 +1833,10 @@ export class Modals {
       <div class="console-grid-2">
         <div class="shop-card compact-card">
           <div class="compendium-beast">
-            <div class="compendium-portrait compendium-portrait-icon">👁</div>
+            <div class="compendium-portrait compendium-portrait-icon">${this.inventory.discoveredEnemies?.has("stalker") ? "👁" : "❓"}</div>
             <div style="flex:1;min-width:0;">
-              <div class="shop-title"><span>${COMPENDIUM_STALKER.name}</span> <span class="badge">${COMPENDIUM_STALKER.stage}</span></div>
-              <div class="muted" style="font-size:11.5px;line-height:1.35;">${COMPENDIUM_STALKER.blurb}</div>
+              <div class="shop-title"><span>${this.inventory.discoveredEnemies?.has("stalker") ? COMPENDIUM_STALKER.name : "???"}</span> <span class="badge">${COMPENDIUM_STALKER.stage}</span></div>
+              <div class="muted" style="font-size:11.5px;line-height:1.35;">${this.inventory.discoveredEnemies?.has("stalker") ? COMPENDIUM_STALKER.blurb : "Something hunts you in the dark — survive a hunt to learn what it is."}</div>
             </div>
           </div>
         </div>
@@ -1810,15 +1845,23 @@ export class Modals {
   }
 
   _compendiumHazardsHtml() {
+    const unlocked = this.inventory.unlockedLevel || 1;
     return `
       <div class="console-grid-2">
-        ${COMPENDIUM_HAZARDS.map(
-          (h) => `
+        ${COMPENDIUM_HAZARDS.map((h) => {
+          if (!hazardStageKnown(h, unlocked)) {
+            return `
+              <div class="shop-card compact-card">
+                <div class="shop-title"><span>❓ ???</span> <span class="badge">UNCHARTED</span></div>
+                <div class="muted" style="font-size:11.5px;line-height:1.35;">A danger waits in depths you have not charted.</div>
+              </div>`;
+          }
+          return `
             <div class="shop-card compact-card">
               <div class="shop-title"><span>${h.icon} ${h.name}</span> <span class="badge">${h.stage}</span></div>
               <div class="muted" style="font-size:11.5px;line-height:1.35;">${h.text}</div>
-            </div>`,
-        ).join("")}
+            </div>`;
+        }).join("")}
       </div>
     `;
   }
@@ -1831,6 +1874,16 @@ export class Modals {
       .join(" • ");
     const rows = relics
       .map((r) => {
+        if (!this.inventory.discoveredRelics?.has(r.id)) {
+          return `
+            <div class="vault-row compact-row">
+              ${getRelicIconSvg(r.id, { state: "unknown", size: 28 })}
+              <div class="vault-info">
+                <div><b>???</b> <span class="badge">UNCATALOGUED</span></div>
+                <div class="muted" style="font-size:11px;">Recover or purchase this relic to fill in its page.</div>
+              </div>
+            </div>`;
+        }
         const rowCls =
           r.rarity === "mythic"
             ? "mythic-row"
@@ -1850,10 +1903,11 @@ export class Modals {
           </div>`;
       })
       .join("");
+    const found = relics.filter((r) => this.inventory.discoveredRelics?.has(r.id)).length;
 
     return `
       <div class="shop-meta-bar">
-        <div>Relic condition multiplies sale value: ${conditions}. Identified relics can be socketed at the Enchanter's Workshop.</div>
+        <div>Catalogued: <b>${found} / ${relics.length}</b> — Relic condition multiplies sale value: ${conditions}. Identified relics can be socketed at the Enchanter's Workshop.</div>
       </div>
       <div class="compendium-list">${rows}</div>
     `;
@@ -1895,7 +1949,12 @@ export class Modals {
   }
 
   _compendiumTombsHtml() {
-    const levels = (this.inventory.levelsData?.levels || [])
+    const unlocked = this.inventory.unlockedLevel || 1;
+    const allLevels = this.inventory.levelsData?.levels || [];
+    // Only charted tombs get a page; anything deeper collapses into a single
+    // "???" card, matching the Pyramid Guide's mystery.
+    const levels = allLevels
+      .filter((s) => s.index <= unlocked)
       .map((s) => {
         const req = s.requiredStationName
           ? `Unlock: <b>${s.unlockGold}g</b> + ${s.requiredStationName}`
@@ -1909,12 +1968,18 @@ export class Modals {
             <div class="muted" style="font-size:11.5px;line-height:1.35;">${s.description}</div>
             ${s.tileConfig?.summary ? `<div class="muted" style="font-size:11px;">Tiles: ${s.tileConfig.summary}</div>` : ""}
           </div>`;
-      })
-      .join("");
+      });
+    if (allLevels.length > levels.length) {
+      levels.push(`
+        <div class="shop-card compact-card">
+          <div class="shop-title"><span>???</span> <span class="badge">UNCHARTED</span></div>
+          <div class="muted" style="font-size:11px;">Deeper tombs exist… the Guide will speak of them in time.</div>
+        </div>`);
+    }
 
     return `
       <h4 class="compendium-section-title">The Delve Levels</h4>
-      <div class="console-grid-3">${levels}</div>
+      <div class="console-grid-3">${levels.join("")}</div>
     `;
   }
 
@@ -2018,12 +2083,6 @@ export class Modals {
           focusKey: "menu-compendium",
         })}
         ${scrollBtnHtml({
-          id: "menu-relic-lab-btn",
-          img: "ui_btn_normal.webp",
-          label: "RELIC LAB",
-          focusKey: "menu-relic-lab",
-        })}
-        ${scrollBtnHtml({
           id: "menu-options-btn",
           img: "ui_btn_normal.webp",
           label: "OPTIONS",
@@ -2086,9 +2145,6 @@ export class Modals {
     });
     this.modalLayer.querySelector("#menu-compendium-btn")?.addEventListener("click", () => {
       this.openCompendium({ returnTo: "menu" });
-    });
-    this.modalLayer.querySelector("#menu-relic-lab-btn")?.addEventListener("click", () => {
-      this.openRelicLab({ returnTo: "menu" });
     });
     this.modalLayer.querySelector("#menu-options-btn")?.addEventListener("click", () => {
       this.openOptions({ returnTo: "menu" });
@@ -2559,7 +2615,7 @@ export class Modals {
     if (!allowedTabs.includes(this._marketTab)) this._marketTab = allowedTabs[0];
     const tabDefs = [
       { id: "sell", label: `Sell Relics (${this.inventory.revealedVault.length + this.inventory.unknownChest.length})` },
-      { id: "relics", label: `Buy Relics (${this.inventory.getShopRelicDefs().length})` },
+      { id: "relics", label: `Buy Relics (${this.inventory.shopStock.length})` },
       { id: "supplies", label: `Supplies &amp; Upgrades` },
     ].filter((t) => allowedTabs.includes(t.id));
     const tabsHtml = `
@@ -2748,63 +2804,59 @@ export class Modals {
 
       tabBody = `${subBar}${gridHtml}`;
     } else if (this._marketTab === "relics") {
-      const allDefs = this.inventory.getShopRelicDefs();
-      const relicFilters = [
-        { id: "all", label: "All" },
-        { id: "common", label: "Common" },
-        { id: "gilded", label: "Gilded" },
-        { id: "royal", label: "Royal" },
-        { id: "mythic", label: "Mythic" },
-      ];
-      const countFor = (fid) =>
-        fid === "all" ? allDefs.length : allDefs.filter((d) => d.rarity === fid).length;
-      const relicSubBar = `
-        <div class="sub-filter-bar">
-          <div class="modal-footer-row" style="align-items:center;">
-            ${relicFilters
-              .map(
-                (f) =>
-                  `<button class="tab-btn btn-sm ${this._relicShopFilter === f.id ? "active" : ""}" data-relic-subtab="${f.id}" type="button">${f.label} (${countFor(f.id)})</button>`,
-              )
-              .join("")}
+      // Limited stock: the dealer hauls in a random shelf after every dive —
+      // one slot per rarity tier, each filled by its own luck roll.
+      const stockDefs = this.inventory.shopStock;
+      const rarityOrder = { common: 0, gilded: 1, royal: 2, mythic: 3 };
+      const sortedStock = [...stockDefs].sort(
+        (a, b) => (rarityOrder[a.rarity] ?? 9) - (rarityOrder[b.rarity] ?? 9),
+      );
+      if (!sortedStock.length) {
+        tabBody = `
+          <div class="vault-row compact-row" style="margin-bottom:8px;">
+            <div class="vault-info">
+              <div class="muted">The dealer's shelves are bare — new arrivals after your next dive.</div>
+            </div>
+          </div>`;
+      } else {
+        const relicRows = sortedStock
+          .map((def) => {
+            const cost = this.inventory.getShopRelicCost(def, shopDiscount);
+            const canBuy = this.economy.canAfford(cost);
+            const rowCls =
+              def.rarity === "cursed"
+                ? "curse-row"
+                : def.rarity === "mythic"
+                  ? "mythic-row"
+                  : def.rarity === "royal"
+                    ? "royal-row"
+                    : def.rarity === "gilded"
+                      ? "gilded-row"
+                      : "";
+            const curseTag = def.builtInCurse
+              ? `<div class="badge-curse">☠ ${def.curseName}</div>`
+              : "";
+            const blurb = def.boostLabel || def.curseDescription || def.setTag || "";
+            return `
+              <div class="vault-row compact-row ${rowCls}">
+                ${getRelicIconSvg(def.id, { state: "revealed", size: 32 })}
+                <div class="vault-info">
+                  <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • Lv ${def.level}</span></div>
+                  <div class="${def.builtInCurse ? "warn-keep" : "muted"}" style="font-size:11px;">${blurb}</div>
+                  ${curseTag}
+                </div>
+                <button class="btn btn-gold btn-sm" data-buy-relic="${def.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${cost}g)</button>
+              </div>`;
+          })
+          .join("");
+        tabBody = `
+          <div class="sub-filter-bar">
+            <div class="modal-footer-row">
+              <div class="muted" style="font-size:12px;">Today's haul — ${sortedStock.length} piece${sortedStock.length === 1 ? "" : "s"} on the shelf. Sold pieces don't come back until next dive.</div>
+            </div>
           </div>
-        </div>
-      `;
-      const shopDefs =
-        this._relicShopFilter === "all"
-          ? allDefs
-          : allDefs.filter((d) => d.rarity === this._relicShopFilter);
-      const relicRows = shopDefs
-        .map((def) => {
-          const cost = this.inventory.getShopRelicCost(def, shopDiscount);
-          const canBuy = this.economy.canAfford(cost);
-          const rowCls =
-            def.rarity === "cursed"
-              ? "curse-row"
-              : def.rarity === "mythic"
-                ? "mythic-row"
-                : def.rarity === "royal"
-                  ? "royal-row"
-                  : def.rarity === "gilded"
-                    ? "gilded-row"
-                    : "";
-          const curseTag = def.builtInCurse
-            ? `<div class="badge-curse">☠ ${def.curseName}</div>`
-            : "";
-          const blurb = def.boostLabel || def.curseDescription || def.setTag || "";
-          return `
-            <div class="vault-row compact-row ${rowCls}">
-              ${getRelicIconSvg(def.id, { state: "revealed", size: 32 })}
-              <div class="vault-info">
-                <div><b>${def.name}</b> <span class="badge">${rarityLabel(def.rarity)} • Lv ${def.level}</span></div>
-                <div class="${def.builtInCurse ? "warn-keep" : "muted"}" style="font-size:11px;">${blurb}</div>
-                ${curseTag}
-              </div>
-              <button class="btn btn-gold btn-sm" data-buy-relic="${def.id}" ${canBuy ? "" : "disabled"} type="button">Buy (${cost}g)</button>
-            </div>`;
-        })
-        .join("");
-      tabBody = `${relicSubBar}<div class="console-grid-2">${relicRows}</div>`;
+          <div class="console-grid-2">${relicRows}</div>`;
+      }
     } else {
       const subBar = `
         <div class="sub-filter-bar">
@@ -2869,7 +2921,7 @@ export class Modals {
     const frameSubtitle = isBuyer
       ? stats.saleTipChance > 0
         ? `Cairo Town Market — Customer tip bonus active: +${Math.round(stats.saleTipChance * 100)}% chance for +20% Gold tips.`
-        : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or buy relics from the dealer's stock."
+        : "Cairo Town Market — Sell treasure relics in bulk, sell effect relics one at a time, quick-sell unidentified finds at 40% value, or browse whatever the dealer dragged in from the dig sites."
       : "Cairo Town Market — Restock Flares & Grapple charges, and buy Core Upgrades for your expedition.";
     this._showFrame(
       frameTitle,
@@ -2895,14 +2947,6 @@ export class Modals {
     this.modalLayer.querySelectorAll("[data-supplies-subtab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this._suppliesSubTab = btn.getAttribute("data-supplies-subtab");
-        this._focusedEl = null;
-        this._focusIndex = 0;
-        this._renderMarket();
-      });
-    });
-    this.modalLayer.querySelectorAll("[data-relic-subtab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        this._relicShopFilter = btn.getAttribute("data-relic-subtab");
         this._focusedEl = null;
         this._focusIndex = 0;
         this._renderMarket();
@@ -3152,28 +3196,9 @@ export class Modals {
 
     const offer = this.inventory.getNextDelveOffer(this.economy.gold);
     const levels = this.inventory.getAllLevels();
-    const playable = this.inventory.getPlayableUnlockedLevels();
     const selected = this.inventory.getSelectedLevelDef();
 
-    const quickSwitchBtns = playable
-      .map((s) => {
-        const isSel = s.index === selected.index;
-        return `<button class="btn btn-sm ${isSel ? "btn-gold" : ""}" data-select-level="${s.index}" type="button">Stage ${s.index}${isSel ? " (ACTIVE)" : ""}</button>`;
-      })
-      .join("");
-
-    const quickSwitchHtml = `
-      <div class="vault-row compact-row gilded-row" style="margin-bottom:8px;">
-        <div class="vault-info">
-          <div><b>Quick Switch (Playtest):</b> Currently diving <b>${selected.name}</b></div>
-          <div class="muted">Switch freely between open stages or jump straight in.</div>
-        </div>
-        <div class="vault-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${quickSwitchBtns}
-          <button class="btn btn-gold btn-sm" id="guide-dive-btn" type="button">Dive Now</button>
-        </div>
-      </div>
-    `;
+    const diveBtnHtml = `<button class="btn btn-gold btn-sm" id="guide-dive-btn" type="button">Dive Now</button>`;
 
     let dialogueHtml = "";
     if (!offer.next) {
@@ -3183,6 +3208,7 @@ export class Modals {
             <div><b>“Every passage beneath the Great Pyramid is charted, Antiquarian.”</b></div>
             <div class="muted">All delve brackets through ${levels[levels.length - 1]?.name || "the Royal Necropolis"} are unlocked.</div>
           </div>
+          <div class="vault-actions">${diveBtnHtml}</div>
         </div>
       `;
     } else if (offer.requirementMet) {
@@ -3196,7 +3222,8 @@ export class Modals {
             <div><b>“${stationLine}”</b></div>
             <div class="muted">Covers ropes, survey torches, and clearance for the lower shaft.</div>
           </div>
-          <div class="vault-actions">
+          <div class="vault-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${diveBtnHtml}
             <button class="btn btn-gold btn-sm" id="guide-unlock-btn" type="button" ${offer.canAfford ? "" : "disabled"}>
               Chart Passage (${cost}g)
             </button>
@@ -3204,17 +3231,24 @@ export class Modals {
         </div>
       `;
     } else {
+      // Mystery mode: no stage name, no cost, no station requirement —
+      // the guide only speaks of the lower shafts in whispers.
       dialogueHtml = `
         <div class="vault-row compact-row" style="margin-bottom:8px;">
           <div class="vault-info">
-            <div><b>“Unlock ${offer.next.requiredStationName} in your Compound first.”</b></div>
-            <div class="muted">Once staffed, I will offer passage into <b>${offer.next.name}</b>.</div>
+            <div><b>“The lower shafts exist. My maps end where your achievements do, Antiquarian.”</b></div>
+            <div class="muted">Return with more gold — and a compound worth respecting — and we will speak of what lies below.</div>
           </div>
+          <div class="vault-actions">${diveBtnHtml}</div>
         </div>
       `;
     }
 
-    const listHtml = levels
+    // Bracket list: unlocked stages render fully; the NEXT locked stage is a
+    // single "?" card (name/cost/requirements hidden); everything beyond is
+    // not shown at all.
+    const listCards = levels
+      .filter((s) => s.index <= this.inventory.unlockedLevel || (offer.next && s.index === offer.next.index))
       .map((s) => {
         const isUnlocked = s.index <= this.inventory.unlockedLevel;
         const isSelected = s.index === selected.index;
@@ -3245,13 +3279,23 @@ export class Modals {
             ${tileSummary}
           </div>
         `;
-      })
-      .join("");
+      });
+
+    if (offer.next && !offer.requirementMet) {
+      listCards.push(`
+        <div class="shop-card compact-card">
+          <div class="shop-title"><span>???</span> <span class="badge">UNCHARTED</span></div>
+          <div class="muted" style="font-size:11px;">An uncharted passage waits below…</div>
+        </div>
+      `);
+    }
+
+    const listHtml = listCards.join("");
 
     this._showFrame(
       "Pyramid Expedition Guide",
       `Surface Scout &amp; Shaft Navigator &bull; Your Gold: ${this.economy.gold}g`,
-      `${quickSwitchHtml}${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets (Levels 1–4)</h4><div class="console-grid-3">${listHtml}</div>`,
+      `${dialogueHtml}<h4 class="section-sub">Delve Depth Brackets</h4><div class="console-grid-3">${listHtml}</div>`,
       `<button class="btn" id="modal-close-btn" type="button">Close [Esc]</button>`,
     );
 
@@ -3297,6 +3341,19 @@ export class Modals {
     this.locked = false;
     const levelName =
       this.inventory.getSelectedLevelDef?.()?.name || "Level 1: Outer Sand";
+    // Progressive core loop: only describe town systems the player has
+    // actually reached — discovery over documentation.
+    const loopSteps = [`
+      <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
+    `];
+    let stepNum = 2;
+    if (this.inventory.isStationUnlocked("identifier")) {
+      loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum++}. Left to Compound: run the Cleaning &amp; Identifier stations, then socket identified relics as enchantments at the Enchanter${this.inventory.isStationUnlocked("enchanter") ? "" : " once it opens"}.</p>`);
+    } else if (this.inventory.isStationUnlocked("cleaning_station")) {
+      loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum++}. Left to Compound: tap Interact at the Cleaning Shop to run background batches (or hire staff with [H]/[X]).</p>`);
+    }
+    loopSteps.push(`<p class="muted" style="font-size:12px;">${stepNum}. Right to Market: sell relics to the Buyer and restock supplies at the Outfitter.</p>`);
+
     const body = `
       <div class="console-grid-3">
         <div class="shop-card compact-card">
@@ -3338,9 +3395,7 @@ export class Modals {
           <p class="muted">Location: <b>${mode === "TOMB" ? levelName : "Cairo Surface Hub"}</b></p>
           <p class="muted">Extractions: <b>${divesCompleted}</b> &bull; Gold: <b>${this.economy.gold}g</b> (Earned: <b>${this.economy.totalGoldEarned}g</b>)</p>
           <h4 style="margin-top:6px;">Core Loop</h4>
-          <p class="muted" style="font-size:12px;">1. Dive the Pyramid &amp; reach the Extraction Rope before guardians awaken.</p>
-          <p class="muted" style="font-size:12px;">2. Left to Compound: Tap Interact at Cleaning, Identifier &amp; Enchanter to run background timers (or hire staff with [H]/[X]), and socket identified relics as enchantments.</p>
-          <p class="muted" style="font-size:12px;">3. Right to Market: Sell relics to the Buyer and restock supplies at the Outfitter.</p>
+          ${loopSteps.join("")}
         </div>
       </div>
     `;
