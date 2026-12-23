@@ -4098,7 +4098,7 @@ body,
 .ui-relic-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 @media (max-width: 900px) {
@@ -4107,26 +4107,27 @@ body,
   }
 }
 
+/* Compact rows: tight vertical footprint so more relics fit on screen. */
 .ui-relic-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-height: 92px;
-  padding: 10px 20px;
+  gap: 8px;
+  min-height: 64px;
+  padding: 5px 14px;
   background: transparent;
-  border: 34px solid transparent;
+  border: 14px solid transparent;
   /* 9-slice the inset well: brass trim + corner studs stay crisp on the
      border, the plain parchment center fills the row. */
-  border-image: var(--ui-inset-well, none) 24% 10% fill / 34px;
+  border-image: var(--ui-inset-well, none) 24% 10% fill / 14px;
   border-radius: 4px;
   color: #2b1c0e;
 }
 
 .ui-relic-icon {
   justify-self: center;
-  width: 46px;
-  height: 46px;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4165,6 +4166,17 @@ body,
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+/* Smaller buy/sell medallion inside relic rows so the row stays compact. */
+.ui-relic-action .ui-medallion-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.ui-relic-action .ui-medallion-text {
+  font-size: 10px;
+  padding: 0 5px;
 }
 
 .ui-price-tag {
